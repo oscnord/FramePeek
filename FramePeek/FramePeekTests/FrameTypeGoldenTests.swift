@@ -12,7 +12,7 @@ struct FrameTypeGoldenTests {
             .appendingPathComponent("Fixtures")
             .appendingPathComponent(fixture)
         let asset = AVURLAsset(url: url)
-        let frames = await loadVideoFrameIndex(of: asset)
+        let frames = await loadVideoFrameIndex(of: asset).frames
         let types = try #require(await loadFrameTypes(of: frames[...], in: asset))
         return types.map(\.rawValue).joined()
     }

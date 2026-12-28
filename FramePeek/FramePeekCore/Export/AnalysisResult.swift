@@ -43,6 +43,9 @@ public struct AnalysisResult: Codable, Sendable {
     /// EBU R128 loudness measurement (first audio track)
     public let loudness: LoudnessResult?
 
+    /// Reasons why some results are incomplete, such as a damaged file
+    public let warnings: [String]?
+
     public init(
         analyzedAt: Date = Date(),
         file: FileInfo,
@@ -54,7 +57,8 @@ public struct AnalysisResult: Codable, Sendable {
         color: ColorAnalysisSummary? = nil,
         keyframes: [KeyframeOutput]? = nil,
         thumbnails: [ThumbnailOutput]? = nil,
-        loudness: LoudnessResult? = nil
+        loudness: LoudnessResult? = nil,
+        warnings: [String]? = nil
     ) {
         self.version = Self.schemaVersion
         self.analyzedAt = analyzedAt
@@ -68,6 +72,7 @@ public struct AnalysisResult: Codable, Sendable {
         self.keyframes = keyframes
         self.thumbnails = thumbnails
         self.loudness = loudness
+        self.warnings = warnings
     }
 }
 
@@ -168,7 +173,7 @@ public struct GOPAnalysisOutput: Codable, Sendable {
     public let structureType: String
     public let fixedFrameCount: Int?
     public let stats: GOPStatsOutput
-    public let segments: [GOPSegmentOutput]?
+    public var segments: [GOPSegmentOutput]?
     
     public init(result: GOPAnalysisResult, segments: [GOPSegment]?) {
         switch result.structureType {

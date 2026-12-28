@@ -147,7 +147,7 @@ extension FramePeekViewModel {
         }
 
         let frameIndex = Task.detached(priority: .userInitiated) {
-            await loadVideoFrameIndex(of: assetForFrames)
+            await loadVideoFrameIndex(of: assetForFrames).frames
         }
         frameIndexTask = frameIndex
 

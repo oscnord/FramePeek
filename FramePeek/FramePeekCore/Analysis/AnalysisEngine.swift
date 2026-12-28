@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import AVFoundation
 
 // MARK: - Analysis Options
@@ -242,17 +242,19 @@ public actor AnalysisEngine {
         var gopOutput: GOPAnalysisOutput?
         var waveforms: [String: [WaveformSampleOutput]]?
         var syncOutput: SyncAnalysisOutput?
-        let colorSummary: ColorAnalysisSummary? = nil
+        var colorSummary: ColorAnalysisSummary?
         var keyframes: [KeyframeOutput]?
-        let thumbnails: [ThumbnailOutput]? = nil
+        var thumbnails: [ThumbnailOutput]?
+        var warnings: [String] = []
         
         // Indexed once, by whichever analysis needs it first
         var frameIndex: [IndexedFrame]?
         func frames() async -> [IndexedFrame] {
             if let frameIndex { return frameIndex }
-            let loaded = await loadVideoFrameIndex(of: asset)
-            frameIndex = loaded
-            return loaded
+            let index = await loadVideoFrameIndex(of: asset)
+            frameIndex = index.frames
+            if let problem = index.problem { warnings.append(problem) }
+            return index.frames
         }
 
         // Metadata (always fast, usually always wanted)
@@ -282,7 +284,7 @@ public actor AnalysisEngine {
         if options.includeWaveform {
             try Task.checkCancellation()
             onProgress?(.started(phase: .waveform))
-            waveforms = await extractWaveforms(asset: asset, maxSamples: options.maxSamples)
+            waveforms = await extractWaveforms(asset: asset, maxSamples: options.maxSamples, warnings: &warnings)
             onProgress?(.phaseComplete(phase: .waveform))
         }
 
@@ -317,14 +319,35 @@ public actor AnalysisEngine {
                         loudnessResult = result
                     }
                 }
+                if loudnessResult == nil { warnings.append("Loudness was not measured: the audio track could not be read to the end") }
             }
             onProgress?(.phaseComplete(phase: .loudness))
         }
 
+        if options.includeColor {
+            try Task.checkCancellation()
+            onProgress?(.started(phase: .color))
+            colorSummary = await summarizeColor(of: asset)
+            onProgress?(.phaseComplete(phase: .color))
+        }
+
+        if options.includeThumbnails, options.thumbnailOutputDirectory == nil {
+            warnings.append("No thumbnails were made: they need an output directory")
+        }
+        if options.includeThumbnails, let directory = options.thumbnailOutputDirectory {
+            try Task.checkCancellation()
+            onProgress?(.started(phase: .thumbnails))
+            do {
+                let times = await frames().filter(\.isKeyframe).map(\.pts)
+                thumbnails = try await writeThumbnails(of: asset, at: times, to: directory, options: options)
+            } catch {
+                throw AnalysisError.analysisError(phase: .thumbnails, underlying: error)
+            }
+            onProgress?(.phaseComplete(phase: .thumbnails))
+        }
+
         try Task.checkCancellation()
-        
-        // Note: Color analysis and thumbnails would need additional integration
-        
+
         return AnalysisResult(
             file: fileInfo,
             metadata: metadata,
@@ -335,7 +358,8 @@ public actor AnalysisEngine {
             color: colorSummary,
             keyframes: keyframes,
             thumbnails: thumbnails,
-            loudness: loudnessResult
+            loudness: loudnessResult,
+            warnings: warnings.isEmpty ? nil : warnings
         )
     }
     
@@ -395,7 +419,52 @@ public actor AnalysisEngine {
         return GOPAnalysisOutput(result: result, segments: detailed)
     }
     
-    private func extractWaveforms(asset: AVAsset, maxSamples: Int) async -> [String: [WaveformSampleOutput]] {
+    private func summarizeColor(of asset: AVAsset) async -> ColorAnalysisSummary? {
+        guard let track = await AVAssetLoader.firstTrack(of: asset, mediaType: .video) else { return nil }
+        let contentType = await loadHDRContentType(of: track)
+        let config = ColorAnalysisConfig(
+            hdrContentType: contentType,
+            waveformScale: .percentage,
+            generateWaveform: false,
+            generateVectorscope: false,
+            waveformResolution: 0,
+            vectorscopeResolution: 0
+        )
+
+        var last: ColorAnalysisUpdate?
+        for await update in analyzeColor(asset: asset, config: config) { last = update }
+        return ColorAnalysisSummary(hdrType: contentType, stats: last?.aggregatedStats, sampleCount: last?.samples.count ?? 0)
+    }
+
+    private func writeThumbnails(
+        of asset: AVURLAsset,
+        at keyframeTimes: [Double],
+        to directory: URL,
+        options: AnalysisOptions
+    ) async throws -> [ThumbnailOutput] {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let images = GenerateKeyframeThumbnailsStream(
+            asset: asset,
+            keyframeTimes: keyframeTimes,
+            maxThumbnails: options.thumbnailCount,
+            thumbnailSize: CGSize(width: options.thumbnailSize.dimension, height: options.thumbnailSize.dimension)
+        )
+
+        var outputs: [ThumbnailOutput] = []
+        for await batch in images {
+            for thumbnail in batch where outputs.count < options.thumbnailCount {
+                guard let tiff = thumbnail.image.tiffRepresentation,
+                      let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) else { continue }
+                let index = outputs.count
+                let file = directory.appendingPathComponent("\(asset.url.lastPathComponent)-\(index + 1).png")
+                try png.write(to: file)
+                outputs.append(ThumbnailOutput(time: thumbnail.time, index: index, path: file.path))
+            }
+        }
+        return outputs
+    }
+
+    private func extractWaveforms(asset: AVAsset, maxSamples: Int, warnings: inout [String]) async -> [String: [WaveformSampleOutput]] {
         var waveforms: [String: [WaveformSampleOutput]] = [:]
         
         // Get audio tracks
@@ -410,6 +479,7 @@ public actor AnalysisEngine {
         // Extract waveform for each audio track
         for (index, audioTrack) in audioTracks.enumerated() {
             var samples: [WaveformSampleOutput] = []
+            var isComplete = false
             let stream = extractWaveformFast(
                 asset: asset,
                 audioTrack: audioTrack,
@@ -420,10 +490,9 @@ public actor AnalysisEngine {
             for await update in stream {
                 let outputSamples = update.appendedSamples.map { WaveformSampleOutput(sample: $0) }
                 samples.append(contentsOf: outputSamples)
-                if update.isFinished {
-                    break
-                }
+                isComplete = update.isFinished
             }
+            if !isComplete { warnings.append("The waveform of audio track \(index) is incomplete: the track could not be read to the end") }
             
             waveforms["\(index)"] = samples
         }

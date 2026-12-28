@@ -13,7 +13,7 @@ import AppKit
 /// - Parameters:
 ///   - asset: The AVAsset to analyze
 ///   - config: Analysis configuration (HDR type, resolution, etc.)
-///   - sampleInterval: Interval in seconds between frame samples
+///   - sampleInterval: Seconds between sampled frames, longer when `maxSamples` would not reach the end
 ///   - maxSamples: Maximum number of samples to analyze
 /// - Returns: AsyncStream of progressive analysis updates
 public func analyzeColor(
@@ -40,7 +40,7 @@ public func analyzeColor(
             // Detect color space from track metadata
             let colorSpace = await detectColorSpace(from: videoTrack)
             
-            let effectiveInterval = sampleInterval > 0 ? sampleInterval : 1.0
+            let effectiveInterval = max(sampleInterval > 0 ? sampleInterval : 1.0, duration / Double(max(maxSamples, 1)))
             let estimatedSamples = min(maxSamples, Int(duration / effectiveInterval) + 1)
             
             let generator = AVAssetImageGenerator(asset: asset)
@@ -556,6 +556,19 @@ private func detectColorSpace(from track: AVAssetTrack) async -> ColorSpace {
     }
     
     return .bt709
+}
+
+/// SDR, HDR10, HLG or Dolby Vision, from what the container says about the track
+public func loadHDRContentType(of track: AVAssetTrack) async -> HDRContentType {
+    guard let description = await AVAssetLoader.firstFormatDescription(of: track),
+          let extensions = CMFormatDescriptionGetExtensions(description) as? [CFString: Any] else { return .sdr }
+    let atoms = extensions[kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms] as? [CFString: Any]
+
+    return detectHDRContentType(
+        transferFunction: extensions[kCMFormatDescriptionExtension_TransferFunction] as? String,
+        colorPrimaries: extensions[kCMFormatDescriptionExtension_ColorPrimaries] as? String,
+        hasDolbyVision: atoms?["dvcC" as CFString] != nil || atoms?["dvvC" as CFString] != nil
+    )
 }
 
 // MARK: - Legacy Compatibility

@@ -15,23 +15,29 @@ public struct IndexedFrame: Sendable {
     var type: FrameType?
 }
 
+public struct VideoFrameIndex: Sendable {
+    /// In presentation order. Media that several edits play appears once for each of them.
+    public var frames: [IndexedFrame] = []
+    /// Why frames are missing, for files that are damaged or cut short
+    public var problem: String?
+}
+
 private let cancellationCheckInterval = 4096
 
-/// Lists every presented frame of the first video track in presentation order.
-/// Media that several edits play appears once for each of them.
+/// Lists every presented frame of the first video track.
 ///
 /// Sample cursors answer from the container's own index without reading media
 /// data. MPEG-TS has no such index, so its video track is read once.
-public func loadVideoFrameIndex(of asset: AVAsset) async -> [IndexedFrame] {
-    guard let track = await AVAssetLoader.firstTrack(of: asset, mediaType: .video) else { return [] }
+public func loadVideoFrameIndex(of asset: AVAsset) async -> VideoFrameIndex {
+    guard let track = await AVAssetLoader.firstTrack(of: asset, mediaType: .video) else { return VideoFrameIndex() }
 
     if let cursor = track.makeSampleCursorAtFirstSampleInDecodeOrder(),
        cursor.currentSampleStorageRange.length > 0 {
         let edits = await loadEdits(of: track)
-        return indexFrames(from: cursor, assetURL: (asset as? AVURLAsset)?.url, edits: edits).sorted { $0.pts < $1.pts }
+        return indexFrames(from: cursor, assetURL: (asset as? AVURLAsset)?.url, edits: edits)
     }
     let parser = await AVAssetLoader.firstFormatDescription(of: track).flatMap(FrameTypeParser.init)
-    return await indexFramesByReading(track, of: asset, typeParser: parser).sorted { $0.pts < $1.pts }
+    return await indexFramesByReading(track, of: asset, typeParser: parser)
 }
 
 /// Maps media time to timeline time. MP4 edit lists shift a track, delay it or trim it.
@@ -52,16 +58,22 @@ private func presentations(of sample: CMTimeRange, edits: [CMTimeMapping]) -> [(
     }
 }
 
-private func indexFrames(from cursor: AVSampleCursor, assetURL: URL?, edits: [CMTimeMapping]) -> [IndexedFrame] {
+private func indexFrames(from cursor: AVSampleCursor, assetURL: URL?, edits: [CMTimeMapping]) -> VideoFrameIndex {
     let isInAssetFile = cursor.currentChunkStorageURL.map { isSameFile($0, assetURL) } ?? true
+    let fileSize = isInAssetFile ? assetURL.flatMap(fileSize(of:)) : nil
     var frames: [IndexedFrame] = []
+    var missing = 0
     var steps = 0
     repeat {
         steps += 1
-        if steps.isMultiple(of: cancellationCheckInterval), Task.isCancelled { return [] }
+        if steps.isMultiple(of: cancellationCheckInterval), Task.isCancelled { return VideoFrameIndex() }
 
         let sample = CMTimeRange(start: cursor.presentationTimeStamp, duration: cursor.currentSampleDuration)
         let storage = cursor.currentSampleStorageRange
+        if let fileSize, storage.offset + storage.length > fileSize {
+            missing += 1
+            continue
+        }
         let sync = cursor.currentSampleSyncInfo
         for (start, end) in presentations(of: sample, edits: edits) where start.isFinite {
             frames.append(IndexedFrame(
@@ -74,7 +86,15 @@ private func indexFrames(from cursor: AVSampleCursor, assetURL: URL?, edits: [CM
             ))
         }
     } while cursor.stepInDecodeOrder(byCount: 1) == 1
-    return frames
+
+    return VideoFrameIndex(
+        frames: frames.sorted { $0.pts < $1.pts },
+        problem: missing > 0 ? "The file is cut short: \(missing) of \(steps) video frames are missing" : nil
+    )
+}
+
+private func fileSize(of url: URL) -> Int64? {
+    (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init)
 }
 
 private func isSameFile(_ lhs: URL, _ rhs: URL?) -> Bool {
@@ -85,9 +105,9 @@ private func indexFramesByReading(
     _ track: AVAssetTrack,
     of asset: AVAsset,
     typeParser: FrameTypeParser?
-) async -> [IndexedFrame] {
+) async -> VideoFrameIndex {
     var frames: [IndexedFrame] = []
-    _ = await readSamples(of: track, in: asset) { sample in
+    let isComplete = await readSamples(of: track, in: asset) { sample in
         let pts = sample.outputPresentationTimeStamp.seconds
         guard sample.numSamples > 0, pts.isFinite, pts >= 0 else { return }
         let duration = sample.outputDuration.seconds
@@ -99,7 +119,11 @@ private func indexFramesByReading(
             type: typeParser.flatMap { frameType(of: sample, parser: $0) }
         ))
     }
-    return Task.isCancelled ? [] : frames
+    guard !Task.isCancelled else { return VideoFrameIndex() }
+    return VideoFrameIndex(
+        frames: frames.sorted { $0.pts < $1.pts },
+        problem: isComplete ? nil : "The video track could only be read up to frame \(frames.count)"
+    )
 }
 
 private func frameType(of sample: CMSampleBuffer, parser: FrameTypeParser) -> FrameType? {

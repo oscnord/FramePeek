@@ -17,7 +17,7 @@ struct BitrateExtractionGoldenTests {
 
     @Test(arguments: ["golden-h264.mp4", "golden-fmp4.mp4", "golden.ts"])
     func frameIndexMatchesFFprobe(name: String) async {
-        let frames = await loadVideoFrameIndex(of: AVURLAsset(url: fixtureURL(name)))
+        let frames = await loadVideoFrameIndex(of: AVURLAsset(url: fixtureURL(name))).frames
         let bitrate = Double(frames.reduce(0) { $0 + $1.size }) * 8 / 5
 
         #expect(frames.count == 150)
@@ -27,12 +27,12 @@ struct BitrateExtractionGoldenTests {
     }
 
     @Test func keyframesOfOpenGroupsAreFound() async {
-        let frames = await loadVideoFrameIndex(of: AVURLAsset(url: fixtureURL("open-gop.ts")))
+        let frames = await loadVideoFrameIndex(of: AVURLAsset(url: fixtureURL("open-gop.ts"))).frames
         #expect(gopRanges(in: frames).map(\.count) == [30, 30, 30])
     }
 
     @Test func framesHiddenByAnEditListAreLeftOut() async throws {
-        let frames = await loadVideoFrameIndex(of: AVURLAsset(url: fixtureURL("trimmed.mov")))
+        let frames = await loadVideoFrameIndex(of: AVURLAsset(url: fixtureURL("trimmed.mov"))).frames
         let firstTime = try #require(frames.map(\.pts).min())
 
         #expect(frames.count == 51)
