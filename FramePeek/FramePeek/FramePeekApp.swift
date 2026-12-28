@@ -84,7 +84,7 @@ struct FramePeekApp: App {
             }
         }
 
-        WindowGroup(id: "settings") {
+        Window("Settings", id: "settings") {
             SettingsView()
                 .preferredColorScheme(appearanceMode.colorScheme)
                 .animation(.easeInOut(duration: 0.3), value: appearanceMode)
@@ -92,7 +92,7 @@ struct FramePeekApp: App {
         .windowStyle(.automatic)
         .defaultSize(width: 700, height: 600)
 
-        WindowGroup(id: "videoPlayer") {
+        Window("Video Player", id: "videoPlayer") {
             VideoPlayerView()
                 .preferredColorScheme(.dark)
                 .animation(.easeInOut(duration: 0.3), value: appearanceMode)
