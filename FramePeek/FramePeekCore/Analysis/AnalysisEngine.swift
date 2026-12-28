@@ -175,6 +175,7 @@ public struct AnalysisEngine: Sendable {
     public init() {}
 
     /// - Parameter onProgress: Called when a phase starts and completes. Several phases can run at once.
+    @concurrent
     public func analyze(
         url: URL,
         options: AnalysisOptions,
