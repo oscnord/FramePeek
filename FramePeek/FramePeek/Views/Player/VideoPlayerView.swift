@@ -483,59 +483,14 @@ struct VideoPlayerView: View {
         ) { PlaybackTimeReader { currentTime in
             // GOP info + frame type timeline
             if let viewModel = viewModel, let gopAnalysis = viewModel.gopAnalysis, !gopAnalysis.segments.isEmpty {
-                // GOP position row
-                HStack(spacing: DesignSystem.Spacing.sm) {
-                    Text("GOP")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                    if let (gopIndex, totalGOPs) = getGOPAtTime(currentTime, analysis: gopAnalysis) {
-                        Text("\(gopIndex + 1)/\(totalGOPs)")
-                            .font(.caption)
-                            .monospacedDigit()
-                    } else {
-                        Text("-/-")
-                            .font(.caption)
-                            .monospacedDigit()
-                            .foregroundStyle(.tertiary)
-                    }
-
-                    // Current frame type badge (with fixed width to prevent jumping)
-                    if let frameType = getFrameTypeAtTime(currentTime, analysis: gopAnalysis) {
-                        FrameTypeBadge(frameType: frameType)
-                    } else {
-                        // Reserve space for badge
-                        Text("?")
-                            .font(.system(size: 10, weight: .bold, design: .monospaced))
-                            .foregroundStyle(.tertiary)
-                            .padding(.horizontal, DesignSystem.Spacing.sm)
-                            .padding(.vertical, DesignSystem.Spacing.xs)
-                            .background(Color.gray.opacity(0.1))
-                            .clipShape(RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.small))
-                    }
-                }
-
-                // Frame type timeline (rolling visualization)
-                VStack(alignment: .leading, spacing: DesignSystem.Spacing.xs) {
-                    HStack(spacing: DesignSystem.Spacing.sm) {
-                        FrameTypeTimelineView(
-                            segments: gopAnalysis.segments,
-                            currentTime: currentTime,
-                            windowSeconds: 10,
-                            width: 80,
-                            height: 16,
-                            representativeGOP: gopAnalysis.representativeGOP,
-                            structureType: gopAnalysis.structureType,
-                            videoDuration: duration > 0 ? duration : nil
-                        )
-                        FrameTypeLegend()
-                    }
-
-                    // Show indicator when using extrapolated/predicted pattern
-                    if gopAnalysis.structureType.isFixed {
-                        Text(String(localized: "~ Constant GOP pattern"))
-                            .font(.system(size: 9))
-                            .foregroundStyle(.tertiary)
-                    }
+                if let index = getGOPAtTime(currentTime, analysis: gopAnalysis)?.0 {
+                    CurrentGOPView(
+                        viewModel: viewModel,
+                        index: index,
+                        segment: gopAnalysis.segments[index],
+                        count: gopAnalysis.segments.count,
+                        time: currentTime
+                    )
                 }
             }
 
@@ -837,78 +792,6 @@ struct VideoPlayerView: View {
 
         if time >= (analysis.segments.last?.endTime ?? 0) {
             return (analysis.segments.count - 1, analysis.segments.count)
-        }
-
-        return nil
-    }
-
-    /// Gets the frame type at the current time
-    private func getFrameTypeAtTime(_ time: Double, analysis: GOPAnalysisResult) -> FrameType? {
-        guard !analysis.segments.isEmpty else { return nil }
-
-        // Binary search for the GOP containing this time
-        let idx = lowerBound(in: analysis.segments, targetTime: time, timeKeyPath: \.startTime)
-        let checkIndex = idx > 0 ? idx - 1 : 0
-
-        var segment: GOPSegment?
-        for i in checkIndex...min(idx, analysis.segments.count - 1) {
-            let s = analysis.segments[i]
-            if time >= s.startTime && time < s.endTime {
-                segment = s
-                break
-            }
-        }
-
-        if let segment = segment {
-            if let frames = segment.frames, !frames.isEmpty {
-                if let frameIdx = binarySearchClosest(in: frames, targetTime: time, timeKeyPath: \.time) {
-                    let frame = frames[frameIdx]
-                    let nextFrameTime = frameIdx + 1 < frames.count ? frames[frameIdx + 1].time : segment.endTime
-                    if time >= frame.time && time < nextFrameTime {
-                        return frame.type
-                    }
-                    if frameIdx + 1 < frames.count {
-                        let nextFrame = frames[frameIdx + 1]
-                        let afterTime = frameIdx + 2 < frames.count ? frames[frameIdx + 2].time : segment.endTime
-                        if time >= nextFrame.time && time < afterTime {
-                            return nextFrame.type
-                        }
-                    }
-                }
-            }
-
-            if let repGOP = analysis.representativeGOP,
-               let repFrames = repGOP.frames,
-               !repFrames.isEmpty,
-               analysis.structureType.isFixed {
-                let gopDuration = segment.endTime - segment.startTime
-                let positionInGOP = time - segment.startTime
-                let normalizedPosition = gopDuration > 0 ? positionInGOP / gopDuration : 0
-                let frameIndex = Int(normalizedPosition * Double(repFrames.count))
-                let clampedIndex = min(max(0, frameIndex), repFrames.count - 1)
-                return repFrames[clampedIndex].type
-            }
-
-            if time < segment.startTime + 0.04 {
-                return .i
-            }
-            return nil
-        }
-
-        // Time beyond analyzed segments — extrapolate
-        if analysis.structureType.isFixed,
-           let repGOP = analysis.representativeGOP,
-           let repFrames = repGOP.frames,
-           !repFrames.isEmpty,
-           let lastSegment = analysis.segments.last {
-            let gopDuration = repGOP.endTime - repGOP.startTime
-            guard gopDuration > 0 else { return nil }
-            let timeFromLastGOP = time - lastSegment.endTime
-            let positionInGOP = timeFromLastGOP.truncatingRemainder(dividingBy: gopDuration)
-            let normalizedPosition = positionInGOP / gopDuration
-            let frameIndex = Int(normalizedPosition * Double(repFrames.count))
-            let clampedIndex = min(max(0, frameIndex), repFrames.count - 1)
-            return repFrames[clampedIndex].type
         }
 
         return nil

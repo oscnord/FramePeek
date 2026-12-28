@@ -67,6 +67,21 @@ extension FramePeekViewModel {
         loadGOPFrameDetails(for: Array(missing))
     }
 
+    /// The frames of one group, with only keyframes told apart when the codec's types can't be read
+    func frames(ofGOPAt index: Int) async -> [FrameInfo] {
+        guard let segment = gopSegment(at: index), let url = currentVideoURL, let frameIndex = frameIndexTask else { return [] }
+        if let cached = getCachedGOPFrameDetails(for: segment.id) { return cached }
+
+        let all = await frameIndex.value.frames
+        let details = await Task.detached { await loadFrameDetails(of: [segment], from: all, in: AVURLAsset(url: url))?.first?.frames }.value
+        guard let details else {
+            return all.filter { $0.pts >= segment.startTime && $0.pts < segment.endTime }
+                .map { FrameInfo(time: $0.pts, type: $0.isKeyframe ? .i : .unknown) }
+        }
+        cacheGOPFrameDetails(details, for: segment.id)
+        return details
+    }
+
     private func loadGOPFrameDetails(for segments: [GOPSegment]) {
         guard !segments.isEmpty, let url = currentVideoURL, let frameIndex = frameIndexTask else { return }
 
