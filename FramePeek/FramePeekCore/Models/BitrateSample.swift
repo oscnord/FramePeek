@@ -14,21 +14,3 @@ public struct BitrateSample: Identifiable, Codable, Sendable {
         self.duration = duration
     }
 }
-
-/// Result of frame-by-frame analysis
-public struct FrameAnalysisResult: Sendable {
-    public let samples: [BitrateSample]
-    public let averageFPS: Double?
-    public let minInterval: Double?
-    public let maxInterval: Double?
-    
-    public init(samples: [BitrateSample], averageFPS: Double?, minInterval: Double?, maxInterval: Double?) {
-        self.samples = samples
-        self.averageFPS = averageFPS
-        self.minInterval = minInterval
-        self.maxInterval = maxInterval
-    }
-}
-
-// Note: FrameAnalysisUpdate and RawFrame are defined in Utils/Analysis/ExtractFramesStream.swift
-// and Utils/Analysis/FrameAggregation.swift respectively - do not duplicate here

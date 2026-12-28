@@ -1,209 +1,36 @@
 import Foundation
-import AVFoundation
-import CoreMedia
 import FramePeekCore
 
 extension FramePeekViewModel {
-    /// Re-aggregates samples from stored raw frames (always uses second-based mode)
-    private func reAggregateSamples() {
-        guard !rawFrames.isEmpty else { return }
+    func startFrameAnalysis(frameIndex: Task<[IndexedFrame], Never>) {
+        let maxSamples = max(maxPointsTarget, 2)
 
-        let aggregated = aggregateFrames(
-            rawFrames: rawFrames,
-            mode: visualizationMode,
-            averageFPS: effectiveFPS,
-            maxSamples: maxPointsTarget
-        )
-
-        samples = aggregated
-        // Update maxBitrate after re-aggregation
-        updateMaxBitrateFromSamples()
-    }
-
-    /// Updates maxBitrate and minBitrate in extendedInfo with peak and minimum bitrate calculated from raw frames
-    /// Uses rawFrames instead of aggregated samples to avoid missing peaks due to downsampling
-    private func updateMaxBitrateFromSamples() {
-        guard let info = extendedInfo else { return }
-
-        // Calculate from rawFrames if available (more accurate, no downsampling)
-        // Otherwise fall back to samples
-        let maxBitrateKbps: Double
-        let minBitrateKbps: Double
-
-        if let firstFrame = rawFrames.first, let lastFrame = rawFrames.last {
-            // Calculate bitrate for all 1-second windows from raw frames
-            // rawFrames is pre-sorted by PTS at storage time
-            let estimatedFPS = effectiveFPS ?? 30.0
-            let defaultFrameDuration = 1.0 / estimatedFPS
-
-            let startTime = firstFrame.pts
-            let endTime = lastFrame.pts
-            let totalDuration = endTime - startTime + defaultFrameDuration
-            let numBuckets = Int(ceil(totalDuration / 1.0))
-
-            guard numBuckets > 0 else { return }
-
-            var bitrates: [Double] = []
-            bitrates.reserveCapacity(numBuckets)
-
-            var frameIndex = 0
-            for bucketIndex in 0..<numBuckets {
-                let bucketStart = startTime + Double(bucketIndex) * 1.0
-                let bucketEnd = bucketStart + 1.0
-
-                // Advance to first frame in this bucket
-                while frameIndex < rawFrames.count && rawFrames[frameIndex].pts < bucketStart {
-                    frameIndex += 1
-                }
-
-                // Sum frames in bucket [bucketStart, bucketEnd)
-                var totalBytes: Int64 = 0
-                var tempIndex = frameIndex
-                while tempIndex < rawFrames.count && rawFrames[tempIndex].pts < bucketEnd {
-                    totalBytes += rawFrames[tempIndex].size
-                    tempIndex += 1
-                }
-
-                // Calculate bitrate for this 1-second bucket
-                if totalBytes > 0 {
-                    let bitrate = (Double(totalBytes) * 8.0) / 1.0
-                    bitrates.append(bitrate)
-                }
-            }
-
-            guard !bitrates.isEmpty else { return }
-
-            let maxBits = bitrates.max() ?? 0
-            let minBits = bitrates.min() ?? 0
-            maxBitrateKbps = Double(maxBits) / 1000.0
-            minBitrateKbps = Double(minBits) / 1000.0
-        } else if !samples.isEmpty {
-            // Fallback to samples if rawFrames not available
-            let maxBits = samples.map(\.bitrate).max() ?? 0
-            let minBits = samples.map(\.bitrate).min() ?? 0
-            maxBitrateKbps = Double(maxBits) / 1000.0
-            minBitrateKbps = Double(minBits) / 1000.0
-        } else {
-            return
-        }
-
-        let maxBitrateString = String(format: "%.0f kb/s", maxBitrateKbps)
-        let minBitrateString = String(format: "%.0f kb/s", minBitrateKbps)
-
-        var updatedInfo = info
-        updatedInfo.maxBitrate = maxBitrateString
-        updatedInfo.minBitrate = minBitrateString
-        extendedInfo = updatedInfo
-    }
-
-    func makeSamplingOptions(asset: AVAsset) async -> FrameSamplingOptions {
-        // Load format-specific settings from UserDefaults
-        let defaults = UserDefaults.standard
-        let accountTSOverhead = defaults.object(forKey: "accountTSOverhead") != nil
-            ? defaults.bool(forKey: "accountTSOverhead")
-            : false
-        let smoothSegmentBoundaries = defaults.object(forKey: "smoothSegmentBoundaries") != nil
-            ? defaults.bool(forKey: "smoothSegmentBoundaries")
-            : true
-        let formatAccuracyMode: FormatAccuracyMode = {
-            if let modeString = defaults.string(forKey: "formatAccuracyMode"),
-               let mode = FormatAccuracyMode(rawValue: modeString) {
-                return mode
-            }
-            return .balanced
-        }()
-
-        switch samplingMode {
-        case .everyFrame:
-            return .everyFrame(
-                maxSamples: maxPointsTarget,
-                emitEveryNSamples: emitEveryNSamples,
-                preferAccuracy: preferAccuracy,
-                visualizationMode: visualizationMode,
-                accountTSOverhead: accountTSOverhead,
-                smoothSegmentBoundaries: smoothSegmentBoundaries,
-                formatAccuracyMode: formatAccuracyMode
-            )
-
-        case .interval:
-            return .interval(
-                samplingIntervalSeconds,
-                maxSamples: maxPointsTarget,
-                emitEveryNSamples: emitEveryNSamples,
-                preferAccuracy: preferAccuracy,
-                visualizationMode: visualizationMode,
-                accountTSOverhead: accountTSOverhead,
-                smoothSegmentBoundaries: smoothSegmentBoundaries,
-                formatAccuracyMode: formatAccuracyMode
-            )
-
-        case .auto:
-            // Choose an interval so we end up with ~maxPointsTarget points over duration
-            let fallback = FrameSamplingOptions.interval(
-                1.0,
-                maxSamples: maxPointsTarget,
-                emitEveryNSamples: emitEveryNSamples,
-                preferAccuracy: preferAccuracy,
-                visualizationMode: visualizationMode,
-                accountTSOverhead: accountTSOverhead,
-                smoothSegmentBoundaries: smoothSegmentBoundaries,
-                formatAccuracyMode: formatAccuracyMode
-            )
-
-            guard let dur = try? await asset.load(.duration) else { return fallback }
-            let seconds = CMTimeGetSeconds(dur)
-            guard seconds.isFinite, seconds > 0 else { return fallback }
-
-            let interval = seconds / Double(max(1, maxPointsTarget))
-            let clamped = min(max(interval, 0.05), 10.0)
-            return .interval(
-                clamped,
-                maxSamples: maxPointsTarget,
-                emitEveryNSamples: emitEveryNSamples,
-                preferAccuracy: preferAccuracy,
-                visualizationMode: visualizationMode,
-                accountTSOverhead: accountTSOverhead,
-                smoothSegmentBoundaries: smoothSegmentBoundaries,
-                formatAccuracyMode: formatAccuracyMode
-            )
-        }
-    }
-
-    func startFrameAnalysis(asset: AVAsset) {
-        // Frames (async + progressive updates) - use fast bitrate extraction
         framesTask = Task.detached(priority: .userInitiated) { [weak self] in
-            guard let self else { return }
+            let frames = await frameIndex.value.sorted { $0.pts < $1.pts }
+            let intervals = FrameIntervals(sortedTimes: frames.map(\.pts))
+            let averageFPS = intervals.map { 1.0 / $0.average }
+            let allSamples = aggregateBitrate(of: frames, mode: .second, averageFPS: averageFPS)
+            let stats = BitrateStats(samples: allSamples)
+            let displaySamples = downsampleWithPeakPreservation(samples: allSamples, targetCount: maxSamples)
 
-            // Compute options (needs async for duration in auto mode)
-            let options = await self.makeSamplingOptions(asset: asset)
-
-            // Stream frames progressively using fast extraction
-            for await update in extractBitratesFast(asset: asset, options: options) {
-                if Task.isCancelled { return }
-
-                await MainActor.run {
-                    // Store raw frames from final update (pre-sorted by PTS for downstream consumers)
-                    if update.isFinished && !update.rawFrames.isEmpty {
-                        self.rawFrames = update.rawFrames.sorted { $0.pts < $1.pts }
-                        // Re-aggregate with current visualization mode
-                        self.reAggregateSamples()
-                    } else if !update.appendedSamples.isEmpty {
-                        // During extraction, show intermediate samples (using default second mode)
-                        self.samples.append(contentsOf: update.appendedSamples)
-                    }
-                    self.effectiveFPS = update.averageFPS
-                    self.minInterval = update.minInterval
-                    self.maxInterval = update.maxInterval
-
-                    if update.isFinished {
-                        self.isAnalyzing = false
-                        // Update maxBitrate in extendedInfo with peak bitrate from analysis
-                        self.updateMaxBitrateFromSamples()
-                    }
-                }
-
-                if update.isFinished { break }
+            await MainActor.run { [weak self] in
+                // A newer file may have started loading; don't overwrite its state
+                guard let self, !Task.isCancelled else { return }
+                self.samples = displaySamples
+                self.bitrateStats = allSamples.isEmpty ? nil : stats
+                self.effectiveFPS = averageFPS
+                self.minInterval = intervals?.min
+                self.maxInterval = intervals?.max
+                self.isAnalyzing = false
+                self.showBitrateRangeInInfo()
             }
         }
+    }
+
+    /// Called when either the file info or the bitrate finishes, whichever is last
+    func showBitrateRangeInInfo() {
+        guard let bitrateStats else { return }
+        extendedInfo?.maxBitrate = String(format: "%.0f kb/s", bitrateStats.max / 1000)
+        extendedInfo?.minBitrate = String(format: "%.0f kb/s", bitrateStats.min / 1000)
     }
 }

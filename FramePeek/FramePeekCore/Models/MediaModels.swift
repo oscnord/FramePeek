@@ -191,8 +191,6 @@ public struct ExtendedVideoInfo: Codable, Sendable {
     }
 }
 
-// Note: FrameAnalysisResult is defined in BitrateSample.swift to avoid circular dependencies
-
 // MARK: - Bitrate Visualization Mode
 
 /// Mode for aggregating bitrate samples
@@ -228,83 +226,6 @@ public enum FormatAccuracyMode: String, CaseIterable, Identifiable, Codable, Sen
         case .balanced: return "Balanced"
         case .accuracy: return "Accuracy"
         }
-    }
-}
-
-// MARK: - Frame Sampling Options
-
-/// Configuration for frame sampling during bitrate analysis
-public struct FrameSamplingOptions: Sendable {
-    public let minEmitIntervalSeconds: Double?
-    public let maxSamples: Int
-    public let emitEveryNSamples: Int
-    public let preferAccuracy: Bool
-    public let visualizationMode: BitrateVisualizationMode
-    public let accountTSOverhead: Bool
-    public let smoothSegmentBoundaries: Bool
-    public let formatAccuracyMode: FormatAccuracyMode
-
-    public init(
-        minEmitIntervalSeconds: Double?,
-        maxSamples: Int,
-        emitEveryNSamples: Int,
-        preferAccuracy: Bool = false,
-        visualizationMode: BitrateVisualizationMode = .second,
-        accountTSOverhead: Bool = false,
-        smoothSegmentBoundaries: Bool = true,
-        formatAccuracyMode: FormatAccuracyMode = .balanced
-    ) {
-        self.minEmitIntervalSeconds = minEmitIntervalSeconds
-        self.maxSamples = maxSamples
-        self.emitEveryNSamples = emitEveryNSamples
-        self.preferAccuracy = preferAccuracy
-        self.visualizationMode = visualizationMode
-        self.accountTSOverhead = accountTSOverhead
-        self.smoothSegmentBoundaries = smoothSegmentBoundaries
-        self.formatAccuracyMode = formatAccuracyMode
-    }
-
-    public static func everyFrame(
-        maxSamples: Int = 2000,
-        emitEveryNSamples: Int = 100,
-        preferAccuracy: Bool = false,
-        visualizationMode: BitrateVisualizationMode = .second,
-        accountTSOverhead: Bool = false,
-        smoothSegmentBoundaries: Bool = true,
-        formatAccuracyMode: FormatAccuracyMode = .balanced
-    ) -> Self {
-        .init(
-            minEmitIntervalSeconds: nil,
-            maxSamples: maxSamples,
-            emitEveryNSamples: emitEveryNSamples,
-            preferAccuracy: preferAccuracy,
-            visualizationMode: visualizationMode,
-            accountTSOverhead: accountTSOverhead,
-            smoothSegmentBoundaries: smoothSegmentBoundaries,
-            formatAccuracyMode: formatAccuracyMode
-        )
-    }
-
-    public static func interval(
-        _ seconds: Double,
-        maxSamples: Int = 2000,
-        emitEveryNSamples: Int = 100,
-        preferAccuracy: Bool = false,
-        visualizationMode: BitrateVisualizationMode = .second,
-        accountTSOverhead: Bool = false,
-        smoothSegmentBoundaries: Bool = true,
-        formatAccuracyMode: FormatAccuracyMode = .balanced
-    ) -> Self {
-        .init(
-            minEmitIntervalSeconds: max(0, seconds),
-            maxSamples: maxSamples,
-            emitEveryNSamples: emitEveryNSamples,
-            preferAccuracy: preferAccuracy,
-            visualizationMode: visualizationMode,
-            accountTSOverhead: accountTSOverhead,
-            smoothSegmentBoundaries: smoothSegmentBoundaries,
-            formatAccuracyMode: formatAccuracyMode
-        )
     }
 }
 

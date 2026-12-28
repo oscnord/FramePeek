@@ -8,6 +8,8 @@ import FramePeekCore
 @Observable
 final class FramePeekViewModel {
     var samples: [BitrateSample] = []
+    /// Covers the whole file, unlike `samples`, which is thinned for display
+    var bitrateStats: BitrateStats?
     var extendedInfo: ExtendedVideoInfo?
     var effectiveFPS: Double?
     var minInterval: Double?
@@ -47,11 +49,7 @@ final class FramePeekViewModel {
     var shouldOpenInNewTab: URL?
 
     // Settings loaded from AppStorage (synced on init and when needed)
-    var samplingMode: SamplingMode = .auto
-    var samplingIntervalSeconds: Double = 0.5   // used if mode == .interval
-    var maxPointsTarget: Int = 2000             // used if mode == .auto / caps
-    var emitEveryNSamples: Int = 100            // UI update batch size
-    var preferAccuracy: Bool = false             // Use reader path for accurate bitrate (slower but matches ffprobe)
+    var maxPointsTarget: Int = 2000
 
     // Thumbnails settings
     var autoGenerateThumbnails: Bool = true
@@ -105,9 +103,6 @@ final class FramePeekViewModel {
     var containerAnalysis: ContainerAnalysisResult?
     var isAnalyzingContainer: Bool = false
 
-    // Always use second-based visualization mode
-    var visualizationMode: BitrateVisualizationMode { .second }
-
     /// Returns true if a file is loaded but cannot be analyzed for bitrate/frame data
     var isFileUnanalyzable: Bool {
         guard let info = extendedInfo else { return false }
@@ -139,26 +134,8 @@ final class FramePeekViewModel {
     func loadSettingsFromUserDefaults() {
         let defaults = UserDefaults.standard
 
-        // Load sampling mode (convert from SamplingModeSetting string to SamplingMode)
-        if let modeString = defaults.string(forKey: "samplingMode") {
-            // SamplingModeSetting and SamplingMode use the same raw values
-            if let mode = SamplingMode(rawValue: modeString) {
-                samplingMode = mode
-            }
-        }
-
-        // Load other settings
-        if defaults.object(forKey: "samplingIntervalSeconds") != nil {
-            samplingIntervalSeconds = defaults.double(forKey: "samplingIntervalSeconds")
-        }
         if defaults.object(forKey: "maxPointsTarget") != nil {
             maxPointsTarget = defaults.integer(forKey: "maxPointsTarget")
-        }
-        if defaults.object(forKey: "preferAccuracy") != nil {
-            preferAccuracy = defaults.bool(forKey: "preferAccuracy")
-        }
-        if defaults.object(forKey: "emitEveryNSamples") != nil {
-            emitEveryNSamples = defaults.integer(forKey: "emitEveryNSamples")
         }
 
         // Load Thumbnails settings
@@ -182,19 +159,11 @@ final class FramePeekViewModel {
         }
     }
 
-    /// Saves current settings to UserDefaults (called when settings change)
-    func saveSettingsToUserDefaults() {
-        let defaults = UserDefaults.standard
-        defaults.set(samplingMode.rawValue, forKey: "samplingMode")
-        defaults.set(samplingIntervalSeconds, forKey: "samplingIntervalSeconds")
-        defaults.set(maxPointsTarget, forKey: "maxPointsTarget")
-        defaults.set(preferAccuracy, forKey: "preferAccuracy")
-    }
-
     var pendingURL: URL?
     @ObservationIgnored private var currentURL: URL?  // Store current URL for re-analysis
     var currentVideoURL: URL?  // Current video URL for player window
-    @ObservationIgnored var rawFrames: [RawFrame] = []  // Store raw frame data for re-aggregation
+    /// Shared by the bitrate, GOP and sync analyses so the file is indexed once
+    @ObservationIgnored var frameIndexTask: Task<[IndexedFrame], Never>?
     @ObservationIgnored var infoTask: Task<Void, Never>?
     @ObservationIgnored var thumbnailTask: Task<Void, Never>?
     @ObservationIgnored var framesTask: Task<Void, Never>?
@@ -204,12 +173,4 @@ final class FramePeekViewModel {
     @ObservationIgnored var loudnessTask: Task<Void, Never>?
     @ObservationIgnored var colorAnalysisTask: Task<Void, Never>?
     @ObservationIgnored var containerTask: Task<Void, Never>?
-
-    enum SamplingMode: String, CaseIterable, Identifiable {
-        case auto
-        case everyFrame
-        case interval
-
-        var id: String { rawValue }
-    }
 }

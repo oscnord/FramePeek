@@ -64,7 +64,7 @@ struct AnalyzeCommand: AsyncParsableCommand {
     @Option(name: .long, help: "Bitrate mode: second, frame, gop")
     var bitrateMode: BitrateMode = .second
     
-    @Flag(name: .long, help: "Use accurate but slower extraction")
+    @Flag(name: .long, help: ArgumentHelp("Has no effect: frame sizes are always exact", visibility: .hidden))
     var preferAccuracy: Bool = false
     
     @Option(name: .long, help: "Maximum samples (default: 2000)")
@@ -192,7 +192,6 @@ struct AnalyzeCommand: AsyncParsableCommand {
             includeThumbnails: thumbnails != nil,
             includeLoudness: all || loudness,
             bitrateMode: bitrateMode.toFramePeekCore(),
-            preferAccuracy: preferAccuracy,
             maxSamples: maxSamples,
             gopDetectFrameTypes: gopFrameTypes,
             gopMaxScanSeconds: gopMaxSeconds,

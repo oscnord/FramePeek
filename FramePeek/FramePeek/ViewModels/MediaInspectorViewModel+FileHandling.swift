@@ -87,8 +87,7 @@ extension FramePeekViewModel {
         guard let url = pendingURL else {
             return
         }
-        // Save current settings to UserDefaults before loading
-        saveSettingsToUserDefaults()
+        loadSettingsFromUserDefaults()
         let urlToLoad = url
         pendingURL = nil
         loadAsset(url: urlToLoad)
@@ -125,6 +124,7 @@ extension FramePeekViewModel {
                 guard !Task.isCancelled else { return }
                 self.extendedInfo = info
                 self.durationSeconds = duration
+                self.showBitrateRangeInInfo()
 
                 // Initialize expanded tracks (first 3 tracks or all if <= 3)
                 if !info.audioTracks.isEmpty {
@@ -155,8 +155,12 @@ extension FramePeekViewModel {
             startThumbnailGeneration(asset: assetForThumbnails)
         }
 
-        // Start frame analysis
-        startFrameAnalysis(asset: assetForFrames)
+        let frameIndex = Task.detached(priority: .userInitiated) {
+            await loadVideoFrameIndex(of: assetForFrames)
+        }
+        frameIndexTask = frameIndex
+
+        startFrameAnalysis(frameIndex: frameIndex)
 
         // Start fast GOP preview analysis
         startGOPPreview(asset: assetForGOP)
@@ -167,6 +171,7 @@ extension FramePeekViewModel {
 
     private func cancelAllTasks() {
         infoTask?.cancel()
+        frameIndexTask?.cancel()
         framesTask?.cancel()
         thumbnailTask?.cancel()
         gopTask?.cancel()
@@ -181,6 +186,7 @@ extension FramePeekViewModel {
         waveformTasks.removeAll()
         infoTask = nil
         thumbnailTask = nil
+        frameIndexTask = nil
         framesTask = nil
         gopTask = nil
         syncTask = nil
@@ -211,7 +217,7 @@ extension FramePeekViewModel {
     /// Resets all common state properties shared between resetStateForNewAsset and reset
     private func resetCommonState() {
         samples = []
-        rawFrames = []
+        bitrateStats = nil
         extendedInfo = nil
         effectiveFPS = nil
         minInterval = nil

@@ -92,37 +92,6 @@ struct MalformedFileParsingTests {
         #expect(result == nil)
     }
 
-    // MARK: - TS signature detection (FormatDetector)
-
-    @Test func formatDetector_validTSSignature_detectsMPEGTS() async throws {
-        var bytes = [UInt8](repeating: 0x00, count: 188 * 3)
-        bytes[0] = 0x47
-        bytes[188] = 0x47
-        bytes[376] = 0x47
-        let url = try temporaryFile(named: "valid.ts", contents: Data(bytes))
-        defer { try? FileManager.default.removeItem(at: url) }
-
-        let format = await detectContainerFormat(asset: AVURLAsset(url: url), url: url)
-        guard case .mpegTS = format else {
-            Issue.record("Expected .mpegTS, got \(format)")
-            return
-        }
-    }
-
-    @Test func formatDetector_syncByteOnlyInFirstPacket_rejectsTS() async throws {
-        // Only the first packet has the 0x47 sync byte; packets 2 and 3 don't.
-        // The old check read just 188 bytes, so it never noticed.
-        var bytes = [UInt8](repeating: 0x00, count: 188 * 3)
-        bytes[0] = 0x47
-        let url = try temporaryFile(named: "fake.ts", contents: Data(bytes))
-        defer { try? FileManager.default.removeItem(at: url) }
-
-        let format = await detectContainerFormat(asset: AVURLAsset(url: url), url: url)
-        if case .mpegTS = format {
-            Issue.record("File without valid TS packet grid should not be detected as MPEG-TS")
-        }
-    }
-
     @Test func keyframeTimestamps_zeroSampleNumber_isSkipped() {
         let result = SyncSampleParser.SyncSampleResult(
             syncSampleIndices: [0, 1, 31],

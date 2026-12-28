@@ -30,23 +30,19 @@ struct BitrateChartView: View {
     // MARK: - Statistics
 
     private var statistics: BitrateChartStatistics {
-        cachedStatistics ?? BitrateChartStatistics(samples: [], rawFrames: nil, effectiveFPS: nil)
+        cachedStatistics ?? BitrateChartStatistics(samples: [], stats: nil)
     }
 
     private func recomputeStatistics() {
-        let inputHash = combineHashValues(viewModel.samples.count, viewModel.rawFrames.count)
+        let inputHash = combineHashValues(viewModel.samples.count, viewModel.samples.first?.id.hashValue ?? 0)
         guard inputHash != lastStatisticsInputHash else { return }
         lastStatisticsInputHash = inputHash
-        cachedStatistics = BitrateChartStatistics(
-            samples: viewModel.samples,
-            rawFrames: viewModel.rawFrames.isEmpty ? nil : viewModel.rawFrames,
-            effectiveFPS: viewModel.effectiveFPS
-        )
+        cachedStatistics = BitrateChartStatistics(samples: viewModel.samples, stats: viewModel.bitrateStats)
     }
 
     /// Recomputes downsampled display samples only when inputs change
     private func recomputeDisplaySamples() {
-        let inputHash = combineHashValues(viewModel.samples.count, viewModel.visibleTimeRange?.hashValue ?? 0)
+        let inputHash = combineHashValues(viewModel.samples.first?.id.hashValue ?? 0, viewModel.visibleTimeRange?.hashValue ?? 0)
         guard inputHash != lastDisplaySamplesInputHash else { return }
         lastDisplaySamplesInputHash = inputHash
 
@@ -380,7 +376,7 @@ struct BitrateChartView: View {
         .drawingGroup()
         .frame(minHeight: 400)
         .onAppear { recomputeDisplaySamples(); recomputeStatistics() }
-        .onChange(of: viewModel.samples.count) { _, _ in recomputeDisplaySamples(); recomputeStatistics() }
+        .onChange(of: viewModel.samples.first?.id) { _, _ in recomputeDisplaySamples(); recomputeStatistics() }
         .onChange(of: viewModel.visibleTimeRange) { _, _ in recomputeDisplaySamples() }
     }
 

@@ -18,7 +18,6 @@ public struct AnalysisOptions: Codable, Sendable {
     
     // Bitrate options
     public var bitrateMode: BitrateVisualizationMode
-    public var preferAccuracy: Bool
     public var maxSamples: Int
     
     // GOP options
@@ -42,7 +41,6 @@ public struct AnalysisOptions: Codable, Sendable {
         includeThumbnails: Bool = false,
         includeLoudness: Bool = false,
         bitrateMode: BitrateVisualizationMode = .second,
-        preferAccuracy: Bool = false,
         maxSamples: Int = 2000,
         gopDetectFrameTypes: Bool = true,
         gopMaxScanSeconds: Double? = nil,
@@ -61,7 +59,6 @@ public struct AnalysisOptions: Codable, Sendable {
         self.includeThumbnails = includeThumbnails
         self.includeLoudness = includeLoudness
         self.bitrateMode = bitrateMode
-        self.preferAccuracy = preferAccuracy
         self.maxSamples = maxSamples
         self.gopDetectFrameTypes = gopDetectFrameTypes
         self.gopMaxScanSeconds = gopMaxScanSeconds
@@ -90,7 +87,6 @@ public struct AnalysisOptions: Codable, Sendable {
         includeThumbnails = try container.decode(Bool.self, forKey: .includeThumbnails)
         includeLoudness = try container.decodeIfPresent(Bool.self, forKey: .includeLoudness) ?? false
         bitrateMode = try container.decode(BitrateVisualizationMode.self, forKey: .bitrateMode)
-        preferAccuracy = try container.decode(Bool.self, forKey: .preferAccuracy)
         maxSamples = try container.decode(Int.self, forKey: .maxSamples)
         gopDetectFrameTypes = try container.decode(Bool.self, forKey: .gopDetectFrameTypes)
         gopMaxScanSeconds = try container.decodeIfPresent(Double.self, forKey: .gopMaxScanSeconds)
@@ -251,6 +247,15 @@ public actor AnalysisEngine {
         var keyframes: [KeyframeOutput]?
         let thumbnails: [ThumbnailOutput]? = nil
         
+        // Indexed once, by whichever analysis needs it first
+        var frameIndex: [IndexedFrame]?
+        func frames() async -> [IndexedFrame] {
+            if let frameIndex { return frameIndex }
+            let loaded = await loadVideoFrameIndex(of: asset)
+            frameIndex = loaded
+            return loaded
+        }
+
         // Metadata (always fast, usually always wanted)
         if options.includeMetadata {
             onProgress?(.started(phase: .metadata))
@@ -262,7 +267,7 @@ public actor AnalysisEngine {
         if options.includeBitrate {
             try Task.checkCancellation()
             onProgress?(.started(phase: .bitrate))
-            bitrateOutput = await extractBitrate(asset: asset, options: options)
+            bitrateOutput = extractBitrate(frames: await frames(), options: options)
             onProgress?(.phaseComplete(phase: .bitrate))
         }
 
@@ -295,7 +300,7 @@ public actor AnalysisEngine {
         if options.includeSync {
             try Task.checkCancellation()
             onProgress?(.started(phase: .sync))
-            if let syncResult = await extractSync(asset: asset) {
+            if let syncResult = await analyzeAudioVideoSync(asset: asset) {
                 syncOutput = SyncAnalysisOutput(result: syncResult)
             }
             onProgress?(.phaseComplete(phase: .sync))
@@ -370,22 +375,10 @@ public actor AnalysisEngine {
     }
     
     /// Statistics cover every bucket; `maxSamples` only thins the returned series.
-    private func extractBitrate(asset: AVAsset, options: AnalysisOptions) async -> BitrateAnalysisOutput {
-        let samplingOptions = FrameSamplingOptions.everyFrame(preferAccuracy: options.preferAccuracy)
-
-        var rawFrames: [RawFrame] = []
-        var averageFPS: Double?
-        for await update in extractBitratesFast(asset: asset, options: samplingOptions) where update.isFinished {
-            rawFrames = update.rawFrames
-            averageFPS = update.averageFPS
-        }
-
-        let samples = aggregateFrames(
-            rawFrames: rawFrames,
-            mode: options.bitrateMode,
-            averageFPS: averageFPS,
-            maxSamples: .max
-        )
+    private func extractBitrate(frames: [IndexedFrame], options: AnalysisOptions) -> BitrateAnalysisOutput {
+        let frames = frames.sorted { $0.pts < $1.pts }
+        let averageFPS = FrameIntervals(sortedTimes: frames.map(\.pts)).map { 1.0 / $0.average }
+        let samples = aggregateBitrate(of: frames, mode: options.bitrateMode, averageFPS: averageFPS)
         return BitrateAnalysisOutput(
             mode: options.bitrateMode,
             stats: BitrateStats(samples: samples),
@@ -465,12 +458,7 @@ public actor AnalysisEngine {
         
         return waveforms
     }
-    
-    private func extractSync(asset: AVAsset) async -> SyncAnalysisResult? {
-        // Call the actual analyzeAudioVideoSync function
-        return await analyzeAudioVideoSync(asset: asset)
-    }
-    
+
     private func extractKeyframes(url: URL) async -> [KeyframeOutput] {
         // Use SyncSampleParser to get keyframe timestamps
         guard SyncSampleParser.canUseFastParsing(for: url),

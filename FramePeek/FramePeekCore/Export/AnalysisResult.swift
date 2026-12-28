@@ -133,7 +133,7 @@ public struct BitrateStats: Codable, Sendable {
         let bitrates = samples.map { $0.bitrate }
         self.min = bitrates.min() ?? 0
         self.max = bitrates.max() ?? 0
-        self.average = bitrates.isEmpty ? 0 : bitrates.reduce(0, +) / Double(bitrates.count)
+        self.average = Self.weightedAverage(of: samples)
         
         if bitrates.count > 1 {
             let mean = self.average
@@ -142,6 +142,14 @@ public struct BitrateStats: Codable, Sendable {
         } else {
             self.stdDev = nil
         }
+    }
+
+    /// Samples can cover different lengths of time, such as GOPs or a partial last second
+    private static func weightedAverage(of samples: [BitrateSample]) -> Double {
+        guard !samples.isEmpty else { return 0 }
+        let duration = samples.reduce(0) { $0 + $1.duration }
+        guard duration > 0 else { return samples.reduce(0) { $0 + $1.bitrate } / Double(samples.count) }
+        return samples.reduce(0) { $0 + $1.bitrate * $1.duration } / duration
     }
 }
 
