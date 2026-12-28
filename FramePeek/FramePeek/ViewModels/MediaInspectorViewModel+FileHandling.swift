@@ -14,6 +14,8 @@ extension FramePeekViewModel {
         let assetForThumbnails = AVURLAsset(url: url)
         let assetForFrames = AVURLAsset(url: url)
 
+        // Recent files can only be read while access to them is claimed
+        hasSecurityScope = url.startAccessingSecurityScopedResource()
         currentVideoURL = url
         isAnalyzing = true
 
@@ -55,7 +57,8 @@ extension FramePeekViewModel {
         startContainerAnalysis(url: url)
     }
 
-    func cancelAnalysis() {
+    /// Ends all work on the file, when its tab goes away
+    func close() {
         let tasks = [
             infoTask, framesTask, thumbnailTask, gopTask, frameDetailPreloadTask,
             syncTask, loudnessTask, colorAnalysisTask, containerTask
@@ -64,5 +67,8 @@ extension FramePeekViewModel {
         waveformTasks.values.forEach { $0.cancel() }
         frameIndexTask?.cancel()
         isAnalyzing = false
+
+        if hasSecurityScope { currentVideoURL?.stopAccessingSecurityScopedResource() }
+        hasSecurityScope = false
     }
 }

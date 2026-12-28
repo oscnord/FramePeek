@@ -93,7 +93,7 @@ final class TabManager {
     }
 
     func openInCurrentTab(_ url: URL) {
-        currentTab.viewModel.cancelAnalysis()
+        currentTab.viewModel.close()
         let tab = TabItem()
         tabs = tabs.map { $0.id == currentTab.id ? tab : $0 }
         selection = .tab(tab.id)
@@ -123,7 +123,7 @@ final class TabManager {
 
     private func close(where shouldClose: (TabItem) -> Bool) {
         let index = tabs.firstIndex { $0.id == currentTab.id } ?? 0
-        tabs.filter(shouldClose).forEach { $0.viewModel.cancelAnalysis() }
+        tabs.filter(shouldClose).forEach { $0.viewModel.close() }
 
         let remaining = tabs.filter { !shouldClose($0) }
         tabs = remaining.isEmpty ? [TabItem()] : remaining
