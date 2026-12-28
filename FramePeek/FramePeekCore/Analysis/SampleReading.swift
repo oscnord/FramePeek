@@ -3,13 +3,17 @@ import CoreMedia
 
 /// AVAssetReader blocks its thread while it waits for media. A few readers can
 /// occupy every thread Swift concurrency has, and then nothing in the process
-/// moves again, so reading gets threads of its own.
-private let readerQueue: OperationQueue = {
+/// moves again, so reading gets threads of its own. Decoding a long track takes
+/// far longer than listing its samples and must not keep that waiting.
+private let readerQueue = makeReaderQueue()
+private let decoderQueue = makeReaderQueue()
+
+private func makeReaderQueue() -> OperationQueue {
     let queue = OperationQueue()
     queue.maxConcurrentOperationCount = ProcessInfo.processInfo.activeProcessorCount
     queue.qualityOfService = .userInitiated
     return queue
-}()
+}
 
 /// Passes every sample of a track to `handle`, one at a time and off the calling thread.
 /// - Returns: false when the reading was cancelled or stopped by an error
@@ -45,7 +49,7 @@ func readSamples(
                 }
                 continuation.resume(returning: reader.status == .completed)
             }
-            readerQueue.addOperation(operation)
+            (settings == nil ? readerQueue : decoderQueue).addOperation(operation)
         }
     } onCancel: {
         operation.cancel()

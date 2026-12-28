@@ -2,6 +2,9 @@ import Foundation
 import ArgumentParser
 import FramePeekCore
 
+/// Each file runs several readers and holds its results in memory
+private let maxParallelFiles = 4
+
 struct AnalyzeCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "analyze",
@@ -143,14 +146,15 @@ struct AnalyzeCommand: AsyncParsableCommand {
         if parallel && files.count > 1 {
             // Process files concurrently
             results = await withTaskGroup(of: (Int, FileAnalysisResult).self) { group in
+                var finished: [(Int, FileAnalysisResult)] = []
                 for (index, file) in files.enumerated() {
+                    if index >= maxParallelFiles, let result = await group.next() { finished.append(result) }
                     group.addTask {
                         (index, await analyzeFile(file, options: analysisOptions, progress: progressReporter))
                     }
                 }
-                return await group.reduce(into: []) { $0.append($1) }
-                    .sorted { $0.0 < $1.0 }
-                    .map(\.1)
+                for await result in group { finished.append(result) }
+                return finished.sorted { $0.0 < $1.0 }.map(\.1)
             }
         } else {
             // Process files sequentially
