@@ -64,8 +64,8 @@ struct TimelineView: View {
                 Spacer()
 
                 if let range = normalizedVisibleTimeRange {
-                    let startTime = formatTimeForDisplay(range.lowerBound)
-                    let endTime = formatTimeForDisplay(range.upperBound)
+                    let startTime = formatTime(range.lowerBound)
+                    let endTime = formatTime(range.upperBound)
                     HStack(spacing: 3) {
                         Text(startTime)
                             .font(.system(size: 9, weight: .medium))
@@ -146,16 +146,13 @@ struct TimelineView: View {
                     TimelineLabelsView(
                         duration: duration,
                         visibleTimeRange: visibleTimeRange.flatMap { isActuallyZoomed($0) ? $0 : nil },
-                        geometry: geo,
-                        formatTime: formatTimeShort,
-                        calculateLabelStep: calculateLabelStep
+                        geometry: geo
                     )
 
                     TimelineTicksView(
                         duration: duration,
                         visibleTimeRange: visibleTimeRange.flatMap { isActuallyZoomed($0) ? $0 : nil },
-                        geometry: geo,
-                        calculateLabelStep: calculateLabelStep
+                        geometry: geo
                     )
 
                     if duration > 0 {
@@ -168,7 +165,7 @@ struct TimelineView: View {
                         .frame(height: 10)
                         .position(x: geo.size.width - 10 - DesignSystem.Padding.sm, y: 6)
 
-                    Text(formatTime(duration))
+                    Text(formatAxisTime(duration.rounded()))
                         .font(.system(size: 8, weight: .medium))
                         .foregroundStyle(DesignSystem.Colors.Semantic.secondary.opacity(0.7))
                         .fixedSize()
@@ -208,7 +205,7 @@ struct TimelineView: View {
 
                             if width > 80 {
                                 HStack {
-                                    Text(formatTimeShort(range.lowerBound))
+                                    Text(formatTime(range.lowerBound))
                                         .font(.system(size: 7, weight: .semibold))
                                         .foregroundStyle(.white)
                                         .padding(.horizontal, 3)
@@ -220,7 +217,7 @@ struct TimelineView: View {
 
                                     Spacer()
 
-                                    Text(formatTimeShort(range.upperBound))
+                                    Text(formatTime(range.upperBound))
                                         .font(.system(size: 7, weight: .semibold))
                                         .foregroundStyle(.white)
                                         .padding(.horizontal, 3)
@@ -316,52 +313,6 @@ struct TimelineView: View {
 
     private func formatTime(_ seconds: Double) -> String {
         formatTimeForChart(seconds, frameRate: frameRate)
-    }
-
-    /// Formats time for display in timeline header
-    private func formatTimeForDisplay(_ seconds: Double) -> String {
-        formatTimeForChart(seconds, frameRate: frameRate)
-    }
-
-    private func formatTimeShort(_ seconds: Double) -> String {
-        formatTimeForChart(seconds, frameRate: frameRate)
-    }
-
-    /// Calculates an appropriate time step for labels based on the visible duration
-    /// Returns nice round numbers (1s, 5s, 10s, 30s, 1m, 5m, etc.)
-    private func calculateLabelStep(for duration: Double) -> Double {
-        guard duration > 0 else { return 1.0 }
-
-        // Target: 5-10 labels
-        let targetLabels = 7.0
-        let rawStep = duration / targetLabels
-
-        // Find the nearest "nice" step value
-        if rawStep < 0.1 {
-            return 0.1
-        } else if rawStep < 0.5 {
-            return 0.5
-        } else if rawStep < 1.0 {
-            return 1.0
-        } else if rawStep < 5.0 {
-            return 5.0
-        } else if rawStep < 10.0 {
-            return 10.0
-        } else if rawStep < 30.0 {
-            return 30.0
-        } else if rawStep < 60.0 {
-            return 60.0
-        } else if rawStep < 300.0 {
-            return 300.0  // 5 minutes
-        } else if rawStep < 600.0 {
-            return 600.0  // 10 minutes
-        } else if rawStep < 1800.0 {
-            return 1800.0  // 30 minutes
-        } else if rawStep < 3600.0 {
-            return 3600.0  // 1 hour
-        } else {
-            return 3600.0 * ceil(rawStep / 3600.0)  // Multiple hours
-        }
     }
 }
 
@@ -870,8 +821,6 @@ private struct TimelineLabelsView: View {
     let duration: Double
     let visibleTimeRange: ClosedRange<Double>?
     let geometry: GeometryProxy
-    let formatTime: (Double) -> String
-    let calculateLabelStep: (Double) -> Double
 
     private var visibleLabels: [(time: Double, x: CGFloat)] {
         guard duration > 0 else { return [] }
@@ -880,7 +829,7 @@ private struct TimelineLabelsView: View {
         let minLabelSpacing: CGFloat = 70 // Minimum spacing between labels to avoid overlap (increased for HH:MM:SS:FF format)
 
         // Always use a fixed step based on total duration - labels never change
-        let labelStep = calculateLabelStep(duration)
+        let labelStep = timeAxisStep(for: duration)
 
         var labels: [(time: Double, x: CGFloat)] = []
 
@@ -941,7 +890,7 @@ private struct TimelineLabelsView: View {
                 let clampedX = min(max(label.x, minX), maxX)
 
                 if clampedX >= minX && clampedX <= maxX {
-                    Text(formatTime(label.time))
+                    Text(formatAxisTime(label.time == duration ? duration.rounded() : label.time))
                         .font(.system(size: 8, weight: .medium))
                         .foregroundStyle(DesignSystem.Colors.Semantic.secondary.opacity(0.7))
                         .fixedSize()
@@ -958,14 +907,13 @@ private struct TimelineTicksView: View {
     let duration: Double
     let visibleTimeRange: ClosedRange<Double>?
     let geometry: GeometryProxy
-    let calculateLabelStep: (Double) -> Double
 
     private var tickPositions: [(x: CGFloat, isFirst: Bool, isLast: Bool)] {
         guard duration > 0 else { return [] }
 
         let totalWidth = geometry.size.width - 20
         let minLabelSpacing: CGFloat = 70
-        let labelStep = calculateLabelStep(duration)
+        let labelStep = timeAxisStep(for: duration)
         let labelWidthEstimate: CGFloat = 60
         let minX = 35 + labelWidthEstimate / 2
         let maxX = geometry.size.width - 35 - labelWidthEstimate / 2

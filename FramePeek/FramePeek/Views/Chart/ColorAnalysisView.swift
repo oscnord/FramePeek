@@ -342,7 +342,7 @@ struct ColorAnalysisView: View {
                 .fontWeight(.semibold)
             
             VStack(spacing: DesignSystem.Spacing.md) {
-                BrightnessChartView(samples: displaySamples, frameRate: viewModel.effectiveFPS)
+                BrightnessChartView(samples: displaySamples)
                     .overlay(alignment: .topTrailing) {
                         if isHDRContent {
                             hdrChartWarning
@@ -350,7 +350,7 @@ struct ColorAnalysisView: View {
                     }
                 
                 if !isHDRContent {
-                    ColorTemperatureChartView(samples: displaySamples, frameRate: viewModel.effectiveFPS)
+                    ColorTemperatureChartView(samples: displaySamples)
                 }
             }
         }

@@ -90,10 +90,7 @@ struct BitrateChartView: View {
         statistics.niceStep(forMax: statistics.maxBitrateKbps, targetTicks: 7)
     }
 
-    private var xTickStep: Double {
-        let duration = (viewModel.visibleTimeRange?.upperBound ?? statistics.maxTime) - (viewModel.visibleTimeRange?.lowerBound ?? 0)
-        return statistics.niceStep(forMax: duration, targetTicks: 6)
-    }
+    private var xAxisDuration: Double { xAxisDomain.upperBound - xAxisDomain.lowerBound }
 
     /// X-axis domain with padding for better visibility of start/end points
     private var xAxisDomain: ClosedRange<Double> {
@@ -294,18 +291,7 @@ struct BitrateChartView: View {
         }
         .chartYScale(domain: 0...(statistics.maxBitrateKbps * 1.1))
         .chartXScale(domain: xAxisDomain)
-        .chartXAxis {
-            AxisMarks(position: .bottom, values: .stride(by: xTickStep)) { value in
-                AxisGridLine().foregroundStyle(DesignSystem.Colors.Chart.grid)
-                AxisTick().foregroundStyle(DesignSystem.Colors.Chart.axisTick)
-                AxisValueLabel {
-                    if let t = value.as(Double.self) {
-                        Text(formatTimeForChart(t, frameRate: viewModel.effectiveFPS))
-                            .foregroundStyle(DesignSystem.Colors.Chart.axisLabel)
-                    }
-                }
-            }
-        }
+        .chartXAxis { timeAxisMarks(duration: xAxisDuration) }
         .chartYAxis {
             AxisMarks(position: .leading, values: .stride(by: yTickStep)) { value in
                 AxisGridLine().foregroundStyle(DesignSystem.Colors.Chart.gridY)

@@ -48,6 +48,22 @@ public func formatTimeForChart(_ seconds: Double, frameRate: Double? = nil) -> S
     return String(format: "%02d:%02d:%02d:%02d", totalSeconds / 3600, totalSeconds / 60 % 60, totalSeconds % 60, totalFrames % fps)
 }
 
+/// Formats a time for a chart axis: 0:10, 1:00:10, or 0:10.5 between whole seconds
+public func formatAxisTime(_ seconds: Double) -> String {
+    let tenths = Int((seconds * 10).rounded())
+    let whole = tenths / 10
+    let clock = whole >= 3600
+        ? String(format: "%d:%02d:%02d", whole / 3600, whole / 60 % 60, whole % 60)
+        : String(format: "%d:%02d", whole / 60, whole % 60)
+    return tenths % 10 == 0 ? clock : clock + ".\(tenths % 10)"
+}
+
+/// Seconds between the labels of a time axis: about seven of them, on whole minutes or hours where possible
+public func timeAxisStep(for duration: Double) -> Double {
+    let step = duration / 7
+    return [0.1, 0.5, 1, 5, 10, 30, 60, 300, 600, 1800, 3600].first { step < $0 } ?? 3600 * ceil(step / 3600)
+}
+
 /// Number of the frame shown at `seconds`, counted from zero. The start of a frame can land just
 /// below its whole number, so a twentieth of a frame is added before rounding down.
 public func frameNumber(at seconds: Double, fps: Double) -> Int {

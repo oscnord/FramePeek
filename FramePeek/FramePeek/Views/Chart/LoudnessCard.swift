@@ -118,6 +118,8 @@ struct LoudnessCard: View {
                 .foregroundStyle(.green.opacity(0.4))
                 .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
         }
+        .chartXScale(domain: 0...max(1, cachedDisplaySamples.last?.time ?? 1))
+        .chartXAxis { timeAxisMarks(duration: cachedDisplaySamples.last?.time ?? 1) }
         .chartYScale(domain: chartDomain)
         .chartYAxisLabel(String(localized: "Short-term LUFS"))
         .frame(height: 120)

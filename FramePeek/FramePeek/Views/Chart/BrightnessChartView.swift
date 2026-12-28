@@ -4,7 +4,6 @@ import FramePeekCore
 
 struct BrightnessChartView: View {
     let samples: [ColorSample]
-    var frameRate: Double?
 
     private let maxDisplayPoints = 500
 
@@ -62,18 +61,7 @@ struct BrightnessChartView: View {
                 }
                 .chartYScale(domain: 0...1)
                 .chartXScale(domain: (samples.first?.time ?? 0)...(samples.last?.time ?? 1))
-                .chartXAxis {
-                    AxisMarks(position: .bottom) { value in
-                        AxisGridLine().foregroundStyle(DesignSystem.Colors.Chart.grid)
-                        AxisTick().foregroundStyle(DesignSystem.Colors.Chart.axisTick)
-                        AxisValueLabel {
-                            if let t = value.as(Double.self) {
-                                Text(formatTimeForChart(t, frameRate: frameRate))
-                                    .foregroundStyle(DesignSystem.Colors.Chart.axisLabel)
-                            }
-                        }
-                    }
-                }
+                .chartXAxis { timeAxisMarks(duration: (samples.last?.time ?? 1) - (samples.first?.time ?? 0)) }
                 .chartYAxis {
                     AxisMarks(position: .leading) { value in
                         AxisGridLine().foregroundStyle(DesignSystem.Colors.Chart.gridY)
