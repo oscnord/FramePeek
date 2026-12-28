@@ -67,7 +67,7 @@ public func analyzeColor(
                 var nextToAppend = 0
                 var decodedCount = 0
                 var inFlight = 0
-                var currentTime = 0.0
+                var requestedCount = 0
 
                 func drainOne() async {
                     guard let (index, analysis) = await group.next() else { return }
@@ -79,43 +79,36 @@ public func analyzeColor(
                     }
                 }
 
-                while currentTime < duration && decodedCount < maxSamples {
+                // Asking for all times at once lets the generator decode on from one
+                // to the next instead of starting over from a keyframe each time
+                let times = stride(from: 0, to: duration, by: effectiveInterval).prefix(maxSamples)
+                    .map { CMTime(seconds: $0, preferredTimescale: 600) }
+                for await result in generator.images(for: times) {
                     if Task.isCancelled { break }
+                    requestedCount += 1
 
-                    if inFlight >= analysisWidth {
-                        await drainOne()
-
-                        if lastUpdate.duration(to: .now) >= .milliseconds(250) {
-                            continuation.yield(ColorAnalysisUpdate(
-                                samples: samples,
-                                progress: min(1.0, currentTime / duration),
-                                isFinished: false
-                            ))
-                            lastUpdate = .now
-                        }
+                    if inFlight >= analysisWidth { await drainOne() }
+                    if lastUpdate.duration(to: .now) >= .milliseconds(250) {
+                        continuation.yield(ColorAnalysisUpdate(
+                            samples: samples,
+                            progress: Double(requestedCount) / Double(times.count),
+                            isFinished: false
+                        ))
+                        lastUpdate = .now
                     }
 
-                    let time = CMTime(seconds: currentTime, preferredTimescale: 600)
-
-                    guard let cgImage = try? await generator.image(at: time).image else {
-                        currentTime += effectiveInterval
-                        continue
-                    }
-
+                    guard case .success(let requestedTime, let image, _) = result else { continue }
                     let index = decodedCount
-                    let frameTime = currentTime
                     decodedCount += 1
                     inFlight += 1
                     group.addTask {
                         (index, analyzeFrame(
-                            cgImage: cgImage,
-                            time: frameTime,
+                            cgImage: image,
+                            time: requestedTime.seconds,
                             config: config,
                             colorSpace: colorSpace
                         ))
                     }
-
-                    currentTime += effectiveInterval
                 }
 
                 while inFlight > 0 {
