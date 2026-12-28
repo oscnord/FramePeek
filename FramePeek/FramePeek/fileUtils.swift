@@ -1,19 +1,11 @@
-import Foundation
 import AppKit
 import UniformTypeIdentifiers
 
-func openFileDialog(completion: @escaping (String?) -> Void) {
+@MainActor
+func chooseMediaFile() -> URL? {
     let dialog = NSOpenPanel()
     dialog.title = "Choose a media file"
-    dialog.allowedContentTypes = [UTType.mpeg4Movie, UTType.quickTimeMovie, UTType.avi, UTType.mpeg, UTType.movie]
-    dialog.allowsMultipleSelection = false
-    dialog.canChooseFiles = true
-    dialog.canChooseDirectories = false
+    dialog.allowedContentTypes = [.mpeg4Movie, .quickTimeMovie, .avi, .mpeg, .movie]
     dialog.contentMinSize = NSSize(width: 800, height: 600)
-
-    if dialog.runModal() == .OK, let url = dialog.url {
-        completion(url.path)
-    } else {
-        completion(nil)
-    }
+    return dialog.runModal() == .OK ? dialog.url : nil
 }

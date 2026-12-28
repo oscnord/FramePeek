@@ -94,6 +94,17 @@ public struct ExtendedVideoInfo: Codable, Sendable {
     // Audio
     public let audioTracks: [AudioTrackInfo]
     
+    /// Width divided by height of the picture as the player shows it
+    public var displayedAspectRatio: Double? {
+        let size = (cleanAperture ?? resolution).split(separator: "x").compactMap { Double($0) }
+        guard size.count == 2, size[0] > 0, size[1] > 0 else { return nil }
+        let pixel = (pixelAspectRatio ?? "").split(separator: ":").compactMap { Double($0) }
+        let pixelRatio = pixel.count == 2 && pixel[0] > 0 && pixel[1] > 0 ? pixel[0] / pixel[1] : 1
+        let ratio = size[0] / size[1] * pixelRatio
+        let isOnItsSide = orientationDegrees == 90 || orientationDegrees == 270
+        return isOnItsSide ? 1 / ratio : ratio
+    }
+
     public init(
         fileName: String, fileSize: String, fileSizeBytes: UInt64?, overallBitrate: String,
         duration: String, durationFormatted: String, containerFormat: String?, containerFormatProfile: String?,
@@ -160,23 +171,16 @@ public struct ExtendedVideoInfo: Codable, Sendable {
         let trimmed = frameRate.trimmingCharacters(in: .whitespaces)
         let components = trimmed.components(separatedBy: CharacterSet(charactersIn: " f"))
         guard let firstComponent = components.first else { return nil }
-        return Double(firstComponent)
+        guard let rate = Double(firstComponent) else { return nil }
+
+        // 23.976 stands for 24000/1001, and the difference adds up to a frame in a long film
+        let wholeRate = (rate * 1.001).rounded()
+        return abs(rate * 1.001 - wholeRate) < 0.001 ? wholeRate / 1.001 : rate
     }
 
     /// Parses the duration in seconds from the duration string (e.g., "12.34 sec")
     public var durationSeconds: Double? {
         Double(duration.split(separator: " ").first ?? "")
-    }
-
-    /// Parses width and height from resolution string (e.g., "1920x1080" -> (1920, 1080))
-    public var resolutionComponents: (width: Int, height: Int)? {
-        let parts = resolution.lowercased().components(separatedBy: CharacterSet(charactersIn: "x×"))
-        guard parts.count == 2,
-              let width = Int(parts[0].trimmingCharacters(in: .whitespaces)),
-              let height = Int(parts[1].trimmingCharacters(in: .whitespaces)) else {
-            return nil
-        }
-        return (width, height)
     }
 
     /// Returns true if this is HDR content
@@ -190,8 +194,6 @@ public struct ExtendedVideoInfo: Codable, Sendable {
         return primaries.contains("2020") || primaries.contains("p3")
     }
 }
-
-// Note: FrameAnalysisResult is defined in BitrateSample.swift to avoid circular dependencies
 
 // MARK: - Bitrate Visualization Mode
 
@@ -212,102 +214,6 @@ public enum BitrateVisualizationMode: String, CaseIterable, Identifiable, Codabl
     }
 }
 
-// MARK: - Format Accuracy Mode
-
-/// Format-specific accuracy modes for bitrate extraction
-public enum FormatAccuracyMode: String, CaseIterable, Identifiable, Codable, Sendable {
-    case performance  // Use AVFoundation data as-is (fastest)
-    case balanced    // Format-specific optimizations without deep parsing
-    case accuracy    // Full format parsing (TS packets, fragment analysis)
-
-    public var id: String { rawValue }
-
-    public var displayName: String {
-        switch self {
-        case .performance: return "Performance"
-        case .balanced: return "Balanced"
-        case .accuracy: return "Accuracy"
-        }
-    }
-}
-
-// MARK: - Frame Sampling Options
-
-/// Configuration for frame sampling during bitrate analysis
-public struct FrameSamplingOptions: Sendable {
-    public let minEmitIntervalSeconds: Double?
-    public let maxSamples: Int
-    public let emitEveryNSamples: Int
-    public let preferAccuracy: Bool
-    public let visualizationMode: BitrateVisualizationMode
-    public let accountTSOverhead: Bool
-    public let smoothSegmentBoundaries: Bool
-    public let formatAccuracyMode: FormatAccuracyMode
-
-    public init(
-        minEmitIntervalSeconds: Double?,
-        maxSamples: Int,
-        emitEveryNSamples: Int,
-        preferAccuracy: Bool = false,
-        visualizationMode: BitrateVisualizationMode = .second,
-        accountTSOverhead: Bool = false,
-        smoothSegmentBoundaries: Bool = true,
-        formatAccuracyMode: FormatAccuracyMode = .balanced
-    ) {
-        self.minEmitIntervalSeconds = minEmitIntervalSeconds
-        self.maxSamples = maxSamples
-        self.emitEveryNSamples = emitEveryNSamples
-        self.preferAccuracy = preferAccuracy
-        self.visualizationMode = visualizationMode
-        self.accountTSOverhead = accountTSOverhead
-        self.smoothSegmentBoundaries = smoothSegmentBoundaries
-        self.formatAccuracyMode = formatAccuracyMode
-    }
-
-    public static func everyFrame(
-        maxSamples: Int = 2000,
-        emitEveryNSamples: Int = 100,
-        preferAccuracy: Bool = false,
-        visualizationMode: BitrateVisualizationMode = .second,
-        accountTSOverhead: Bool = false,
-        smoothSegmentBoundaries: Bool = true,
-        formatAccuracyMode: FormatAccuracyMode = .balanced
-    ) -> Self {
-        .init(
-            minEmitIntervalSeconds: nil,
-            maxSamples: maxSamples,
-            emitEveryNSamples: emitEveryNSamples,
-            preferAccuracy: preferAccuracy,
-            visualizationMode: visualizationMode,
-            accountTSOverhead: accountTSOverhead,
-            smoothSegmentBoundaries: smoothSegmentBoundaries,
-            formatAccuracyMode: formatAccuracyMode
-        )
-    }
-
-    public static func interval(
-        _ seconds: Double,
-        maxSamples: Int = 2000,
-        emitEveryNSamples: Int = 100,
-        preferAccuracy: Bool = false,
-        visualizationMode: BitrateVisualizationMode = .second,
-        accountTSOverhead: Bool = false,
-        smoothSegmentBoundaries: Bool = true,
-        formatAccuracyMode: FormatAccuracyMode = .balanced
-    ) -> Self {
-        .init(
-            minEmitIntervalSeconds: max(0, seconds),
-            maxSamples: maxSamples,
-            emitEveryNSamples: emitEveryNSamples,
-            preferAccuracy: preferAccuracy,
-            visualizationMode: visualizationMode,
-            accountTSOverhead: accountTSOverhead,
-            smoothSegmentBoundaries: smoothSegmentBoundaries,
-            formatAccuracyMode: formatAccuracyMode
-        )
-    }
-}
-
 // MARK: - AV1 Config Summary
 
 /// Summary of AV1 codec configuration
@@ -316,44 +222,13 @@ public struct AV1ConfigSummary: Codable, Sendable {
     public let level: Int
     public let bitDepth: Int
     public let chromaSubsampling: String
-    public let fullRange: Bool
     
-    public init(profile: Int, level: Int, bitDepth: Int, chromaSubsampling: String, fullRange: Bool) {
+    public init(profile: Int, level: Int, bitDepth: Int, chromaSubsampling: String) {
         self.profile = profile
         self.level = level
         self.bitDepth = bitDepth
         self.chromaSubsampling = chromaSubsampling
-        self.fullRange = fullRange
     }
-}
-
-// MARK: - Waveform Height
-
-/// Display height options for audio waveforms
-public enum WaveformHeight: String, CaseIterable, Identifiable, Codable, Sendable {
-    case compact
-    case normal
-    case large
-
-    public var id: String { rawValue }
-
-    public var displayName: String {
-        switch self {
-        case .compact: return "Compact"
-        case .normal: return "Normal"
-        case .large: return "Large"
-        }
-    }
-
-    #if canImport(CoreGraphics)
-    public var height: CGFloat {
-        switch self {
-        case .compact: return 60
-        case .normal: return 100
-        case .large: return 150
-        }
-    }
-    #endif
 }
 
 // MARK: - Audio/Video Sync Analysis
@@ -400,41 +275,23 @@ public struct SyncAnalysisResult: Codable, Sendable {
         self.audioTracks = audioTracks
     }
 
+    /// The worst status of any audio track
     public var overallSyncStatus: SyncStatus {
-        if audioTracks.isEmpty {
-            return .noAudio
-        }
-
-        let statuses = audioTracks.map { $0.syncStatus }
-
-        if statuses.contains(.durationMismatch) {
-            return .durationMismatch
-        }
-        if statuses.contains(.significantOffset) {
-            return .significantOffset
-        }
-        if statuses.contains(.minorOffset) {
-            return .minorOffset
-        }
-        if statuses.allSatisfy({ $0 == .inSync }) {
-            return .inSync
-        }
-
-        return .inSync
+        guard !audioTracks.isEmpty else { return .noAudio }
+        let worstFirst: [SyncStatus] = [.analysisError, .durationMismatch, .significantOffset, .minorOffset, .noVideo]
+        return worstFirst.first { status in audioTracks.contains { $0.syncStatus == status } } ?? .inSync
     }
 
     public var isVariableFrameRate: Bool {
         guard let variance = frameIntervalVariance, let avg = averageVideoFrameInterval else { return false }
-        return variance > avg * 0.1
+        // Containers that store whole milliseconds round the interval of a constant rate
+        return variance.squareRoot() > max(avg * 0.05, 0.001)
     }
 
     public var primaryTrackSyncOffsetMs: Double {
         audioTracks.first?.syncOffsetMs ?? 0
     }
 
-    public var primaryTrackDurationDifferenceMs: Double {
-        audioTracks.first?.durationDifferenceMs ?? 0
-    }
 }
 
 /// Sync status classification

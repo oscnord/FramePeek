@@ -3,23 +3,27 @@ import FramePeekCore
 
 struct StatPill: View {
     let title: String
-    let value: String
+    /// Nil while it is being worked out
+    let value: String?
+    /// A long but usual value. The pill is at least this wide, so it does not move the others when its value arrives.
+    let widest: String
 
     var body: some View {
         VStack(alignment: .trailing, spacing: DesignSystem.Spacing.xs) {
             Text(title)
                 .font(.caption2)
                 .foregroundStyle(DesignSystem.Colors.Semantic.secondary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
+                .unredacted()
 
-            Text(value)
-                .font(.caption)
-                .fontWeight(.semibold)
-                .monospacedDigit()
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
+            ZStack(alignment: .trailing) {
+                Text(widest).hidden()
+                Text(value ?? widest).placeholder(value == nil)
+            }
+            .font(.caption)
+            .fontWeight(.semibold)
+            .monospacedDigit()
         }
+        .lineLimit(1)
         .padding(.vertical, DesignSystem.Padding.sm2)
         .padding(.horizontal, DesignSystem.Padding.md3)
         .liquidGlassBackground(in: .rect(cornerRadius: DesignSystem.CornerRadius.large))
@@ -27,35 +31,23 @@ struct StatPill: View {
             RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.large, style: .continuous)
                 .strokeBorder(.separator.opacity(0.30), lineWidth: DesignSystem.Borders.thin)
         )
-        .fixedSize(horizontal: false, vertical: true)
+        .fixedSize()
     }
 }
 
 struct ChartHeaderRow: View {
     var viewModel: FramePeekViewModel
     @Binding var visibleTimeRange: ClosedRange<Double>?
-    @State private var showingLegend = false
 
     var body: some View {
         HStack {
             HStack(spacing: DesignSystem.Spacing.md) {
                 Text("Bitrate")
-                    .font(.subheadline)
-                    .fontWeight(.semibold)
+                    .font(.sectionTitle)
                 
-                // Info button with legend popover
-                Button {
-                    showingLegend.toggle()
-                } label: {
-                    Image(systemName: "info.circle")
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
-                }
-                .buttonStyle(.plain)
-                .help(String(localized: "Show tooltip legend"))
-                .popover(isPresented: $showingLegend, arrowEdge: .bottom) {
-                    TooltipLegendPopover()
-                }
+                InfoButton(arrowEdge: .bottom) { TooltipLegendPopover() }
+                    .padding(-DesignSystem.Padding.xs)
+                    .help(String(localized: "Show tooltip legend"))
             }
 
             Spacer()
@@ -66,7 +58,7 @@ struct ChartHeaderRow: View {
                 UnifiedTooltip(data: data)
                     .transition(.opacity.combined(with: .scale(scale: 0.95)))
             } else {
-                Text("Hover chart for details")
+                Text(viewModel.samples.isEmpty ? " " : "Hover chart for details")
                     .font(.caption)
                     .foregroundStyle(DesignSystem.Colors.Semantic.secondary)
                     .padding(.vertical, DesignSystem.Padding.sm2)
@@ -117,19 +109,19 @@ struct TooltipLegendPopover: View {
             // Frame types explanation
             VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
                 HStack(spacing: DesignSystem.Spacing.md) {
-                    frameTypeBadge("I", color: DesignSystem.Colors.FrameType.i)
+                    FrameTypeBadge(frameType: .i).frame(width: 20)
                     Text("Keyframe (full image)")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
                 HStack(spacing: DesignSystem.Spacing.md) {
-                    frameTypeBadge("P", color: DesignSystem.Colors.FrameType.p)
+                    FrameTypeBadge(frameType: .p).frame(width: 20)
                     Text("Predicted frame (from previous)")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
                 HStack(spacing: DesignSystem.Spacing.md) {
-                    frameTypeBadge("B", color: DesignSystem.Colors.FrameType.b)
+                    FrameTypeBadge(frameType: .b).frame(width: 20)
                     Text("Bidirectional frame")
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -191,27 +183,11 @@ struct TooltipLegendPopover: View {
             }
         }
     }
-    
-    @ViewBuilder
-    private func frameTypeBadge(_ type: String, color: Color) -> some View {
-        Text(type)
-            .font(.caption2)
-            .fontWeight(.semibold)
-            .foregroundStyle(color)
-            .padding(.horizontal, 4)
-            .padding(.vertical, 1)
-            .background(
-                Capsule()
-                    .fill(color.opacity(0.2))
-            )
-            .frame(width: 20)
-    }
+
 }
 
 struct KeyframeLoadingView: View {
-    let message: String
-    let isExtracting: Bool
-    var onCancel: (() -> Void)?
+    let onCancel: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
@@ -222,48 +198,36 @@ struct KeyframeLoadingView: View {
 
                 Spacer()
 
-                if let onCancel = onCancel {
-                    Button(action: onCancel) {
-                        HStack(spacing: 3) {
-                            Image(systemName: "xmark.circle.fill")
-                                .font(.system(size: 9, weight: .medium))
-                            Text("Cancel")
-                                .font(.system(size: 9, weight: .medium))
-                        }
-                        .foregroundStyle(DesignSystem.Colors.Semantic.secondary)
-                        .padding(.horizontal, DesignSystem.Padding.sm)
-                        .padding(.vertical, 3)
-                        .background(
-                            RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.small, style: .continuous)
-                                .fill(Color.secondary.opacity(0.1))
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.small, style: .continuous)
-                                .strokeBorder(Color.secondary.opacity(0.2), lineWidth: DesignSystem.Borders.thin)
-                        )
+                Button(action: onCancel) {
+                    HStack(spacing: 3) {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 9, weight: .medium))
+                        Text("Cancel")
+                            .font(.system(size: 9, weight: .medium))
                     }
-                    .buttonStyle(.plain)
-                    .help(String(localized: "Stop thumbnail generation"))
+                    .foregroundStyle(DesignSystem.Colors.Semantic.secondary)
+                    .padding(.horizontal, DesignSystem.Padding.sm)
+                    .padding(.vertical, 3)
+                    .tinted(.secondary, border: 0.2)
                 }
+                .buttonStyle(.plain)
+                .help(String(localized: "Stop thumbnail generation"))
             }
             .frame(height: 24)
             .padding(.horizontal, DesignSystem.Padding.sm)
             .padding(.top, DesignSystem.Padding.sm)
 
-            // Placeholder area to match thumbnail strip height with centered content
-            ZStack {
-                Color.clear
-                    .frame(height: 80)
-
-                HStack(spacing: DesignSystem.Spacing.md2) {
-                    SafeProgressView(controlSize: .small)
-                        .frame(width: 16, height: 16)
-
-                    Text(message)
-                        .font(.caption2)
-                        .foregroundStyle(DesignSystem.Colors.Semantic.secondary)
+            // Overlaid, so that the row takes the width it is given
+            Color.clear
+                .frame(height: 80)
+                .overlay(alignment: .topLeading) {
+                    HStack(spacing: DesignSystem.Spacing.sm3) {
+                        ForEach(0..<24, id: \.self) { _ in SkeletonView(width: 96, height: 54) }
+                    }
+                    .fixedSize()
+                    .padding(DesignSystem.Padding.xs)
                 }
-            }
+                .clipped()
         }
     }
 }

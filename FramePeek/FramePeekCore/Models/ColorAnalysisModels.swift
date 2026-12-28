@@ -84,71 +84,31 @@ public struct ColorTemperatureData: Codable, Sendable {
         self.confidence = confidence
     }
     
-    /// Human-readable description of the color temperature
-    public var temperatureDescription: String {
-        if cct < 3500 {
-            return "Warm (Tungsten)"
-        } else if cct < 4500 {
-            return "Warm White"
-        } else if cct < 5500 {
-            return "Neutral"
-        } else if cct < 6500 {
-            return "Daylight"
-        } else if cct < 7500 {
-            return "Cool Daylight"
-        } else {
-            return "Cool (Overcast/Shade)"
-        }
-    }
     
-    /// Tint description based on Duv
-    public var tintDescription: String? {
-        if abs(duv) < 0.003 {
-            return nil // On Planckian locus, no significant tint
-        } else if duv > 0 {
-            return "Green tint"
-        } else {
-            return "Magenta tint"
-        }
-    }
 }
 
 // MARK: - Waveform Data
 
-/// Traditional broadcast-style waveform data
+/// Traditional broadcast-style waveform data: how many pixels of each column have each level.
+/// One of these is kept per sampled frame, so cells take a single byte.
 public struct WaveformData: Sendable {
-    /// Each column represents a horizontal position in the frame
-    /// Contains histogram of luminance values at that position
-    /// columns[x][y] = intensity at horizontal position x, luminance level y
-    public let columns: [[Double]]  // [256 columns][256 luminance bins]
-    public let channelMode: WaveformChannel
-    
-    public init(columns: [[Double]], channelMode: WaveformChannel) {
-        self.columns = columns
-        self.channelMode = channelMode
-    }
-    
-    /// Number of horizontal columns
-    public var columnCount: Int { columns.count }
-    
-    /// Number of luminance levels per column
-    public var levelCount: Int { columns.first?.count ?? 256 }
-}
+    public static let levelCount = 256
 
-/// Waveform channel display modes
-public enum WaveformChannel: String, CaseIterable, Identifiable, Codable, Sendable {
-    case luma = "Luma"
-    case rgb = "RGB"
-    case parade = "Parade"
-    
-    public var id: String { rawValue }
-    
-    public var displayName: String {
-        switch self {
-        case .luma: return "Luminance"
-        case .rgb: return "RGB Overlay"
-        case .parade: return "RGB Parade"
-        }
+    /// Pixels per level, one column after the other. Counts stop at 255.
+    public let counts: [UInt8]
+    /// Pixels in each column
+    public let rowCount: Int
+
+    public init(counts: [UInt8], rowCount: Int) {
+        self.counts = counts
+        self.rowCount = rowCount
+    }
+
+    public var columnCount: Int { counts.count / Self.levelCount }
+
+    /// Share of the column's pixels that have the level, 0 to 1
+    public func intensity(column: Int, level: Int) -> Double {
+        Double(counts[column * Self.levelCount + level]) / Double(rowCount)
     }
 }
 
@@ -170,88 +130,27 @@ public enum WaveformScale: String, CaseIterable, Identifiable, Codable, Sendable
         }
     }
     
-    /// Whether this scale is appropriate for SDR content
-    public var isSuitableForSDR: Bool {
-        switch self {
-        case .ire, .percentage: return true
-        case .nits, .logNits: return false
-        }
-    }
     
-    /// Maximum value for this scale (SDR reference)
-    public var maxValueSDR: Double {
-        switch self {
-        case .ire: return 109.0 // 109 IRE = 100% white + super-white
-        case .percentage: return 100.0
-        case .nits: return 100.0 // SDR reference white
-        case .logNits: return 2.0 // log10(100)
-        }
-    }
     
-    /// Maximum value for this scale (HDR)
-    public var maxValueHDR: Double {
-        switch self {
-        case .ire: return 109.0
-        case .percentage: return 100.0
-        case .nits: return 10000.0 // PQ max
-        case .logNits: return 4.0 // log10(10000)
-        }
-    }
 }
 
 // MARK: - Vectorscope Data
 
-/// Vectorscope plot data showing color distribution
+/// How common each color is, on a square grid of U (across) and V (down), both -0.5 to 0.5
 public struct VectorscopeData: Sendable {
-    /// Points in UV space with intensity
-    /// u, v are normalized to -0.5 to 0.5 range
-    public let points: [VectorscopePoint]
-    
-    /// Aggregated grid for efficient rendering (64x64 or 128x128)
-    public let grid: [[Double]]?  // Intensity at each grid position
+    /// One row after the other. 255 is the most common color.
+    public let cells: [UInt8]
     public let gridSize: Int
-    
-    public init(points: [VectorscopePoint], gridSize: Int = 128) {
-        self.points = points
-        self.gridSize = gridSize
-        
-        // Create aggregated grid for efficient rendering
-        var grid = [[Double]](repeating: [Double](repeating: 0, count: gridSize), count: gridSize)
-        
-        for point in points {
-            // Convert UV (-0.5 to 0.5) to grid coordinates (0 to gridSize-1)
-            let gridX = Int((point.u + 0.5) * Double(gridSize - 1))
-            let gridY = Int((point.v + 0.5) * Double(gridSize - 1))
-            
-            if gridX >= 0 && gridX < gridSize && gridY >= 0 && gridY < gridSize {
-                grid[gridY][gridX] += point.intensity
-            }
-        }
-        
-        // Normalize grid values
-        let maxIntensity = grid.flatMap { $0 }.max() ?? 1.0
-        if maxIntensity > 0 {
-            for y in 0..<gridSize {
-                for x in 0..<gridSize {
-                    grid[y][x] /= maxIntensity
-                }
-            }
-        }
-        
-        self.grid = grid
-    }
-}
 
-/// Single point in vectorscope
-public struct VectorscopePoint: Sendable {
-    public let u: Double      // -0.5 to 0.5 (Cb/blue-yellow axis)
-    public let v: Double      // -0.5 to 0.5 (Cr/red-cyan axis)
-    public let intensity: Double  // Weight/count for this color
-    
-    public init(u: Double, v: Double, intensity: Double) {
-        self.u = u
-        self.v = v
-        self.intensity = intensity
+    public init(counts: [Int], gridSize: Int) {
+        let most = max(1, counts.max() ?? 1)
+        self.cells = counts.map { UInt8(($0 * 255 + most / 2) / most) }
+        self.gridSize = gridSize
+    }
+
+    /// Share of the most common color, 0 to 1
+    public func intensity(x: Int, y: Int) -> Double {
+        Double(cells[y * gridSize + x]) / 255
     }
 }
 
@@ -291,17 +190,6 @@ public enum ExposureStatus: String, CaseIterable, Codable, Sendable {
         }
     }
     
-    public var symbolName: String {
-        switch self {
-        case .underexposed: return "moon.fill"
-        case .slightlyUnder: return "minus.circle"
-        case .properlyExposed: return "checkmark.circle.fill"
-        case .slightlyOver: return "plus.circle"
-        case .overexposed: return "sun.max.fill"
-        case .clipped: return "exclamationmark.triangle.fill"
-        case .highDynamicRange: return "sparkles"
-        }
-    }
 }
 
 // MARK: - HDR Content Type
@@ -328,26 +216,8 @@ public enum HDRContentType: String, CaseIterable, Codable, Sendable {
         self != .sdr
     }
     
-    public var usesPQ: Bool {
-        switch self {
-        case .hdr10, .dolbyVision, .pq: return true
-        case .sdr, .hlg: return false
-        }
-    }
     
-    public var usesHLG: Bool {
-        self == .hlg
-    }
     
-    /// Maximum luminance in nits for this content type
-    public var maxNits: Double {
-        switch self {
-        case .sdr: return 100.0
-        case .hdr10, .pq: return 10000.0
-        case .hlg: return 1000.0
-        case .dolbyVision: return 10000.0
-        }
-    }
 }
 
 // MARK: - Color Analysis Configuration
@@ -381,16 +251,6 @@ public struct ColorAnalysisConfig: Sendable {
         vectorscopeResolution: 128
     )
     
-    public static func forHDR(_ type: HDRContentType) -> ColorAnalysisConfig {
-        ColorAnalysisConfig(
-            hdrContentType: type,
-            waveformScale: type.isHDR ? .nits : .percentage,
-            generateWaveform: true,
-            generateVectorscope: true,
-            waveformResolution: 256,
-            vectorscopeResolution: 128
-        )
-    }
 }
 
 // MARK: - Analysis Update

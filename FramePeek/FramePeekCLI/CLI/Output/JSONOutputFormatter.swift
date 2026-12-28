@@ -9,21 +9,7 @@ struct JSONOutputFormatter: OutputFormatter {
         let output = CLIOutput(
             version: "1.0",
             generatedAt: ISO8601DateFormatter().string(from: Date.now),
-            files: results.map { fileResult in
-                CLIFileOutput(
-                    path: fileResult.path,
-                    error: fileResult.error,
-                    metadata: fileResult.result?.metadata,
-                    bitrate: fileResult.result?.bitrate,
-                    gop: fileResult.result?.gop,
-                    waveforms: fileResult.result?.waveforms,
-                    sync: fileResult.result?.sync,
-                    color: fileResult.result?.color,
-                    keyframes: fileResult.result?.keyframes,
-                    thumbnails: fileResult.result?.thumbnails,
-                    loudness: fileResult.result?.loudness
-                )
-            }
+            files: results.map { CLIFileOutput(path: $0.path, error: $0.error, result: $0.result) }
         )
         
         let encoder = JSONEncoder()
@@ -39,22 +25,26 @@ struct JSONOutputFormatter: OutputFormatter {
 
 // MARK: - CLI Output Models
 
-struct CLIOutput: Codable {
+struct CLIOutput: Encodable {
     let version: String
     let generatedAt: String
     let files: [CLIFileOutput]
 }
 
-struct CLIFileOutput: Codable {
+/// The analysis result with the path as given on the command line, or the error
+struct CLIFileOutput: Encodable {
     let path: String
     let error: String?
-    let metadata: ExtendedVideoInfo?
-    let bitrate: BitrateAnalysisOutput?
-    let gop: GOPAnalysisOutput?
-    let waveforms: [String: [WaveformSampleOutput]]?
-    let sync: SyncAnalysisOutput?
-    let color: ColorAnalysisSummary?
-    let keyframes: [KeyframeOutput]?
-    let thumbnails: [ThumbnailOutput]?
-    let loudness: LoudnessResult?
+    let result: AnalysisResult?
+
+    private enum CodingKeys: String, CodingKey {
+        case path, error
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try result?.encode(to: encoder)
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(path, forKey: .path)
+        try container.encodeIfPresent(error, forKey: .error)
+    }
 }

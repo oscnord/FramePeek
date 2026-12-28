@@ -45,47 +45,48 @@ struct UnifiedTooltip: View {
     let data: UnifiedTooltipData
     
     var body: some View {
+        ViewThatFits(in: .horizontal) {
+            row(showsAudio: true, showsBrightness: true, showsKeyframe: true)
+            row(showsAudio: true, showsBrightness: false, showsKeyframe: true)
+            row(showsAudio: false, showsBrightness: false, showsKeyframe: true)
+            row(showsAudio: false, showsBrightness: false, showsKeyframe: false)
+        }
+    }
+
+    private func row(showsAudio: Bool, showsBrightness: Bool, showsKeyframe: Bool) -> some View {
         HStack(spacing: DesignSystem.Spacing.md) {
-            // Time - always shown
             timeChip
-            
+
             if data.hasData {
                 Divider()
                     .frame(height: 16)
                     .opacity(0.5)
             }
-            
-            // Bitrate - if available
+
             if let bitrate = data.bitrate {
                 bitrateChip(bitrate, percent: data.bitratePercent)
             }
-            
-            // GOP - if available
             if let gopIndex = data.gopIndex {
                 gopChip(index: gopIndex, frameCount: data.gopFrameCount, frameType: data.frameType)
             }
-            
-            // Audio - if available
-            if let amplitude = data.audioAmplitude {
+            if showsAudio, let amplitude = data.audioAmplitude {
                 audioChip(amplitude)
             }
-            
-            // Brightness - if available
-            if let brightness = data.brightness {
+            if showsBrightness, let brightness = data.brightness {
                 brightnessChip(brightness, temperature: data.colorTemperature)
             }
-            
-            // Keyframe - if available
-            if let distance = data.nearestKeyframeDistance {
+            if showsKeyframe, let distance = data.nearestKeyframeDistance {
                 keyframeChip(distance: distance, isAt: data.isAtKeyframe)
             }
         }
+        .lineLimit(1)
+        .fixedSize()
         .font(.caption)
         .padding(.horizontal, DesignSystem.Padding.md)
         .padding(.vertical, DesignSystem.Padding.sm)
         .liquidGlassBackground(in: .rect(cornerRadius: DesignSystem.CornerRadius.large))
     }
-    
+
     // MARK: - Time Chip
     
     private var timeChip: some View {
@@ -93,7 +94,7 @@ struct UnifiedTooltip: View {
             Image(systemName: "clock")
                 .font(.system(size: 10))
                 .foregroundStyle(.secondary)
-            Text(formatTime(data.timestamp))
+            Text(formatPreciseClock(data.timestamp))
                 .monospacedDigit()
                 .fontWeight(.medium)
         }
@@ -132,16 +133,7 @@ struct UnifiedTooltip: View {
                 .fontWeight(.medium)
             
             if let frameType = frameType {
-                Text(frameType.rawValue.uppercased())
-                    .font(.caption2)
-                    .fontWeight(.semibold)
-                    .foregroundStyle(colorForFrameType(frameType))
-                    .padding(.horizontal, 4)
-                    .padding(.vertical, 1)
-                    .background(
-                        Capsule()
-                            .fill(colorForFrameType(frameType).opacity(0.2))
-                    )
+                FrameTypeBadge(frameType: frameType)
             }
             
             if let count = frameCount {
@@ -223,30 +215,7 @@ struct UnifiedTooltip: View {
     }
     
     // MARK: - Formatting Helpers
-    
-    private func formatTime(_ seconds: Double) -> String {
-        let totalSeconds = Int(seconds)
-        let hours = totalSeconds / 3600
-        let minutes = (totalSeconds % 3600) / 60
-        let secs = totalSeconds % 60
-        let ms = Int((seconds - Double(totalSeconds)) * 1000)
-        
-        if hours > 0 {
-            return String(format: "%d:%02d:%02d.%03d", hours, minutes, secs, ms)
-        } else {
-            return String(format: "%d:%02d.%03d", minutes, secs, ms)
-        }
-    }
-    
-    private func formatBitrate(_ bps: Double) -> String {
-        let kbps = bps / 1000.0
-        if kbps >= 1000 {
-            return String(format: "%.1f Mb/s", kbps / 1000.0)
-        } else {
-            return String(format: "%.0f kb/s", kbps)
-        }
-    }
-    
+
     private func formatDecibels(_ amplitude: Double) -> String {
         if amplitude <= 0 {
             return "-∞ dB"
@@ -262,15 +231,7 @@ struct UnifiedTooltip: View {
             return String(format: "+%.1fs", seconds)
         }
     }
-    
-    private func colorForFrameType(_ type: FrameType) -> Color {
-        switch type {
-        case .i: return DesignSystem.Colors.FrameType.i
-        case .p: return DesignSystem.Colors.FrameType.p
-        case .b: return DesignSystem.Colors.FrameType.b
-        case .unknown: return .secondary
-        }
-    }
+
 }
 
 // MARK: - Preview

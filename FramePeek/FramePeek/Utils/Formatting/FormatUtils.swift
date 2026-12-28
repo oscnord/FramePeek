@@ -42,20 +42,57 @@ public func formatDuration(seconds: Double) -> String {
 ///   - seconds: Time in seconds
 ///   - frameRate: Optional frame rate (FPS). If nil, defaults to 30 fps
 public func formatTimeForChart(_ seconds: Double, frameRate: Double? = nil) -> String {
-    let fps = frameRate ?? 30.0
-    let totalFrames = Int((seconds * fps).rounded())
+    let fps = max(1, frameRate ?? 30)
+    return formatTimecode(frame: frameNumber(at: seconds, fps: fps), fps: fps)
+}
 
-    let framesPerHour = Int(fps * 3600)
-    let framesPerMinute = Int(fps * 60)
+/// Timecode HH:MM:SS:FF of a frame counted from zero
+public func formatTimecode(frame: Int, fps: Double) -> String {
+    let fps = max(1, Int(fps.rounded()))
+    let seconds = frame / fps
+    return String(format: "%02d:%02d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60, frame % fps)
+}
 
-    let hours = totalFrames / framesPerHour
-    let remainingFrames = totalFrames % framesPerHour
-    let minutes = remainingFrames / framesPerMinute
-    let remainingFrames2 = remainingFrames % framesPerMinute
-    let secs = remainingFrames2 / Int(fps)
-    let frames = remainingFrames2 % Int(fps)
+/// Position on a clock, in whole seconds that have passed: 0:10 or 1:00:10
+public func formatClock(_ seconds: Double) -> String {
+    guard seconds.isFinite else { return "0:00" }
+    let whole = Int(seconds)
+    return whole >= 3600
+        ? String(format: "%d:%02d:%02d", whole / 3600, whole / 60 % 60, whole % 60)
+        : String(format: "%d:%02d", whole / 60, whole % 60)
+}
 
-    return String(format: "%02d:%02d:%02d:%02d", hours, minutes, secs, frames)
+/// Position on a clock with milliseconds: 0:10.040
+public func formatPreciseClock(_ seconds: Double) -> String {
+    guard seconds.isFinite else { return "0:00.000" }
+    let milliseconds = Int((seconds * 1000).rounded())
+    return formatClock(Double(milliseconds / 1000)) + String(format: ".%03d", milliseconds % 1000)
+}
+
+/// Formats a time for a chart axis: 0:10, 1:00:10, or 0:10.5 between whole seconds
+public func formatAxisTime(_ seconds: Double) -> String {
+    let tenths = Int((seconds * 10).rounded())
+    let clock = formatClock(Double(tenths / 10))
+    return tenths % 10 == 0 ? clock : clock + ".\(tenths % 10)"
+}
+
+/// Seconds between the labels of a time axis: about seven of them, on whole minutes or hours where possible
+public func timeAxisStep(for duration: Double) -> Double {
+    let step = duration / 7
+    return [0.1, 0.5, 1, 5, 10, 30, 60, 300, 600, 1800, 3600].first { step < $0 } ?? 3600 * ceil(step / 3600)
+}
+
+/// 850 kb/s or 12.5 Mb/s
+public func formatBitrate(_ bitsPerSecond: Double, decimals: Int = 1) -> String {
+    bitsPerSecond >= 1_000_000
+        ? String(format: "%.\(decimals)f Mb/s", bitsPerSecond / 1_000_000)
+        : String(format: "%.0f kb/s", bitsPerSecond / 1000)
+}
+
+/// Number of the frame shown at `seconds`, counted from zero. The start of a frame can land just
+/// below its whole number, so a twentieth of a frame is added before rounding down.
+public func frameNumber(at seconds: Double, fps: Double) -> Int {
+    Int(seconds * fps + 0.05)
 }
 
 // MARK: - Audio Channel Layout
@@ -270,12 +307,6 @@ public func parseVP9Profile(_ data: Data) -> String? {
 
     return "\(profileName) Level \(level)"
 }
-
-// MARK: - Max Bitrate Parsing
-
-// MARK: - Max Bitrate Parsing
-// Note: Max bitrate parsing is implemented in VUIParser.swift
-// The parseAVCMaxBitrate and parseHEVCMaxBitrate functions are defined there
 
 // MARK: - Container Format Profile Parsing
 

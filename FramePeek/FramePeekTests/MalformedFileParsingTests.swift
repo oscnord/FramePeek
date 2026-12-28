@@ -19,32 +19,22 @@ struct MalformedFileParsingTests {
         return url
     }
 
-    // MARK: - Exp-Golomb overflow (VUIParser.readUE)
-
-    @Test func avcMaxBitrate_expGolomb32LeadingZeros_returnsNilWithoutCrashing() {
-        // avcC: version/profile/compat/level/lengthSize, numSPS=1, SPS length, SPS payload.
-        // SPS payload after the 4 header bytes hits readUE() with exactly 32 leading
-        // zero bits followed by a 1 bit and 32 more bits: (1 << 32) - 1 used to trap.
-        let sps: [UInt8] = [
-            0x67, 66, 0x00, 30,
-            0x00, 0x00, 0x00, 0x00,  // 32 leading zeros
-            0x80,                    // terminating 1 bit
-            0x00, 0x00, 0x00, 0x00,  // 32 suffix bits
-        ]
-        var avcC: [UInt8] = [0x01, 66, 0x00, 30, 0xFF, 0xE1]
-        avcC += [UInt8(sps.count >> 8), UInt8(sps.count & 0xFF)]
-        avcC += sps
-
-        #expect(parseAVCMaxBitrate(Data(avcC)) == nil)
+    /// (1 << 32) - 1 used to trap
+    @Test func expGolombWith32LeadingZerosIsRejected() {
+        var reader = BitReader([0, 0, 0, 0, 0x80, 0, 0, 0, 0])
+        #expect(reader.readUE() == nil)
     }
 
-    @Test func avcMaxBitrate_allZeroSPS_returnsNil() {
-        let sps = [UInt8](repeating: 0, count: 32)
-        var avcC: [UInt8] = [0x01, 66, 0x00, 30, 0xFF, 0xE1]
-        avcC += [UInt8(sps.count >> 8), UInt8(sps.count & 0xFF)]
-        avcC += sps
+    // MARK: - Chroma and bit depth
 
-        #expect(parseAVCMaxBitrate(Data(avcC)) == nil)
+    /// Configuration records written by x264 and x265
+    @Test func sampleFormatComesFromTheCodecConfiguration() {
+        let high422 = Data([0x01, 0x7A, 0x00, 0x0C, 0xFF, 0xE1, 0x00, 0x1A, 0x67, 0x7A, 0x00, 0x0C, 0xB6, 0xCD, 0x94, 0x14, 0x19, 0xF8, 0xDC, 0x04] as [UInt8])
+        let high444 = Data([0x01, 0xF4, 0x00, 0x0C, 0xFF, 0xE1, 0x00, 0x19, 0x67, 0xF4, 0x00, 0x0C, 0x91, 0x9B, 0x28, 0x28, 0x33, 0xF1, 0xB8, 0x08] as [UInt8])
+        let hevc422 = Data([0x01, 0x04, 0x08, 0x00, 0x00, 0x00, 0x9D, 0x08, 0x00, 0x00, 0x00, 0x00, 0x3C, 0xF0, 0x00, 0xFC, 0xFE, 0xFA, 0xFA, 0x00, 0x00, 0x0F, 0x04] as [UInt8])
+        #expect(avcSampleFormat(high422) == SampleFormat(chroma: "4:2:2", bitDepth: 10))
+        #expect(avcSampleFormat(high444) == SampleFormat(chroma: "4:4:4", bitDepth: 8))
+        #expect(hevcSampleFormat(hevc422) == SampleFormat(chroma: "4:2:2", bitDepth: 10))
     }
 
     // MARK: - av1C marker/version validation
@@ -62,64 +52,5 @@ struct MalformedFileParsingTests {
     @Test func av1Parser_invalidMarker_returnsNil() {
         #expect(parseAV1C(Data([0x00, 0x08, 0x4C, 0x00])) == nil)
         #expect(parseAV1C(Data([0x82, 0x08, 0x4C, 0x00])) == nil)
-    }
-
-    // MARK: - Atom size overflow (SyncSampleParser)
-
-    @Test func syncSampleParser_hugeLargesize_returnsNilWithoutCrashing() async throws {
-        // One atom with size==1 and a 64-bit largesize of UInt64.max:
-        // advancing the scan offset used to overflow-trap.
-        var bytes: [UInt8] = [0x00, 0x00, 0x00, 0x01]
-        bytes += Array("moov".utf8)
-        bytes += [UInt8](repeating: 0xFF, count: 8)
-        let url = try temporaryFile(named: "huge-largesize.mp4", contents: Data(bytes))
-        defer { try? FileManager.default.removeItem(at: url) }
-
-        let result = await SyncSampleParser.parseSyncSamples(from: url)
-        #expect(result == nil)
-    }
-
-    @Test func syncSampleParser_tinyAtomSize_returnsNilWithoutCrashing() async throws {
-        // Atom declaring size 3 (smaller than its own header) used to build an
-        // invalid Range (lowerBound > upperBound) and crash.
-        var bytes: [UInt8] = [0x00, 0x00, 0x00, 0x03]
-        bytes += Array("moov".utf8)
-        bytes += [UInt8](repeating: 0x00, count: 16)
-        let url = try temporaryFile(named: "tiny-atom.mp4", contents: Data(bytes))
-        defer { try? FileManager.default.removeItem(at: url) }
-
-        let result = await SyncSampleParser.parseSyncSamples(from: url)
-        #expect(result == nil)
-    }
-
-    // MARK: - TS signature detection (FormatDetector)
-
-    @Test func formatDetector_validTSSignature_detectsMPEGTS() async throws {
-        var bytes = [UInt8](repeating: 0x00, count: 188 * 3)
-        bytes[0] = 0x47
-        bytes[188] = 0x47
-        bytes[376] = 0x47
-        let url = try temporaryFile(named: "valid.ts", contents: Data(bytes))
-        defer { try? FileManager.default.removeItem(at: url) }
-
-        let format = await detectContainerFormat(asset: AVURLAsset(url: url), url: url)
-        guard case .mpegTS = format else {
-            Issue.record("Expected .mpegTS, got \(format)")
-            return
-        }
-    }
-
-    @Test func formatDetector_syncByteOnlyInFirstPacket_rejectsTS() async throws {
-        // Only the first packet has the 0x47 sync byte; packets 2 and 3 don't.
-        // The old check read just 188 bytes, so it never noticed.
-        var bytes = [UInt8](repeating: 0x00, count: 188 * 3)
-        bytes[0] = 0x47
-        let url = try temporaryFile(named: "fake.ts", contents: Data(bytes))
-        defer { try? FileManager.default.removeItem(at: url) }
-
-        let format = await detectContainerFormat(asset: AVURLAsset(url: url), url: url)
-        if case .mpegTS = format {
-            Issue.record("File without valid TS packet grid should not be detected as MPEG-TS")
-        }
     }
 }

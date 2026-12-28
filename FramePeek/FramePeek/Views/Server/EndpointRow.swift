@@ -1,48 +1,39 @@
 import SwiftUI
 
-struct EndpointRow: View {
+struct Endpoint: Identifiable {
     let method: String
     let path: String
     let description: String
-    let example: String?
+    var example: String?
+
+    var id: String { method + path }
+}
+
+struct EndpointRow: View {
+    let endpoint: Endpoint
     let baseURL: String
-    @Binding var copiedEndpoint: String?
 
     @State private var showExample = false
-
-    private var methodColor: Color {
-        switch method {
-        case "GET": .blue
-        case "POST": .green
-        case "DELETE": .red
-        case "PUT", "PATCH": .orange
-        default: .secondary
-        }
-    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: DesignSystem.Spacing.md) {
             HStack(spacing: DesignSystem.Spacing.lg) {
-                Text(method)
+                Text(endpoint.method)
                     .font(.caption)
                     .bold()
                     .foregroundStyle(.white)
                     .frame(width: 54)
                     .padding(.vertical, DesignSystem.Padding.xs)
-                    .background(methodColor)
+                    .background(Color.httpMethod(endpoint.method))
                     .clipShape(.rect(cornerRadius: DesignSystem.CornerRadius.small))
 
-                Text(path)
+                Text(endpoint.path)
                     .font(.system(.callout, design: .monospaced))
 
                 Spacer()
 
                 HStack(spacing: DesignSystem.Spacing.md) {
-                    Button("Copy URL", systemImage: copiedEndpoint == path ? "checkmark" : "doc.on.doc", action: copyEndpoint)
-                        .labelStyle(.iconOnly)
-                        .buttonStyle(.plain)
-                        .foregroundStyle(copiedEndpoint == path ? .green : .secondary)
-                        .help(String(localized: "Copy full URL"))
+                    CopyButton(title: "Copy full URL", text: baseURL + endpoint.path)
 
                     Button("Toggle example", systemImage: showExample ? "chevron.up" : "chevron.down") {
                         withAnimation { showExample.toggle() }
@@ -51,17 +42,17 @@ struct EndpointRow: View {
                     .buttonStyle(.plain)
                     .foregroundStyle(.secondary)
                     .help(String(localized: "Show example"))
-                    .opacity(example != nil ? 1 : 0)
-                    .disabled(example == nil)
+                    .opacity(endpoint.example == nil ? 0 : 1)
+                    .disabled(endpoint.example == nil)
                 }
                 .frame(width: 50, alignment: .trailing)
             }
 
-            Text(description)
+            Text(endpoint.description)
                 .font(.caption)
                 .foregroundStyle(.secondary)
 
-            if showExample, let example {
+            if showExample, let example = endpoint.example {
                 Text(example)
                     .font(.system(.caption, design: .monospaced))
                     .textSelection(.enabled)
@@ -69,21 +60,6 @@ struct EndpointRow: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(Color(nsColor: .textBackgroundColor))
                     .clipShape(.rect(cornerRadius: DesignSystem.CornerRadius.small))
-            }
-        }
-    }
-
-    private func copyEndpoint() {
-        let fullURL = baseURL + path
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(fullURL, forType: .string)
-
-        copiedEndpoint = path
-
-        Task {
-            try? await Task.sleep(for: .seconds(2))
-            if copiedEndpoint == path {
-                copiedEndpoint = nil
             }
         }
     }

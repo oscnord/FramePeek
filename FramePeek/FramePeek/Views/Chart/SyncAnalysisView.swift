@@ -3,44 +3,19 @@ import Charts
 import FramePeekCore
 
 struct SyncAnalysisView: View {
+    @Environment(\.openWindow) private var openWindow
     var viewModel: FramePeekViewModel
-    @State private var showFrameIntervalInfoPopover = false
 
-    // MARK: - Cached Display Samples
+    private var timing: FrameTiming? { viewModel.frameTiming }
 
-    @State private var cachedDisplaySamples: [FrameTimingSample] = []
-    @State private var lastDisplaySamplesInputHash: Int = 0
-
-    private func recomputeDisplaySamples() {
-        let inputHash = combineHashValues(viewModel.frameTimingSamples.count, viewModel.visibleTimeRange?.hashValue ?? 0)
-        guard inputHash != lastDisplaySamplesInputHash else { return }
-        lastDisplaySamplesInputHash = inputHash
-
-        let filteredSamples: [FrameTimingSample]
-        if let range = viewModel.visibleTimeRange {
-            filteredSamples = viewModel.frameTimingSamples.filter { range.contains($0.time) }
-        } else {
-            filteredSamples = viewModel.frameTimingSamples
-        }
-        cachedDisplaySamples = downsampleLTTB(filteredSamples, targetCount: 500, x: { $0.time }, y: { $0.intervalMs })
+    private var chartTimeRange: ClosedRange<Double> {
+        viewModel.visibleTimeRange ?? (0...max(viewModel.durationSeconds, 0.1))
     }
 
-    private func combineHashValues(_ a: Int, _ b: Int) -> Int {
-        var hasher = Hasher()
-        hasher.combine(a)
-        hasher.combine(b)
-        return hasher.finalize()
-    }
-
-    private var frameIntervalStats: (min: Double, max: Double, avg: Double, stdDev: Double)? {
-        guard !viewModel.frameTimingSamples.isEmpty else { return nil }
-        let intervals = viewModel.frameTimingSamples.map { $0.intervalMs }
-        let min = intervals.min() ?? 0
-        let max = intervals.max() ?? 0
-        let avg = intervals.reduce(0, +) / Double(intervals.count)
-        let variance = intervals.map { pow($0 - avg, 2) }.reduce(0, +) / Double(intervals.count)
-        let stdDev = sqrt(variance)
-        return (min: min, max: max, avg: avg, stdDev: stdDev)
+    private func intervalText(_ ms: Double) -> String {
+        ms < 1000
+            ? "\(ms.formatted(.number.precision(.fractionLength(1)))) ms"
+            : "\((ms / 1000).formatted(.number.precision(.fractionLength(1)))) s"
     }
 
     private var frameRateInfo: String {
@@ -67,21 +42,14 @@ struct SyncAnalysisView: View {
             headerSection
 
             if viewModel.isAnalyzingSync {
-                loadingSection
+                contentSection(.placeholder(audioTracks: viewModel.extendedInfo?.audioTracks.count ?? 1)).placeholder(true)
             } else if let result = viewModel.syncAnalysisResult {
                 contentSection(result)
             } else {
                 emptySection
             }
         }
-        .background(
-            RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.xlarge, style: .continuous)
-                .fill(DesignSystem.Materials.thin)
-                .overlay(
-                    RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.xlarge, style: .continuous)
-                        .strokeBorder(.separator.opacity(0.35), lineWidth: DesignSystem.Borders.thin)
-                )
-        )
+        .card()
         .padding(DesignSystem.Padding.lg)
     }
 
@@ -90,26 +58,23 @@ struct SyncAnalysisView: View {
             VStack(alignment: .leading, spacing: DesignSystem.Spacing.xs) {
                 Text("Audio/Video Sync")
                     .font(.headline)
-                if viewModel.syncAnalysisResult != nil {
+                if viewModel.syncAnalysisResult != nil || viewModel.isAnalyzingSync {
                     Text("Measures timing alignment between audio and video tracks")
                         .font(.caption2)
                         .foregroundStyle(DesignSystem.Colors.Semantic.secondary)
                 }
             }
             Spacer()
-            if let result = viewModel.syncAnalysisResult {
-                syncStatusBadge(result.overallSyncStatus)
+            if viewModel.syncAnalysisResult != nil || viewModel.isAnalyzingSync {
+                // Keeps its place while loading, so that the text beside it does not wrap later
+                statusBadge(viewModel.syncAnalysisResult?.overallSyncStatus ?? .inSync)
+                    .opacity(viewModel.syncAnalysisResult == nil ? 0 : 1)
+                    .accessibilityHidden(viewModel.syncAnalysisResult == nil)
             }
         }
         .padding(.horizontal, DesignSystem.Padding.lg)
         .padding(.top, DesignSystem.Padding.lg)
         .padding(.bottom, DesignSystem.Padding.md)
-    }
-
-    private var loadingSection: some View {
-        SyncAnalysisSkeletonView()
-            .padding(.horizontal, DesignSystem.Padding.lg)
-            .padding(.bottom, DesignSystem.Padding.lg)
     }
 
     private var emptySection: some View {
@@ -127,7 +92,7 @@ struct SyncAnalysisView: View {
 
             secondaryMetricsSection(result)
 
-            if !viewModel.frameTimingSamples.isEmpty {
+            if timing != nil || viewModel.isAnalyzingSync {
                 frameTimingChartSection
             }
         }
@@ -135,43 +100,19 @@ struct SyncAnalysisView: View {
         .padding(.bottom, DesignSystem.Padding.lg)
     }
 
-    @ViewBuilder
-    private func syncStatusBadge(_ status: SyncStatus) -> some View {
-        let (color, icon) = statusAppearance(status)
-        HStack(spacing: 4) {
-            Image(systemName: icon)
-                .font(.caption2)
-            Text(status.displayName)
-                .font(.caption)
-                .fontWeight(.medium)
-        }
-        .foregroundStyle(color)
-        .padding(.horizontal, 8)
-        .padding(.vertical, 4)
-        .background(color.opacity(0.15))
-        .clipShape(Capsule())
-        .overlay(
-            Capsule()
-                .strokeBorder(color.opacity(0.4), lineWidth: DesignSystem.Borders.thin)
-        )
+    private func statusBadge(_ status: SyncStatus) -> Badge {
+        Badge(title: status.displayName, icon: icon(for: status), color: status.color)
     }
 
-    private func statusAppearance(_ status: SyncStatus) -> (Color, String) {
+    private func icon(for status: SyncStatus) -> String {
         switch status {
-        case .inSync:
-            return (.green, "checkmark.circle.fill")
-        case .minorOffset:
-            return (.yellow, "exclamationmark.circle.fill")
-        case .significantOffset:
-            return (.orange, "exclamationmark.triangle.fill")
-        case .durationMismatch:
-            return (.red, "clock.badge.exclamationmark.fill")
-        case .noAudio:
-            return (.secondary, "speaker.slash.fill")
-        case .noVideo:
-            return (.secondary, "video.slash.fill")
-        case .analysisError:
-            return (.red, "xmark.circle.fill")
+        case .inSync: "checkmark.circle.fill"
+        case .minorOffset: "exclamationmark.circle.fill"
+        case .significantOffset: "exclamationmark.triangle.fill"
+        case .durationMismatch: "clock.badge.exclamationmark.fill"
+        case .noAudio: "speaker.slash.fill"
+        case .noVideo: "video.slash.fill"
+        case .analysisError: "xmark.circle.fill"
         }
     }
 
@@ -179,8 +120,8 @@ struct SyncAnalysisView: View {
     private func primaryMetricsSection(_ result: SyncAnalysisResult) -> some View {
         VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
             Text("Sync Metrics")
-                .font(.subheadline)
-                .fontWeight(.semibold)
+                .unredacted()
+                .font(.sectionTitle)
                 .foregroundStyle(.primary)
 
             if result.audioTracks.isEmpty {
@@ -189,27 +130,45 @@ struct SyncAnalysisView: View {
                     .foregroundStyle(DesignSystem.Colors.Semantic.secondary)
                     .padding(.vertical, DesignSystem.Padding.sm)
             } else if result.audioTracks.count == 1, let track = result.audioTracks.first {
-            HStack(spacing: DesignSystem.Spacing.md) {
-                primaryMetricCard(
-                    title: "A/V Sync Offset",
+                HStack(spacing: DesignSystem.Spacing.md) {
+                    MetricTile(
+                        title: "A/V Sync Offset",
                         value: String(format: "%.1f ms", track.syncOffsetMs),
-                        subtitle: track.syncOffsetMs > 0 ? "audio ahead" : (track.syncOffsetMs < 0 ? "video ahead" : "in sync"),
-                        isHighlighted: abs(track.syncOffsetMs) > 40,
-                        icon: abs(track.syncOffsetMs) > 40 ? "exclamationmark.triangle.fill" : "checkmark.circle.fill"
-                )
+                        detail: offsetDirection(track),
+                        icon: isOffsetLarge(track) ? "exclamationmark.triangle.fill" : "checkmark.circle.fill",
+                        iconColor: metricIconColor(isWarning: isOffsetLarge(track)),
+                        isWarning: isOffsetLarge(track),
+                        size: .large
+                    )
 
-                primaryMetricCard(
-                    title: "Duration Δ",
+                    MetricTile(
+                        title: "Duration Δ",
                         value: String(format: "%.1f ms", track.durationDifferenceMs),
-                        subtitle: abs(track.durationDifferenceMs) < 1 ? "identical" : nil,
-                        isHighlighted: abs(track.durationDifferenceMs) > 100,
-                        icon: abs(track.durationDifferenceMs) > 100 ? "clock.badge.exclamationmark.fill" : "checkmark.circle.fill"
+                        detail: abs(track.durationDifferenceMs) < 1 ? "identical" : nil,
+                        icon: isDurationOff(track) ? "clock.badge.exclamationmark.fill" : "checkmark.circle.fill",
+                        iconColor: metricIconColor(isWarning: isDurationOff(track)),
+                        isWarning: isDurationOff(track),
+                        size: .large
                     )
                 }
             } else {
                 compactTracksView(result)
             }
         }
+    }
+
+    private func offsetDirection(_ track: AudioTrackSyncInfo) -> String {
+        if track.syncOffsetMs == 0 { return "in sync" }
+        return track.syncOffsetMs > 0 ? "audio ahead" : "video ahead"
+    }
+
+    private func isOffsetLarge(_ track: AudioTrackSyncInfo) -> Bool { abs(track.syncOffsetMs) > 40 }
+
+    private func isDurationOff(_ track: AudioTrackSyncInfo) -> Bool { abs(track.durationDifferenceMs) > 100 }
+
+    private func metricIconColor(isWarning: Bool) -> Color {
+        if viewModel.isAnalyzingSync { return .secondary }
+        return isWarning ? .orange : .green
     }
 
     @ViewBuilder
@@ -244,27 +203,20 @@ struct SyncAnalysisView: View {
                 compactMetric(
                     label: "Offset",
                     value: String(format: "%.1f ms", track.syncOffsetMs),
-                    subtitle: track.syncOffsetMs > 0 ? "audio ahead" : (track.syncOffsetMs < 0 ? "video ahead" : "in sync"),
-                    isHighlighted: abs(track.syncOffsetMs) > 40
+                    subtitle: offsetDirection(track),
+                    isHighlighted: isOffsetLarge(track)
                 )
 
                 compactMetric(
                     label: "Duration Δ",
                     value: String(format: "%.1f ms", track.durationDifferenceMs),
-                    isHighlighted: abs(track.durationDifferenceMs) > 100
+                    isHighlighted: isDurationOff(track)
                 )
             }
         }
         .padding(.horizontal, DesignSystem.Padding.md)
         .padding(.vertical, DesignSystem.Padding.sm)
-        .background(
-            RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.medium, style: .continuous)
-                .fill(DesignSystem.Materials.ultraThin)
-                .overlay(
-                    RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.medium, style: .continuous)
-                        .strokeBorder(.separator.opacity(0.2), lineWidth: DesignSystem.Borders.thin)
-                )
-        )
+        .tile(border: .separator.opacity(0.2))
     }
 
     @ViewBuilder
@@ -299,8 +251,8 @@ struct SyncAnalysisView: View {
     private func secondaryMetricsSection(_ result: SyncAnalysisResult) -> some View {
         VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
             Text("Track Information")
-                .font(.subheadline)
-                .fontWeight(.semibold)
+                .unredacted()
+                .font(.sectionTitle)
                 .foregroundStyle(.primary)
 
             LazyVGrid(columns: [
@@ -308,261 +260,176 @@ struct SyncAnalysisView: View {
                 GridItem(.flexible()),
                 GridItem(.flexible())
             ], spacing: DesignSystem.Spacing.md) {
-                metricCard(
+                MetricTile(
                     title: "Frame Rate",
                     value: frameRateInfo,
-                    subtitle: frameRateMode,
-                    isHighlighted: viewModel.syncAnalysisResult?.isVariableFrameRate ?? false
+                    detail: frameRateMode,
+                    isWarning: viewModel.syncAnalysisResult?.isVariableFrameRate ?? false
                 )
 
-                metricCard(
-                    title: "Video Duration",
-                    value: formatDuration(result.videoDuration)
-                )
+                MetricTile(title: "Video Duration", value: formatPreciseClock(result.videoDuration))
 
                 if result.audioTracks.count == 1, let track = result.audioTracks.first {
-                metricCard(
-                    title: "Audio Duration",
-                        value: formatDuration(track.audioDuration)
-                    )
+                    MetricTile(title: "Audio Duration", value: formatPreciseClock(track.audioDuration))
                 } else {
-                    metricCard(
-                        title: "Audio Tracks",
-                        value: "\(result.audioTracks.count)"
-                    )
+                    MetricTile(title: "Audio Tracks", value: "\(result.audioTracks.count)")
                 }
 
-                metricCard(
-                    title: "Frames Analyzed",
-                    value: "\(result.videoFrameCount.formatted())"
-                )
+                MetricTile(title: "Frames Analyzed", value: result.videoFrameCount.formatted())
             }
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
         }
-    }
-
-    @ViewBuilder
-    private func primaryMetricCard(title: String, value: String, subtitle: String? = nil, isHighlighted: Bool = false, icon: String? = nil) -> some View {
-        VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
-            HStack(spacing: DesignSystem.Spacing.xs) {
-                if let icon = icon {
-                    Image(systemName: icon)
-                        .font(.caption2)
-                        .foregroundStyle(isHighlighted ? .orange : .green)
-                }
-                Text(title)
-                    .font(.caption)
-                    .foregroundStyle(DesignSystem.Colors.Semantic.secondary)
-            }
-
-            HStack(alignment: .firstTextBaseline, spacing: DesignSystem.Spacing.xs) {
-                Text(value)
-                    .font(.system(.title3, design: .monospaced))
-                    .fontWeight(.semibold)
-                    .foregroundStyle(isHighlighted ? .orange : .primary)
-
-                if let subtitle = subtitle {
-                    Text(subtitle)
-                        .font(.caption)
-                        .foregroundStyle(isHighlighted ? .orange.opacity(0.8) : DesignSystem.Colors.Semantic.secondary)
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(DesignSystem.Padding.md)
-        .background(
-            RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.medium, style: .continuous)
-                .fill(DesignSystem.Materials.ultraThin)
-                .overlay(
-                    RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.medium, style: .continuous)
-                        .strokeBorder(isHighlighted ? .orange.opacity(0.3) : .clear, lineWidth: DesignSystem.Borders.thin)
-                )
-        )
-    }
-
-    @ViewBuilder
-    private func metricCard(title: String, value: String, subtitle: String? = nil, isHighlighted: Bool = false) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title)
-                .font(.caption2)
-                .foregroundStyle(DesignSystem.Colors.Semantic.secondary)
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(value)
-                    .font(.system(.body, design: .monospaced))
-                    .fontWeight(.medium)
-                    .foregroundStyle(isHighlighted ? .orange : .primary)
-                if let subtitle = subtitle {
-                    Text(subtitle)
-                        .font(.caption2)
-                        .foregroundStyle(isHighlighted ? .orange.opacity(0.8) : DesignSystem.Colors.Semantic.secondary)
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(DesignSystem.Padding.sm)
-        .background(
-            RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.medium, style: .continuous)
-                .fill(DesignSystem.Materials.ultraThin)
-        )
     }
 
     private var frameTimingChartSection: some View {
         VStack(alignment: .leading, spacing: DesignSystem.Spacing.md) {
-            HStack(alignment: .firstTextBaseline) {
-                VStack(alignment: .leading, spacing: DesignSystem.Spacing.xs) {
-                    HStack(spacing: 4) {
-                        Text("Frame Intervals")
-                            .font(.subheadline)
-                            .fontWeight(.semibold)
-
-                        Button {
-                            showFrameIntervalInfoPopover.toggle()
-                        } label: {
-                            Image(systemName: "info.circle")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .padding(DesignSystem.Padding.xs)
-                        }
-                        .buttonStyle(.plain)
-                        .popover(isPresented: $showFrameIntervalInfoPopover, arrowEdge: .top) {
-                            VStack(alignment: .leading, spacing: DesignSystem.Spacing.md) {
-                                Text("Frame Intervals")
-                                    .font(.headline)
-                                    .fontWeight(.semibold)
-
-                                VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
-                                    Text("X-Axis (Time)")
-                                        .font(.subheadline)
-                                        .fontWeight(.medium)
-                                    Text("Represents the timeline of the video in seconds.")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                        .fixedSize(horizontal: false, vertical: true)
-
-                                    Text("Y-Axis (Interval in ms)")
-                                        .font(.subheadline)
-                                        .fontWeight(.medium)
-                                        .padding(.top, DesignSystem.Padding.xs)
-                                    Text("Shows the time between consecutive video frames in milliseconds. Lower values indicate faster frame rates.")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                        .fixedSize(horizontal: false, vertical: true)
-
-                                    Text("Average Line")
-                                        .font(.subheadline)
-                                        .fontWeight(.medium)
-                                        .padding(.top, DesignSystem.Padding.xs)
-                                    Text("The dashed line shows the average frame interval. Consistent intervals indicate constant frame rate (CFR), while varying intervals indicate variable frame rate (VFR).")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                        .fixedSize(horizontal: false, vertical: true)
-
-                                    Text("Statistics")
-                                        .font(.subheadline)
-                                        .fontWeight(.medium)
-                                        .padding(.top, DesignSystem.Padding.xs)
-                                    Text("Min, Avg, Max show the minimum, average, and maximum frame intervals. σ (sigma) represents the standard deviation, indicating frame rate variability.")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                }
-                            }
-                            .padding(DesignSystem.Padding.lg)
-                            .frame(width: 320, alignment: .leading)
-                        }
-                    }
-                    Text("Time between consecutive video frames")
-                        .font(.caption2)
-                        .foregroundStyle(DesignSystem.Colors.Semantic.secondary)
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline) {
+                    intervalsTitle
+                    Spacer()
+                    variableRateBadge
+                    intervalPills
                 }
-                Spacer()
-
-                if let stats = frameIntervalStats {
+                VStack(alignment: .leading, spacing: DesignSystem.Spacing.md) {
+                    intervalsTitle
                     HStack(spacing: DesignSystem.Spacing.md) {
-                        StatPill(title: "Min", value: String(format: "%.1f ms", stats.min))
-                        StatPill(title: "Avg", value: String(format: "%.1f ms", stats.avg))
-                        StatPill(title: "Max", value: String(format: "%.1f ms", stats.max))
-                        if stats.stdDev > 0.1 {
-                            StatPill(title: "σ", value: String(format: "%.2f ms", stats.stdDev))
-                        }
-                    }
-                }
-
-                if let result = viewModel.syncAnalysisResult, result.isVariableFrameRate {
-                    HStack(spacing: DesignSystem.Spacing.xs) {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                            .font(.caption2)
-                        Text("VFR")
-                            .font(.caption)
-                            .fontWeight(.medium)
-                    }
-                    .foregroundStyle(.orange)
-                    .padding(.horizontal, DesignSystem.Padding.sm)
-                    .padding(.vertical, DesignSystem.Padding.xs)
-                    .background(.orange.opacity(0.15))
-                    .clipShape(Capsule())
-                    .overlay(
-                        Capsule()
-                            .strokeBorder(.orange.opacity(0.4), lineWidth: DesignSystem.Borders.thin)
-                    )
-                }
-            }
-
-            Chart {
-                ForEach(cachedDisplaySamples) { sample in
-                    LineMark(
-                        x: .value("Time (s)", sample.time),
-                        y: .value("Interval (ms)", sample.intervalMs)
-                    )
-                    .foregroundStyle(DesignSystem.Colors.Chart.primary)
-                    .interpolationMethod(.linear)
-                    .lineStyle(StrokeStyle(lineWidth: DesignSystem.Borders.medium))
-                }
-
-                if let stats = frameIntervalStats {
-                    RuleMark(y: .value("Average", stats.avg))
-                        .foregroundStyle(DesignSystem.Colors.Chart.averageOpacity)
-                        .lineStyle(StrokeStyle(lineWidth: DesignSystem.Borders.thin, dash: [6, 4]))
-                        .annotation(position: .trailing, alignment: .leading) {
-                            Text("avg")
-                                .font(.caption2)
-                                .foregroundStyle(DesignSystem.Colors.Chart.average)
-                                .padding(.horizontal, DesignSystem.Padding.sm)
-                                .background(DesignSystem.Materials.ultraThin)
-                                .clipShape(RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.small, style: .continuous))
-                        }
-
-                    if stats.max - stats.min > 1.0 {
-                        RuleMark(y: .value("Min", stats.min))
-                            .foregroundStyle(.green.opacity(0.4))
-                            .lineStyle(StrokeStyle(lineWidth: DesignSystem.Borders.thin, dash: [2, 2]))
-
-                        RuleMark(y: .value("Max", stats.max))
-                            .foregroundStyle(.red.opacity(0.4))
-                            .lineStyle(StrokeStyle(lineWidth: DesignSystem.Borders.thin, dash: [2, 2]))
+                        intervalPills
+                        variableRateBadge
                     }
                 }
             }
-            .chartYScale(domain: .automatic(includesZero: false))
-            .chartXScale(domain: viewModel.visibleTimeRange ?? (0...(viewModel.frameTimingSamples.last?.time ?? 1)))
-            .chartXAxis {
-                AxisMarks(position: .bottom) { value in
-                    AxisGridLine().foregroundStyle(DesignSystem.Colors.Chart.grid)
-                    AxisTick().foregroundStyle(DesignSystem.Colors.Chart.axisTick)
-                    AxisValueLabel {
-                        if let t = value.as(Double.self) {
-                            Text(formatTimeForChart(t, frameRate: viewModel.effectiveFPS))
-                                .foregroundStyle(DesignSystem.Colors.Chart.axisLabel)
-                        }
+
+            if let timing {
+                freezeSummary(timing.freezes)
+                intervalChart(timing)
+            } else {
+                freezeSummary([])
+                ChartPlaceholder(height: 200)
+            }
+        }
+    }
+
+    // Runs of samples between freezes, so the line breaks at each freeze
+    private func runs(_ timing: FrameTiming) -> [(run: Int, sample: FrameTimingSample)] {
+        timing.samples.filter { chartTimeRange.contains($0.time) }.map { sample in
+            (lowerBound(in: timing.freezes, targetTime: sample.time, timeKeyPath: \.end), sample)
+        }
+    }
+
+    private var intervalsTitle: some View {
+        VStack(alignment: .leading, spacing: DesignSystem.Spacing.xs) {
+            HStack(spacing: 4) {
+                Text("Frame Intervals")
+                    .unredacted()
+                    .font(.sectionTitle)
+
+                InfoButton {
+                    InfoText(title: "Frame Intervals") {
+                        InfoTopic("X-Axis (Time)", "Represents the timeline of the video in seconds.")
+                        InfoTopic("Y-Axis (Interval in ms)", "Shows the time between consecutive video frames in milliseconds. Lower values indicate faster frame rates.")
+                        InfoTopic("Average Line", "The dashed line shows the average frame interval. Consistent intervals indicate constant frame rate (CFR), while varying intervals indicate variable frame rate (VFR).")
+                        InfoTopic("Statistics", "Min, Avg, Max show the minimum, average, and maximum frame intervals. σ (sigma) represents the standard deviation, indicating frame rate variability.")
                     }
                 }
             }
+            Text("Time between consecutive video frames")
+                .unredacted()
+                .font(.caption2)
+                .foregroundStyle(DesignSystem.Colors.Semantic.secondary)
+        }
+    }
+
+    private var intervalPills: some View {
+        HStack(spacing: DesignSystem.Spacing.md) {
+            let intervals = timing?.intervals
+            StatPill(title: "Min", value: intervals.map { intervalText($0.min * 1000) }, widest: "00.0 ms")
+            StatPill(title: "Avg", value: intervals.map { intervalText($0.average * 1000) }, widest: "00.0 ms")
+            StatPill(title: "Max", value: intervals.map { intervalText($0.max * 1000) }, widest: "00.0 ms")
+        }
+    }
+
+    @ViewBuilder private var variableRateBadge: some View {
+        if viewModel.syncAnalysisResult?.isVariableFrameRate == true {
+            Badge(title: "VFR", icon: "exclamationmark.triangle.fill", color: .orange)
+        }
+    }
+
+    @ViewBuilder private func freezeSummary(_ freezes: [FrameFreeze]) -> some View {
+        if freezes.isEmpty {
+            Text("No freezes").font(.caption).foregroundStyle(.secondary)
+        } else {
+            freezeList(freezes)
+        }
+    }
+
+    private func freezeList(_ freezes: [FrameFreeze]) -> some View {
+        HStack(spacing: DesignSystem.Spacing.sm) {
+            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(DesignSystem.Colors.Status.warning)
+            Text(freezes.count == 1 ? "1 freeze:" : "\(freezes.count) freezes:")
+            let longest = freezes.sorted { $0.duration > $1.duration }.prefix(3).sorted { $0.start < $1.start }
+            ForEach(longest, id: \.start) { freeze in
+                if freeze.start != longest.first?.start { Text("·").foregroundStyle(.secondary) }
+                Button("\(intervalText(freeze.duration * 1000)) at \(formatClock(freeze.start.rounded()))") { play(from: freeze.start - 1) }
+                    .buttonStyle(.link)
+                    .help(String(localized: "Play from just before the freeze"))
+            }
+            if freezes.count > 3 { Text("and \(freezes.count - 3) shorter").foregroundStyle(.secondary) }
+        }
+        .font(.caption)
+        .lineLimit(1)
+    }
+
+    private func play(from time: Double) {
+        let manager = PlayerViewModelManager.shared
+        manager.startTime = max(0, time)
+        manager.setActiveViewModel(viewModel)
+        manager.seekToTime(max(0, time))
+        openWindow(id: "videoPlayer")
+    }
+
+    private func intervalChart(_ timing: FrameTiming) -> some View {
+        let top = max(timing.medianMs * 2, (timing.samples.map(\.intervalMs).max() ?? 0) * 1.1)
+        return Chart {
+            ForEach(timing.freezes, id: \.start) { freeze in
+                RectangleMark(xStart: .value("Start", freeze.start), xEnd: .value("End", freeze.end))
+                    .foregroundStyle(DesignSystem.Colors.Status.warning.opacity(0.25))
+                RuleMark(x: .value("Start", freeze.start))
+                    .foregroundStyle(DesignSystem.Colors.Status.warning.opacity(0.6))
+                    .lineStyle(StrokeStyle(lineWidth: 2))
+            }
+            intervalLine(timing)
+        }
+        .chartYScale(domain: 0...top)
+        .modifier(IntervalChartStyle(timeRange: chartTimeRange))
+    }
+
+    private func intervalLine(_ timing: FrameTiming) -> some ChartContent {
+        ForEach(runs(timing), id: \.sample.id) { run, sample in
+            LineMark(
+                x: .value("Time (s)", sample.time),
+                y: .value("Interval (ms)", sample.intervalMs),
+                series: .value("Run", run)
+            )
+            .foregroundStyle(DesignSystem.Colors.Chart.primary)
+            .lineStyle(StrokeStyle(lineWidth: DesignSystem.Borders.medium))
+        }
+    }
+}
+
+private struct IntervalChartStyle: ViewModifier {
+    let timeRange: ClosedRange<Double>
+
+    func body(content: Content) -> some View {
+        content
+            .chartXScale(domain: timeRange)
+            .chartXAxis { timeAxisMarks(duration: timeRange.upperBound - timeRange.lowerBound) }
             .chartYAxis {
-                AxisMarks(position: .leading) { value in
+                AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { value in
                     AxisGridLine().foregroundStyle(DesignSystem.Colors.Chart.gridY)
-                    AxisTick().foregroundStyle(DesignSystem.Colors.Chart.axisTick)
                     AxisValueLabel {
                         if let ms = value.as(Double.self) {
-                            Text("\(ms, specifier: "%.1f")")
+                            Text("\(ms.formatted(.number.precision(.fractionLength(0...1)))) ms")
                                 .foregroundStyle(DesignSystem.Colors.Chart.axisLabel)
                         }
                     }
@@ -574,70 +441,5 @@ struct SyncAnalysisView: View {
                     .clipShape(RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.large, style: .continuous))
             }
             .frame(height: 200)
-            .onAppear { recomputeDisplaySamples() }
-            .onChange(of: viewModel.frameTimingSamples.count) { _, _ in recomputeDisplaySamples() }
-            .onChange(of: viewModel.visibleTimeRange) { _, _ in recomputeDisplaySamples() }
-        }
-    }
-
-    private func formatDuration(_ seconds: Double) -> String {
-        let hours = Int(seconds) / 3600
-        let minutes = (Int(seconds) % 3600) / 60
-        let secs = Int(seconds) % 60
-        let ms = Int((seconds.truncatingRemainder(dividingBy: 1)) * 1000)
-
-        if hours > 0 {
-            return String(format: "%d:%02d:%02d.%03d", hours, minutes, secs, ms)
-        } else {
-            return String(format: "%02d:%02d.%03d", minutes, secs, ms)
-        }
-    }
-}
-
-// MARK: - Skeleton View
-
-private struct SyncAnalysisSkeletonView: View {
-    var body: some View {
-        VStack(alignment: .leading, spacing: DesignSystem.Spacing.lg2) {
-            // Primary metrics skeleton
-            VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
-                SkeletonText(width: 120, height: 16)
-
-                HStack(spacing: DesignSystem.Spacing.md) {
-                    SkeletonCard(width: nil, height: 100)
-                    SkeletonCard(width: nil, height: 100)
-                }
-            }
-
-            // Secondary metrics skeleton
-            VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
-                SkeletonText(width: 140, height: 16)
-
-                LazyVGrid(columns: [
-                    GridItem(.flexible()),
-                    GridItem(.flexible()),
-                    GridItem(.flexible())
-                ], spacing: DesignSystem.Spacing.md) {
-                    SkeletonCard(width: nil, height: 70)
-                    SkeletonCard(width: nil, height: 70)
-                    SkeletonCard(width: nil, height: 70)
-                }
-            }
-
-            // Chart skeleton
-            VStack(alignment: .leading, spacing: DesignSystem.Spacing.md) {
-                HStack {
-                    SkeletonText(width: 150, height: 16)
-                    Spacer()
-                    HStack(spacing: DesignSystem.Spacing.md) {
-                        SkeletonText(width: 50, height: 20)
-                        SkeletonText(width: 50, height: 20)
-                        SkeletonText(width: 50, height: 20)
-                    }
-                }
-
-                SkeletonChart(height: 200)
-            }
-        }
     }
 }

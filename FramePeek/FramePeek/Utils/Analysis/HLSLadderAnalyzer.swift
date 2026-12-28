@@ -334,7 +334,7 @@ struct HLSLadderAnalyzer {
             var peak = 0.0
             var totalBits = 0.0
             var totalDuration = 0.0
-            for (segment, data) in zip(sampled, segmentData) where segment.duration > 0 {
+            for (segment, data) in zip(sampled, segmentData) where segment.duration >= 0.001 {
                 let bits = Double(data.count) * 8
                 peak = max(peak, bits / segment.duration)
                 totalBits += bits
@@ -482,10 +482,7 @@ struct HLSLadderAnalyzer {
 
         let asset = AVURLAsset(url: tempURL)
 
-        for await markers in extractKeyframesStream(asset: asset) {
-            keyframeTimes.append(contentsOf: markers.map(\.time))
-        }
-        keyframeTimes.sort()
+        keyframeTimes = await loadVideoFrameIndex(of: asset).frames.filter(\.isKeyframe).map(\.pts)
 
         let frameDuration = 1.5 / (variant.frameRate ?? 25.0)
         var boundary = keyframeTimes.first ?? 0
@@ -592,25 +589,30 @@ struct HLSLadderAnalyzer {
     }
 
     private func loadData(_ url: URL, byteRange: HLSByteRange?) async throws -> Data {
-        var data: Data
         if url.isFileURL {
-            data = try Data(contentsOf: url)
-        } else {
-            var request = URLRequest(url: url)
-            request.timeoutInterval = 30
-            let (body, response) = try await URLSession.shared.data(for: request)
-            if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
-                throw URLError(.badServerResponse)
-            }
-            data = body
+            return try slice(Data(contentsOf: url, options: .mappedIfSafe), to: byteRange)
         }
+
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 30
         if let byteRange {
             let start = byteRange.offset ?? 0
-            let end = min(start + byteRange.length, data.count)
-            guard start >= 0, start < end else { throw URLError(.dataLengthExceedsMaximum) }
-            data = data.subdata(in: start..<end)
+            request.setValue("bytes=\(start)-\(start + byteRange.length - 1)", forHTTPHeaderField: "Range")
         }
-        return data
+        let (body, response) = try await URLSession.shared.data(for: request)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 200
+        guard (200...299).contains(status) else { throw URLError(.badServerResponse) }
+
+        // Servers without range support answer 200 with the whole resource
+        return status == 206 ? body : try slice(body, to: byteRange)
+    }
+
+    private func slice(_ data: Data, to byteRange: HLSByteRange?) throws -> Data {
+        guard let byteRange else { return data }
+        let start = byteRange.offset ?? 0
+        let end = min(start + byteRange.length, data.count)
+        guard start < end else { throw URLError(.dataLengthExceedsMaximum) }
+        return data.subdata(in: start..<end)
     }
 
     private func fourCCString(_ code: FourCharCode) -> String {

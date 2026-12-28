@@ -1,17 +1,10 @@
-//
-//  AnalysisJob.swift
-//  FramePeek
-//
-//  Created for FramePeek Server API
-//
-
 import Foundation
 import FramePeekCore
 
 // MARK: - Job Status
 
 /// Status of an analysis job
-public enum JobStatus: String, Codable, Sendable {
+enum JobStatus: String, Codable, Sendable {
     case pending
     case processing
     case complete
@@ -22,7 +15,7 @@ public enum JobStatus: String, Codable, Sendable {
 // MARK: - Job Phase Status
 
 /// Status of individual analysis phases within a job
-public enum JobPhaseStatus: String, Codable, Sendable {
+enum JobPhaseStatus: String, Codable, Sendable {
     case pending
     case processing
     case complete
@@ -33,25 +26,24 @@ public enum JobPhaseStatus: String, Codable, Sendable {
 // MARK: - Analysis Job
 
 /// Represents a single analysis job in the queue
-public struct AnalysisJob: Identifiable, Sendable {
-    public let id: String
-    public let fileURL: URL
-    public let fileName: String
-    public let options: AnalysisOptions
-    public let createdAt: Date
-    public let source: JobSource
-    public let webhook: WebhookConfig?
+struct AnalysisJob: Identifiable, Sendable {
+    let id: String
+    let fileURL: URL
+    let fileName: String
+    let options: AnalysisOptions
+    let createdAt: Date
+    let source: JobSource
+    let webhook: WebhookConfig?
     
-    public var status: JobStatus
-    public var progress: Double
-    public var currentPhase: AnalysisPhase?
-    public var phaseStatuses: [AnalysisPhase: JobPhaseStatus]
-    public var startedAt: Date?
-    public var completedAt: Date?
-    public var result: AnalysisResult?
-    public var error: String?
+    var status: JobStatus
+    var progress: Double
+    var currentPhase: AnalysisPhase?
+    var phaseStatuses: [AnalysisPhase: JobPhaseStatus]
+    var startedAt: Date?
+    var completedAt: Date?
+    var error: String?
     
-    public init(
+    init(
         id: String = UUID().uuidString,
         fileURL: URL,
         options: AnalysisOptions,
@@ -71,7 +63,6 @@ public struct AnalysisJob: Identifiable, Sendable {
         self.phaseStatuses = Self.initialPhaseStatuses(for: options)
         self.startedAt = nil
         self.completedAt = nil
-        self.result = nil
         self.error = nil
     }
     
@@ -92,15 +83,19 @@ public struct AnalysisJob: Identifiable, Sendable {
         return statuses
     }
     
+    var phaseNames: [String: String] {
+        Dictionary(uniqueKeysWithValues: phaseStatuses.map { ($0.key.rawValue, $0.value.rawValue) })
+    }
+
     /// Duration of the job (if completed or in progress)
-    public var duration: TimeInterval? {
+    var duration: TimeInterval? {
         guard let started = startedAt else { return nil }
         let end = completedAt ?? Date.now
         return end.timeIntervalSince(started)
     }
     
     /// Formatted duration string
-    public var durationFormatted: String? {
+    var durationFormatted: String? {
         duration?.jobDurationFormatted
     }
 }
@@ -122,62 +117,50 @@ extension TimeInterval {
 // MARK: - Job Source
 
 /// Where the job originated from
-public enum JobSource: String, Codable, Sendable {
+enum JobSource: String, Codable, Sendable {
     case api           // REST API request
     case upload        // File upload via API
     case gui           // Started from GUI
 }
 
-// MARK: - Completed Job (for history)
+// MARK: - Completed Job
 
-/// A completed job stored in history
-public struct CompletedJob: Identifiable, Codable, Sendable {
-    public let id: String
-    public let fileName: String
-    public let filePath: String
-    public let source: JobSource
-    public let createdAt: Date
-    public let completedAt: Date
-    public let duration: TimeInterval
-    public let status: JobStatus
-    public let error: String?
-    public let resultJSON: Data?  // Stored as JSON data to save memory
-    // Optional so history persisted before this field decodes fine
-    public let options: AnalysisOptions?
+/// A finished job in the history. Its result is in a file of its own, see `JobHistoryStore`.
+struct CompletedJob: Identifiable, Codable, Sendable {
+    let id: String
+    let fileName: String
+    let filePath: String
+    let source: JobSource
+    let createdAt: Date
+    // Optional, since history from older versions lacks them
+    let startedAt: Date?
+    let phases: [String: String]?
+    let completedAt: Date
+    let duration: TimeInterval
+    let status: JobStatus
+    let error: String?
 
-    public init(from job: AnalysisJob) {
-        self.id = job.id
-        self.fileName = job.fileName
-        self.filePath = job.fileURL.path
-        self.source = job.source
-        self.createdAt = job.createdAt
-        self.completedAt = job.completedAt ?? Date.now
-        self.duration = job.duration ?? 0
-        self.status = job.status
-        self.error = job.error
-        self.options = job.options
-
-        // Encode result to JSON data
-        if let result = job.result {
-            self.resultJSON = try? JSONEncoder().encode(result)
-        } else {
-            self.resultJSON = nil
-        }
-    }
-
-    /// Decode the stored result
-    public func decodeResult() -> AnalysisResult? {
-        guard let data = resultJSON else { return nil }
-        return try? JSONDecoder().decode(AnalysisResult.self, from: data)
+    init(from job: AnalysisJob) {
+        id = job.id
+        fileName = job.fileName
+        filePath = job.fileURL.path
+        source = job.source
+        createdAt = job.createdAt
+        startedAt = job.startedAt
+        phases = job.phaseNames
+        completedAt = job.completedAt ?? Date.now
+        duration = job.duration ?? 0
+        status = job.status
+        error = job.error
     }
 
     /// Formatted duration string
-    public var durationFormatted: String {
+    var durationFormatted: String {
         duration.jobDurationFormatted
     }
     
     /// Relative time string (e.g., "5 min ago")
-    public var relativeTimeString: String {
+    var relativeTimeString: String {
         Self.relativeFormatter.localizedString(for: completedAt, relativeTo: Date.now)
     }
 
@@ -191,73 +174,96 @@ public struct CompletedJob: Identifiable, Codable, Sendable {
 // MARK: - API Response Models
 
 /// Response for job status endpoint
-public struct JobStatusResponse: Codable, Sendable {
-    public let id: String
-    public let status: JobStatus
-    public let progress: Double
-    public let currentPhase: String?
-    public let phases: [String: String]
-    public let createdAt: Date
-    public let startedAt: Date?
-    public let completedAt: Date?
-    public let error: String?
-    public let result: AnalysisResult?
+struct JobStatusResponse: Codable, Sendable {
+    let id: String
+    let status: JobStatus
+    let progress: Double
+    let currentPhase: String?
+    let phases: [String: String]
+    let createdAt: Date
+    let startedAt: Date?
+    let completedAt: Date?
+    let error: String?
+    let result: AnalysisResult?
     
-    public init(from job: AnalysisJob) {
-        self.id = job.id
-        self.status = job.status
-        self.progress = job.progress
-        self.currentPhase = job.currentPhase?.rawValue
-        self.phases = Dictionary(uniqueKeysWithValues: job.phaseStatuses.map { ($0.key.rawValue, $0.value.rawValue) })
-        self.createdAt = job.createdAt
-        self.startedAt = job.startedAt
-        self.completedAt = job.completedAt
-        self.error = job.error
-        self.result = job.status == .complete ? job.result : nil
+    init(from job: AnalysisJob) {
+        id = job.id
+        status = job.status
+        progress = job.progress
+        currentPhase = job.currentPhase?.rawValue
+        phases = job.phaseNames
+        createdAt = job.createdAt
+        startedAt = job.startedAt
+        completedAt = nil
+        error = nil
+        result = nil
+    }
+
+    init(from job: CompletedJob, result: AnalysisResult?) {
+        id = job.id
+        status = job.status
+        progress = 1
+        currentPhase = nil
+        phases = job.phases ?? [:]
+        createdAt = job.createdAt
+        startedAt = job.startedAt
+        completedAt = job.completedAt
+        error = job.error
+        self.result = result
     }
 }
 
 /// Response for job list endpoint
-public struct JobListResponse: Codable, Sendable {
-    public let activeJobs: [JobSummary]
-    public let recentJobs: [JobSummary]
+struct JobListResponse: Codable, Sendable {
+    let activeJobs: [JobSummary]
+    let recentJobs: [JobSummary]
     
-    public struct JobSummary: Codable, Sendable {
-        public let id: String
-        public let fileName: String
-        public let status: JobStatus
-        public let progress: Double
-        public let createdAt: Date
-        public let completedAt: Date?
+    struct JobSummary: Codable, Sendable {
+        let id: String
+        let fileName: String
+        let status: JobStatus
+        let progress: Double
+        let createdAt: Date
+        let completedAt: Date?
+    }
+}
+
+extension JobListResponse.JobSummary {
+    init(_ job: AnalysisJob) {
+        self.init(id: job.id, fileName: job.fileName, status: job.status, progress: job.progress, createdAt: job.createdAt, completedAt: nil)
+    }
+
+    init(_ job: CompletedJob) {
+        self.init(id: job.id, fileName: job.fileName, status: job.status, progress: 1, createdAt: job.createdAt, completedAt: job.completedAt)
     }
 }
 
 /// Request body for analyze/path endpoint
-public struct AnalyzePathRequest: Codable, Sendable {
-    public let path: String
-    public let options: AnalyzeOptions?
-    public let webhook: WebhookConfig?
+struct AnalyzePathRequest: Codable, Sendable {
+    let path: String
+    let options: AnalyzeOptions?
+    let webhook: WebhookConfig?
     
-    public struct AnalyzeOptions: Codable, Sendable {
-        public var all: Bool?
-        public var info: Bool?
-        public var bitrate: Bool?
-        public var gop: Bool?
-        public var waveform: Bool?
-        public var sync: Bool?
-        public var color: Bool?
-        public var keyframes: Bool?
-        public var thumbnails: Bool?
-        public var bitrateMode: String?
-        public var maxSamples: Int?
-        public var gopFrameTypes: Bool?
-        public var gopMaxSeconds: Double?
-        public var loudness: Bool?
+    struct AnalyzeOptions: Codable, Sendable {
+        var all: Bool?
+        var info: Bool?
+        var bitrate: Bool?
+        var gop: Bool?
+        var waveform: Bool?
+        var sync: Bool?
+        var color: Bool?
+        var keyframes: Bool?
+        var thumbnails: Bool?
+        var bitrateMode: String?
+        var maxSamples: Int?
+        var gopFrameTypes: Bool?
+        var gopMaxSeconds: Double?
+        var loudness: Bool?
         
         /// Convert to FramePeekCore AnalysisOptions
-        public func toAnalysisOptions() -> AnalysisOptions {
+        func toAnalysisOptions() -> AnalysisOptions {
             let runAll = all ?? false
-            let runInfo = info ?? (!runAll && bitrate != true && gop != true && waveform != true && sync != true && color != true && keyframes != true && thumbnails != true)
+            let runInfo = info ?? (!runAll && bitrate != true && gop != true && waveform != true && sync != true && color != true && keyframes != true && thumbnails != true && loudness != true)
             
             var mode: BitrateVisualizationMode = .second
             if let modeStr = bitrateMode {
@@ -288,12 +294,12 @@ public struct AnalyzePathRequest: Codable, Sendable {
 }
 
 /// Response when job is created
-public struct JobCreatedResponse: Codable, Sendable {
-    public let id: String
-    public let status: JobStatus
-    public let message: String
+struct JobCreatedResponse: Codable, Sendable {
+    let id: String
+    let status: JobStatus
+    let message: String
     
-    public init(job: AnalysisJob) {
+    init(job: AnalysisJob) {
         self.id = job.id
         self.status = job.status
         self.message = "Job created successfully"

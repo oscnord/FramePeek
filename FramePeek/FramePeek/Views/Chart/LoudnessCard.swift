@@ -38,70 +38,84 @@ struct LoudnessCard: View {
                 Spacer()
             }
 
-            HStack(spacing: DesignSystem.Spacing.xl) {
-                metric(
-                    title: String(localized: "Integrated"),
-                    value: viewModel.loudnessResult?.integratedLUFS,
-                    unit: "LUFS",
-                    compliant: viewModel.loudnessResult?.isR128Compliant
-                )
-                metric(
-                    title: String(localized: "True Peak"),
-                    value: viewModel.loudnessResult?.truePeakDBTP,
-                    unit: "dBTP",
-                    compliant: viewModel.loudnessResult?.isTruePeakCompliant
-                )
-                metric(
-                    title: String(localized: "Range"),
-                    value: viewModel.loudnessResult?.loudnessRangeLU,
-                    unit: "LU",
-                    compliant: nil
-                )
-                metric(
-                    title: String(localized: "Max Short-term"),
-                    value: viewModel.loudnessResult?.maxShortTermLUFS,
-                    unit: "LUFS",
-                    compliant: nil
-                )
-                Spacer()
+            ViewThatFits(in: .horizontal) {
+                metrics(spacing: DesignSystem.Spacing.xl)
+                metrics(spacing: DesignSystem.Spacing.md)
             }
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
 
             if !cachedDisplaySamples.isEmpty {
                 chart
+            } else if viewModel.isAnalyzingLoudness {
+                ChartPlaceholder(height: 120)
             }
         }
         .padding(DesignSystem.Padding.lg)
-        .background(DesignSystem.Materials.thin)
-        .clipShape(RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.large, style: .continuous))
+        .card(radius: DesignSystem.CornerRadius.large, border: .clear)
         .padding(.horizontal, DesignSystem.Padding.lg)
         .onAppear { recomputeDisplaySamples() }
         .onChange(of: viewModel.shortTermLoudness.count) { _, _ in recomputeDisplaySamples() }
     }
 
     @ViewBuilder
-    private func metric(title: String, value: Double?, unit: String, compliant: Bool?) -> some View {
+    private func metric(title: String, value: Double?, unit: String, hasLimit: Bool = false, compliant: Bool? = nil) -> some View {
         VStack(alignment: .leading, spacing: DesignSystem.Spacing.xs) {
             Text(title)
                 .font(.caption)
                 .foregroundStyle(.secondary)
             HStack(spacing: DesignSystem.Spacing.xs) {
-                Text(value.map { String(format: "%.1f", $0) } ?? "—")
+                Text(value.map { String(format: "%.1f", $0) } ?? (viewModel.isAnalyzingLoudness ? "-00.0" : "—"))
                     .font(.title3)
                     .fontWeight(.semibold)
                     .monospacedDigit()
+                    .placeholder(value == nil && viewModel.isAnalyzingLoudness)
                 Text(unit)
                     .font(.caption)
                     .foregroundStyle(.secondary)
 
-                if let compliant {
+                if hasLimit {
+                    let compliant = compliant ?? true
                     Image(systemName: compliant ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                         .font(.caption)
                         .foregroundStyle(compliant ? .green : .orange)
                         .help(compliant
                               ? String(localized: "Within EBU R128 limits")
                               : String(localized: "Outside EBU R128 limits"))
+                        .opacity(value == nil ? 0 : 1)
+                        .accessibilityHidden(value == nil)
                 }
             }
+        }
+    }
+
+    private func metrics(spacing: CGFloat) -> some View {
+        HStack(spacing: spacing) {
+            metric(
+                title: String(localized: "Integrated"),
+                value: viewModel.loudnessResult?.integratedLUFS,
+                unit: "LUFS",
+                hasLimit: true,
+                compliant: viewModel.loudnessResult?.isR128Compliant
+            )
+            metric(
+                title: String(localized: "True Peak"),
+                value: viewModel.loudnessResult?.truePeakDBTP,
+                unit: "dBTP",
+                hasLimit: true,
+                compliant: viewModel.loudnessResult?.isTruePeakCompliant
+            )
+            metric(
+                title: String(localized: "Range"),
+                value: viewModel.loudnessResult?.loudnessRangeLU,
+                unit: "LU"
+            )
+            metric(
+                title: String(localized: "Max Short-term"),
+                value: viewModel.loudnessResult?.maxShortTermLUFS,
+                unit: "LUFS"
+            )
+            Spacer()
         }
     }
 
@@ -118,6 +132,8 @@ struct LoudnessCard: View {
                 .foregroundStyle(.green.opacity(0.4))
                 .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
         }
+        .chartXScale(domain: 0...max(1, cachedDisplaySamples.last?.time ?? 1))
+        .chartXAxis { timeAxisMarks(duration: cachedDisplaySamples.last?.time ?? 1) }
         .chartYScale(domain: chartDomain)
         .chartYAxisLabel(String(localized: "Short-term LUFS"))
         .frame(height: 120)

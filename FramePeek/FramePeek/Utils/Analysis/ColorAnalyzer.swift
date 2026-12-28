@@ -13,7 +13,7 @@ import AppKit
 /// - Parameters:
 ///   - asset: The AVAsset to analyze
 ///   - config: Analysis configuration (HDR type, resolution, etc.)
-///   - sampleInterval: Interval in seconds between frame samples
+///   - sampleInterval: Seconds between sampled frames, longer when `maxSamples` would not reach the end
 ///   - maxSamples: Maximum number of samples to analyze
 /// - Returns: AsyncStream of progressive analysis updates
 public func analyzeColor(
@@ -40,7 +40,7 @@ public func analyzeColor(
             // Detect color space from track metadata
             let colorSpace = await detectColorSpace(from: videoTrack)
             
-            let effectiveInterval = sampleInterval > 0 ? sampleInterval : 1.0
+            let effectiveInterval = max(sampleInterval > 0 ? sampleInterval : 1.0, duration / Double(max(maxSamples, 1)))
             let estimatedSamples = min(maxSamples, Int(duration / effectiveInterval) + 1)
             
             let generator = AVAssetImageGenerator(asset: asset)
@@ -51,11 +51,12 @@ public func analyzeColor(
             // Analysis downscales to 256x256; decode-time downscale instead of
             // decoding full 4K/8K frames (512 keeps headroom for wide aspect ratios)
             generator.maximumSize = CGSize(width: 512, height: 512)
+            defer { generator.cancelAllCGImageGeneration() }
             
             var samples: [FrameColorAnalysis] = []
             samples.reserveCapacity(estimatedSamples)
 
-            var lastEmitTime: Double = -1
+            var lastUpdate = ContinuousClock.now
 
             // Decode stays sequential (hardware decoder), but per-frame pixel
             // analysis is CPU-bound and fans out to a bounded task group.
@@ -67,7 +68,7 @@ public func analyzeColor(
                 var nextToAppend = 0
                 var decodedCount = 0
                 var inFlight = 0
-                var currentTime = 0.0
+                var requestedCount = 0
 
                 func drainOne() async {
                     guard let (index, analysis) = await group.next() else { return }
@@ -79,45 +80,36 @@ public func analyzeColor(
                     }
                 }
 
-                while currentTime < duration && decodedCount < maxSamples {
+                // Asking for all times at once lets the generator decode on from one
+                // to the next instead of starting over from a keyframe each time
+                let times = stride(from: 0, to: duration, by: effectiveInterval).prefix(maxSamples)
+                    .map { CMTime(seconds: $0, preferredTimescale: 600) }
+                for await result in generator.images(for: times) {
                     if Task.isCancelled { break }
+                    requestedCount += 1
 
-                    if inFlight >= analysisWidth {
-                        await drainOne()
-
-                        // Emit progress updates every 10 samples or 5 seconds of content
-                        if let lastTime = samples.last?.time,
-                           samples.count % 10 == 0 || lastTime - lastEmitTime >= 5.0 {
-                            continuation.yield(ColorAnalysisUpdate(
-                                samples: samples,
-                                progress: min(1.0, currentTime / duration),
-                                isFinished: false
-                            ))
-                            lastEmitTime = lastTime
-                        }
+                    if inFlight >= analysisWidth { await drainOne() }
+                    if lastUpdate.duration(to: .now) >= .milliseconds(250) {
+                        continuation.yield(ColorAnalysisUpdate(
+                            samples: samples,
+                            progress: Double(requestedCount) / Double(times.count),
+                            isFinished: false
+                        ))
+                        lastUpdate = .now
                     }
 
-                    let time = CMTime(seconds: currentTime, preferredTimescale: 600)
-
-                    guard let cgImage = try? await generator.image(at: time).image else {
-                        currentTime += effectiveInterval
-                        continue
-                    }
-
+                    guard case .success(let requestedTime, let image, _) = result else { continue }
                     let index = decodedCount
-                    let frameTime = currentTime
                     decodedCount += 1
                     inFlight += 1
                     group.addTask {
                         (index, analyzeFrame(
-                            cgImage: cgImage,
-                            time: frameTime,
+                            cgImage: image,
+                            time: requestedTime.seconds,
                             config: config,
                             colorSpace: colorSpace
                         ))
                     }
-
-                    currentTime += effectiveInterval
                 }
 
                 while inFlight > 0 {
@@ -271,7 +263,8 @@ private func extractPixelData(from cgImage: CGImage, width: Int, height: Int) ->
     let pixelCount = width * height
     var pixelData = [UInt8](repeating: 0, count: pixelCount * bytesPerPixel)
     
-    let colorSpace = CGColorSpaceCreateDeviceRGB()
+    // The picture's own color space keeps its values as they are; another one would convert them
+    let colorSpace = cgImage.colorSpace.flatMap { $0.model == .rgb && $0.supportsOutput ? $0 : nil } ?? CGColorSpaceCreateDeviceRGB()
     let bitmapInfo = CGBitmapInfo.byteOrder32Big.rawValue | CGImageAlphaInfo.noneSkipLast.rawValue
     
     guard let context = CGContext(
@@ -424,40 +417,23 @@ private func generateWaveformData(
     height: Int,
     resolution: Int
 ) -> WaveformData {
-    let numColumns = resolution
-    let numLevels = 256
+    let columnForX = (0..<width).map { $0 * resolution / width }
+    let levelScale = Float(WaveformData.levelCount - 1)
+    var counts = [UInt8](repeating: 0, count: resolution * WaveformData.levelCount)
 
-    // Column index per source x, computed once instead of per pixel
-    let columnForX: [Int] = (0..<width).map { x in
-        let column = Int(Double(x) / Double(width) * Double(numColumns - 1))
-        return Swift.max(0, Swift.min(column, numColumns - 1))
-    }
-
-    // Accumulate into one flat buffer; nested-array indexing per pixel is slow
-    var flat = [Double](repeating: 0, count: numColumns * numLevels)
-    let levelScale = Float(numLevels - 1)
-
-    luminancePlane.withUnsafeBufferPointer { lum in
-        flat.withUnsafeMutableBufferPointer { counts in
+    luminancePlane.withUnsafeBufferPointer { luminance in
+        counts.withUnsafeMutableBufferPointer { counts in
             for y in 0..<height {
-                let rowStart = y * width
                 for x in 0..<width {
-                    let level = Int(lum[rowStart + x] * levelScale)
-                    let clampedLevel = Swift.max(0, Swift.min(level, numLevels - 1))
-                    counts[columnForX[x] * numLevels + clampedLevel] += 1
+                    let level = Int(max(0, min(luminance[y * width + x] * levelScale, levelScale)))
+                    let cell = columnForX[x] * WaveformData.levelCount + level
+                    if counts[cell] < .max { counts[cell] += 1 }
                 }
             }
         }
     }
 
-    var normalize = 1.0 / Double(height)
-    vDSP_vsmulD(flat, 1, &normalize, &flat, 1, vDSP_Length(flat.count))
-
-    let columns: [[Double]] = (0..<numColumns).map { col in
-        Array(flat[(col * numLevels)..<((col + 1) * numLevels)])
-    }
-
-    return WaveformData(columns: columns, channelMode: .luma)
+    return WaveformData(counts: counts, rowCount: height)
 }
 
 // MARK: - Vectorscope Generation
@@ -471,7 +447,8 @@ private func generateVectorscopeData(
     // Sample pixels (use every Nth pixel for performance)
     let sampleStep = Swift.max(1, pixelCount / 10000)
 
-    var points: [VectorscopePoint] = []
+    var counts = [Int](repeating: 0, count: resolution * resolution)
+    let gridScale = Double(resolution - 1)
 
     for i in stride(from: 0, to: pixelCount, by: sampleStep) {
         let r = Double(rgb.r[i])
@@ -499,10 +476,12 @@ private func generateVectorscopeData(
         let clampedU = Swift.max(-0.5, Swift.min(0.5, normalizedU))
         let clampedV = Swift.max(-0.5, Swift.min(0.5, normalizedV))
         
-        points.append(VectorscopePoint(u: clampedU, v: clampedV, intensity: 1.0))
+        let column = Int((clampedU + 0.5) * gridScale)
+        let row = Int((clampedV + 0.5) * gridScale)
+        counts[row * resolution + column] += 1
     }
-    
-    return VectorscopeData(points: points, gridSize: resolution)
+
+    return VectorscopeData(counts: counts, gridSize: resolution)
 }
 
 // MARK: - Exposure Status Determination
@@ -556,6 +535,19 @@ private func detectColorSpace(from track: AVAssetTrack) async -> ColorSpace {
     }
     
     return .bt709
+}
+
+/// SDR, HDR10, HLG or Dolby Vision, from what the container says about the track
+public func loadHDRContentType(of track: AVAssetTrack) async -> HDRContentType {
+    guard let description = await AVAssetLoader.firstFormatDescription(of: track),
+          let extensions = CMFormatDescriptionGetExtensions(description) as? [CFString: Any] else { return .sdr }
+    let atoms = extensions[kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms] as? [CFString: Any]
+
+    return detectHDRContentType(
+        transferFunction: extensions[kCMFormatDescriptionExtension_TransferFunction] as? String,
+        colorPrimaries: extensions[kCMFormatDescriptionExtension_ColorPrimaries] as? String,
+        hasDolbyVision: atoms?["dvcC" as CFString] != nil || atoms?["dvvC" as CFString] != nil
+    )
 }
 
 // MARK: - Legacy Compatibility

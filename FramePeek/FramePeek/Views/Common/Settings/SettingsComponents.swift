@@ -15,3 +15,23 @@ struct SettingsSection<Content: View>: View {
         }
     }
 }
+
+/// A number with arrows to change it
+struct StepperRow<Value: Strideable>: View {
+    let title: LocalizedStringKey
+    @Binding var value: Value
+    let range: ClosedRange<Value>
+    let step: Value.Stride
+    let text: String
+
+    var body: some View {
+        HStack {
+            Text(title)
+            Spacer()
+            Stepper(value: $value, in: range, step: step) {
+                Text(text)
+                    .monospacedDigit()
+            }
+        }
+    }
+}

@@ -148,14 +148,7 @@ private struct FeatureCard: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .padding(DesignSystem.Padding.lg)
-        .background {
-            RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.large, style: .continuous)
-                .fill(DesignSystem.Materials.thin)
-                .overlay(
-                    RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.large, style: .continuous)
-                        .strokeBorder(.separator.opacity(0.5), lineWidth: DesignSystem.Borders.thin)
-                )
-        }
+        .card(radius: DesignSystem.CornerRadius.large, border: .separator.opacity(0.5))
     }
 }
 

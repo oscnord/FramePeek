@@ -2,12 +2,6 @@ import SwiftUI
 import AppKit
 import FramePeekCore
 
-extension Notification.Name {
-    static let menuOpenFile = Notification.Name("menuOpenFile")
-    static let menuOpenRecentFile = Notification.Name("menuOpenRecentFile")
-    static let menuShowWelcome = Notification.Name("menuShowWelcome")
-}
-
 struct OpenRecentCommands: Commands {
     private var fileHistory: FileHistoryManager { FileHistoryManager.shared }
 
@@ -20,7 +14,7 @@ struct OpenRecentCommands: Commands {
                 } else {
                     ForEach(fileHistory.validFiles, id: \.self) { url in
                         Button(url.lastPathComponent) {
-                            NotificationCenter.default.post(name: .menuOpenRecentFile, object: url)
+                            TabManager.active?.open(url)
                         }
                     }
                 }
@@ -31,7 +25,7 @@ struct OpenRecentCommands: Commands {
 
 @main
 struct FramePeekApp: App {
-    @State private var appViewModel = FramePeekViewModel()
+    @Environment(\.openWindow) private var openWindow
     @AppStorage("appearanceMode") private var appearanceMode: AppearanceMode = .system
 
     init() {
@@ -47,7 +41,6 @@ struct FramePeekApp: App {
     var body: some Scene {
         WindowGroup {
             FramePeek()
-                .environment(appViewModel)
                 .preferredColorScheme(appearanceMode.colorScheme)
                 .animation(.easeInOut(duration: 0.3), value: appearanceMode)
                 .frame(minWidth: 900, minHeight: 600)
@@ -58,14 +51,14 @@ struct FramePeekApp: App {
         .commands {
             CommandGroup(replacing: .appInfo) {
                 Button("About FramePeek") {
-                    appViewModel.showAboutView = true
+                    TabManager.active?.sheet = .about
                 }
             }
 
             CommandGroup(after: .appInfo) {
                 Divider()
                 Button("Settings...") {
-                    appViewModel.showSettingsView = true
+                    openWindow(id: "settings")
                 }
                 .keyboardShortcut(",", modifiers: [.command])
             }
@@ -74,7 +67,7 @@ struct FramePeekApp: App {
 
             CommandGroup(after: .newItem) {
                 Button("Open…") {
-                    NotificationCenter.default.post(name: .menuOpenFile, object: nil)
+                    TabManager.active?.pickFile()
                 }
                 .keyboardShortcut("o", modifiers: [.command])
             }
@@ -86,12 +79,12 @@ struct FramePeekApp: App {
             
             CommandGroup(replacing: .help) {
                 Button("Welcome to FramePeek") {
-                    NotificationCenter.default.post(name: .menuShowWelcome, object: nil)
+                    TabManager.active?.sheet = .welcome
                 }
             }
         }
 
-        WindowGroup(id: "settings") {
+        Window("Settings", id: "settings") {
             SettingsView()
                 .preferredColorScheme(appearanceMode.colorScheme)
                 .animation(.easeInOut(duration: 0.3), value: appearanceMode)
@@ -99,7 +92,7 @@ struct FramePeekApp: App {
         .windowStyle(.automatic)
         .defaultSize(width: 700, height: 600)
 
-        WindowGroup(id: "videoPlayer") {
+        Window("Video Player", id: "videoPlayer") {
             VideoPlayerView()
                 .preferredColorScheme(.dark)
                 .animation(.easeInOut(duration: 0.3), value: appearanceMode)

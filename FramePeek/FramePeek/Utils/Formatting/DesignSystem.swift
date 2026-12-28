@@ -5,48 +5,11 @@ import SwiftUI
 struct DesignSystem {
     // MARK: - Corner Radius
 
-    /// macOS version-aware corner radius values
-    /// Automatically adapts based on macOS version for optimal visual consistency
     struct CornerRadius {
-        /// Small corner radius (3 for macOS 15.0+, ~2 for older versions)
-        static var small: CGFloat {
-            if #available(macOS 15.0, *) {
-                return 3
-            } else {
-                return 2
-            }
-        }
-
-        /// Medium corner radius (6 for macOS 15.0+, ~4-5 for older versions)
-        static var medium: CGFloat {
-            if #available(macOS 15.0, *) {
-                return 6
-            } else {
-                return 4
-            }
-        }
-
-        /// Large corner radius (10 for macOS 15.0+, ~7-8 for older versions)
-        static var large: CGFloat {
-            if #available(macOS 15.0, *) {
-                return 10
-            } else {
-                return 7
-            }
-        }
-
-        /// Extra large corner radius (14 for macOS 15.0+, ~10-11 for older versions)
-        static var xlarge: CGFloat {
-            if #available(macOS 15.0, *) {
-                return 14
-            } else {
-                return 10
-            }
-        }
-
-        // Specific values for common use cases
-        static var extraSmall: CGFloat { 3 }
-        static var card: CGFloat { 10 }
+        static var small: CGFloat { 3 }
+        static var medium: CGFloat { 6 }
+        static var large: CGFloat { 10 }
+        static var xlarge: CGFloat { 14 }
         static var panel: CGFloat { 12 }
     }
 
@@ -54,7 +17,6 @@ struct DesignSystem {
 
     struct Spacing {
         static var xs: CGFloat { 2 }
-        static var xs2: CGFloat { 3 }
         static var sm: CGFloat { 4 }
         static var sm2: CGFloat { 5 }
         static var sm3: CGFloat { 6 }
@@ -100,7 +62,6 @@ struct DesignSystem {
         static var headline: CGFloat { 16 }
         static var title3: CGFloat { 20 }
         static var title2: CGFloat { 24 }
-        static var title1: CGFloat { 28 }
     }
 
     // MARK: - Shadows
@@ -180,10 +141,10 @@ struct DesignSystem {
         struct FrameType {
             /// I-frame (keyframe) — blue (#007AFF)
             static let i = Color(red: 0.0, green: 0.48, blue: 1.0)
-            /// P-frame (predicted) — orange (#FF9500)
-            static let p = Color(red: 1.0, green: 0.58, blue: 0.0)
-            /// B-frame (bidirectional) — red (#FF3B30)
-            static let b = Color(red: 1.0, green: 0.23, blue: 0.19)
+            /// P-frame (predicted) — green (#34C759)
+            static let p = Color(red: 0.20, green: 0.78, blue: 0.35)
+            /// B-frame (bidirectional) — orange (#FF9500)
+            static let b = Color(red: 1.0, green: 0.58, blue: 0.0)
             /// Unknown frame type
             static let unknown = Color.gray
         }
@@ -215,20 +176,14 @@ struct DesignSystem {
 
         static var regular: Material { .regularMaterial }
 
-        /// Fallback material for liquid glass effect (use `.liquidGlassBackground()` modifier instead)
-        static var liquidGlass: Material {
-            return .regularMaterial
-        }
     }
 }
 
 // MARK: - Convenience Extensions
 
-extension RoundedRectangle {
-    /// Creates a rounded rectangle with design system corner radius
-    static func designSystem(_ size: CGFloat, style: RoundedCornerStyle = .continuous) -> RoundedRectangle {
-        RoundedRectangle(cornerRadius: size, style: style)
-    }
+extension Font {
+    /// Heading of a part inside a card
+    static let sectionTitle = Font.subheadline.weight(.semibold)
 }
 
 extension View {

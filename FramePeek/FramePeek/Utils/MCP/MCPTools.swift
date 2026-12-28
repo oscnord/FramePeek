@@ -128,7 +128,8 @@ enum MCPTools {
             includeColor: include.contains("color"),
             includeKeyframes: include.contains("keyframes"),
             includeLoudness: include.contains("loudness"),
-            maxSamples: min(max(params.max_samples ?? 200, 1), 20_000)
+            maxSamples: min(max(params.max_samples ?? 200, 1), 20_000),
+            gopDetectFrameTypes: false  // one entry per frame is too much for a tool result
         )
 
         do {

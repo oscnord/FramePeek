@@ -148,6 +148,19 @@ struct LoudnessMeterTests {
         }
     }
 
+    // MARK: 5.1
+
+    /// The fixture has a tone in the left surround channel only. AAC decodes to
+    /// C L R Ls Rs LFE, so weighing the channels in the wrong order mutes it.
+    @Test func surroundChannelsOfAACAreMeasured() async throws {
+        let url = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .appendingPathComponent("Fixtures/left-surround.m4a")
+        let result = try await AnalysisEngine().analyze(url: url, options: AnalysisOptions(includeMetadata: false, includeLoudness: true))
+        let integrated = try #require(result.loudness?.integratedLUFS)
+        #expect(abs(integrated - (-13.6)) <= 0.1)
+    }
+
     // MARK: Short-term stream
 
     @Test func shortTermSamples_trackSignalLevel() {

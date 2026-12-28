@@ -24,7 +24,7 @@ struct KeyframeThumbnailStrip: View {
                         HStack(spacing: DesignSystem.Spacing.md) {
                             Text("\(index + 1)/\(filteredThumbs.count)")
                                 .fontWeight(.medium)
-                            Text(formatTime(thumb.time))
+                            Text(formatTimeForChart(thumb.time, frameRate: frameRate))
                                 .monospacedDigit()
                             if let gopInterval = gopInterval(for: index) {
                                 Text("GOP: \(gopInterval, specifier: "%.2f")s")
@@ -51,10 +51,6 @@ struct KeyframeThumbnailStrip: View {
             .padding(.top, DesignSystem.Padding.sm)
             strip
         }
-    }
-
-    private func formatTime(_ time: Double) -> String {
-        formatTimeForChart(time, frameRate: frameRate)
     }
 
     private func gopInterval(for index: Int) -> Double? {
@@ -328,96 +324,6 @@ private struct ScrollableThumbnailContainer<Content: View>: NSViewRepresentable 
 
         deinit {
             NotificationCenter.default.removeObserver(self)
-        }
-    }
-}
-
-private struct DraggableScrollView<Content: View>: NSViewRepresentable {
-    let showsIndicators: Bool
-    let content: Content
-
-    init(showsIndicators: Bool, @ViewBuilder content: () -> Content) {
-        self.showsIndicators = showsIndicators
-        self.content = content()
-    }
-
-    func makeCoordinator() -> Coordinator {
-        Coordinator()
-    }
-
-    func makeNSView(context: Context) -> NSScrollView {
-        let scrollView = NSScrollView()
-        scrollView.hasHorizontalScroller = showsIndicators
-        scrollView.hasVerticalScroller = false
-        scrollView.horizontalScrollElasticity = .automatic
-        scrollView.verticalScrollElasticity = .none
-        scrollView.autohidesScrollers = true
-        scrollView.scrollerStyle = .overlay
-        scrollView.backgroundColor = .clear
-        scrollView.drawsBackground = false
-        scrollView.contentView.backgroundColor = .clear
-        scrollView.contentView.drawsBackground = false
-
-        let hostingView = NSHostingView(rootView: content)
-        hostingView.translatesAutoresizingMaskIntoConstraints = false
-        hostingView.layer?.backgroundColor = NSColor.clear.cgColor
-
-        scrollView.documentView = hostingView
-
-        scrollView.allowsMagnification = false
-
-        context.coordinator.hostingView = hostingView
-        context.coordinator.scrollView = scrollView
-
-        let panGesture = NSPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handlePan(_:)))
-        panGesture.allowedTouchTypes = .direct
-        scrollView.addGestureRecognizer(panGesture)
-
-        if let documentView = scrollView.documentView {
-            NSLayoutConstraint.activate([
-                hostingView.topAnchor.constraint(equalTo: documentView.topAnchor),
-                hostingView.leadingAnchor.constraint(equalTo: documentView.leadingAnchor),
-                hostingView.trailingAnchor.constraint(equalTo: documentView.trailingAnchor),
-                hostingView.bottomAnchor.constraint(equalTo: documentView.bottomAnchor)
-            ])
-        }
-
-        return scrollView
-    }
-
-    func updateNSView(_ nsView: NSScrollView, context: Context) {
-        nsView.hasHorizontalScroller = showsIndicators
-
-        if let hostingView = context.coordinator.hostingView {
-            hostingView.rootView = content
-        }
-    }
-
-    class Coordinator: NSObject {
-        var hostingView: NSHostingView<Content>?
-        var scrollView: NSScrollView?
-        var lastScrollOrigin: NSPoint = .zero
-
-        @objc func handlePan(_ gesture: NSPanGestureRecognizer) {
-            guard let scrollView = scrollView else { return }
-
-            switch gesture.state {
-            case .began:
-                lastScrollOrigin = scrollView.contentView.bounds.origin
-            case .changed:
-                let translation = gesture.translation(in: scrollView)
-                var newOrigin = lastScrollOrigin
-                newOrigin.x -= translation.x
-
-                let documentWidth = scrollView.documentView?.frame.width ?? 0
-                let visibleWidth = scrollView.contentView.bounds.width
-                let maxX = max(0, documentWidth - visibleWidth)
-                newOrigin.x = max(0, min(newOrigin.x, maxX))
-
-                scrollView.contentView.scroll(to: newOrigin)
-            default:
-                break
-            }
         }
     }
 }

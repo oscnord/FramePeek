@@ -25,14 +25,14 @@ struct CollapsibleSection<Content: View>: View {
                         .foregroundStyle(.secondary)
                         .rotationEffect(.degrees(isExpanded ? 90 : 0))
                         .frame(width: 12)
+                        .unredacted()
 
-                    Image(systemName: systemImage)
+                    Image(systemName: systemImage).unredacted()
                         .font(.caption)
                         .foregroundStyle(.secondary)
 
-                    Text(title)
-                        .font(.subheadline)
-                        .fontWeight(.semibold)
+                    Text(title).unredacted()
+                        .font(.sectionTitle)
                         .foregroundStyle(.primary)
 
                     if isLoading {

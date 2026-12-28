@@ -26,6 +26,10 @@ struct TextOutputFormatter: OutputFormatter {
                 continue
             }
             
+            for warning in result.warnings ?? [] {
+                lines.append("WARNING: \(warning)")
+            }
+            
             // Metadata
             if let metadata = result.metadata {
                 lines.append("")
@@ -123,6 +127,30 @@ struct TextOutputFormatter: OutputFormatter {
                 }
                 if let maxShortTerm = loudness.maxShortTermLUFS {
                     lines.append("  Max Short-term: \(String(format: "%.1f", maxShortTerm)) LUFS")
+                }
+            }
+
+            // Color
+            if let color = result.color {
+                lines.append("")
+                lines.append("COLOR ANALYSIS")
+                lines.append("  Type: \(color.hdrContentType ?? "unknown")")
+                if let stats = color.stats {
+                    lines.append("  Average Luminance: \(String(format: "%.1f%%", stats.luminanceAvg * 100))")
+                    lines.append("  Average Saturation: \(String(format: "%.1f%%", stats.saturationAvg * 100))")
+                    if let temperature = stats.cctAvg {
+                        lines.append("  Average Color Temperature: \(Int(temperature)) K")
+                    }
+                }
+                lines.append("  Frames Sampled: \(color.sampleCount)")
+            }
+
+            // Thumbnails
+            if let thumbnails = result.thumbnails {
+                lines.append("")
+                lines.append("THUMBNAILS")
+                for thumbnail in thumbnails {
+                    lines.append("  \(String(format: "%8.3f", thumbnail.time))s  \(thumbnail.path)")
                 }
             }
 

@@ -43,6 +43,9 @@ public struct AnalysisResult: Codable, Sendable {
     /// EBU R128 loudness measurement (first audio track)
     public let loudness: LoudnessResult?
 
+    /// Reasons why some results are incomplete, such as a damaged file
+    public let warnings: [String]?
+
     public init(
         analyzedAt: Date = Date(),
         file: FileInfo,
@@ -54,7 +57,8 @@ public struct AnalysisResult: Codable, Sendable {
         color: ColorAnalysisSummary? = nil,
         keyframes: [KeyframeOutput]? = nil,
         thumbnails: [ThumbnailOutput]? = nil,
-        loudness: LoudnessResult? = nil
+        loudness: LoudnessResult? = nil,
+        warnings: [String]? = nil
     ) {
         self.version = Self.schemaVersion
         self.analyzedAt = analyzedAt
@@ -68,6 +72,7 @@ public struct AnalysisResult: Codable, Sendable {
         self.keyframes = keyframes
         self.thumbnails = thumbnails
         self.loudness = loudness
+        self.warnings = warnings
     }
 }
 
@@ -91,7 +96,7 @@ public struct FileInfo: Codable, Sendable {
         self.path = url.path
         self.name = url.lastPathComponent
         
-        let fileSize = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? UInt64) ?? 0
+        let fileSize = getFileSizeBytes(for: url) ?? 0
         self.size = fileSize
         
         let formatter = ByteCountFormatter()
@@ -129,19 +134,16 @@ public struct BitrateStats: Codable, Sendable {
         self.stdDev = stdDev
     }
     
-    public init(samples: [BitrateSample]) {
-        let bitrates = samples.map { $0.bitrate }
-        self.min = bitrates.min() ?? 0
-        self.max = bitrates.max() ?? 0
-        self.average = bitrates.isEmpty ? 0 : bitrates.reduce(0, +) / Double(bitrates.count)
-        
-        if bitrates.count > 1 {
-            let mean = self.average
-            let sumOfSquaredDiffs = bitrates.reduce(0) { $0 + pow($1 - mean, 2) }
-            self.stdDev = sqrt(sumOfSquaredDiffs / Double(bitrates.count))
-        } else {
-            self.stdDev = nil
-        }
+    /// - Parameter average: of the whole file, since samples can overlap
+    public init(samples: [BitrateSample], average: Double) {
+        let bitrates = samples.map(\.bitrate)
+        let squares = bitrates.reduce(0) { $0 + ($1 - average) * ($1 - average) }
+        self.init(
+            min: bitrates.min() ?? 0,
+            max: bitrates.max() ?? 0,
+            average: average,
+            stdDev: bitrates.count > 1 ? sqrt(squares / Double(bitrates.count)) : nil
+        )
     }
 }
 
@@ -171,9 +173,9 @@ public struct GOPAnalysisOutput: Codable, Sendable {
     public let structureType: String
     public let fixedFrameCount: Int?
     public let stats: GOPStatsOutput
-    public let segments: [GOPSegmentOutput]?
+    public var segments: [GOPSegmentOutput]?
     
-    public init(result: GOPAnalysisResult, includeSegments: Bool = true) {
+    public init(result: GOPAnalysisResult, segments: [GOPSegment]?) {
         switch result.structureType {
         case .unknown:
             self.structureType = "unknown"
@@ -187,7 +189,7 @@ public struct GOPAnalysisOutput: Codable, Sendable {
         }
         
         self.stats = GOPStatsOutput(stats: result.stats)
-        self.segments = includeSegments ? result.segments.map { GOPSegmentOutput(segment: $0) } : nil
+        self.segments = segments?.map { GOPSegmentOutput(segment: $0) }
     }
 }
 

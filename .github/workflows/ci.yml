@@ -1,0 +1,110 @@
+name: CI
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  PROJECT: FramePeek/FramePeek.xcodeproj
+
+jobs:
+  test:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: sudo xcode-select -s /Applications/Xcode.app
+
+      - name: Build for testing
+        run: |
+          set -o pipefail
+          xcodebuild build-for-testing \
+            -project "$PROJECT" -scheme FramePeek \
+            -destination 'platform=macOS,arch=arm64' \
+            -derivedDataPath "$RUNNER_TEMP/dd" \
+            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= \
+            | xcbeautify --renderer github-actions
+
+      - name: Test
+        run: |
+          set -o pipefail
+          xcodebuild test-without-building \
+            -project "$PROJECT" -scheme FramePeek \
+            -destination 'platform=macOS,arch=arm64' \
+            -derivedDataPath "$RUNNER_TEMP/dd" \
+            -skip-testing:FramePeekUITests \
+            -resultBundlePath "$RUNNER_TEMP/tests.xcresult" \
+            | xcbeautify --renderer github-actions
+
+      - name: Summarize failures
+        if: failure()
+        run: |
+          [ -d "$RUNNER_TEMP/tests.xcresult" ] || exit 0
+          xcrun xcresulttool get test-results summary --path "$RUNNER_TEMP/tests.xcresult"
+
+  cli:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: sudo xcode-select -s /Applications/Xcode.app
+
+      - name: Build release CLI
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project "$PROJECT" -target FramePeekCLI -configuration Release \
+            -destination 'generic/platform=macOS' \
+            CONFIGURATION_BUILD_DIR="$RUNNER_TEMP/cli-build" \
+            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= \
+            | xcbeautify --renderer github-actions
+
+      - name: Check the bare binary starts
+        run: |
+          mkdir "$RUNNER_TEMP/smoke"
+          cp "$RUNNER_TEMP/cli-build/framepeek-cli" "$RUNNER_TEMP/smoke/"
+          "$RUNNER_TEMP/smoke/framepeek-cli" --version
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: framepeek-cli
+          path: ${{ runner.temp }}/smoke/framepeek-cli
+          retention-days: 14
+
+  app:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: sudo xcode-select -s /Applications/Xcode.app
+
+      # Library validation needs a real team ID, so the ad-hoc build goes without
+      - name: Build release app
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project "$PROJECT" -scheme FramePeek -configuration Release \
+            -destination 'generic/platform=macOS' \
+            -derivedDataPath "$RUNNER_TEMP/dd" \
+            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= \
+            ENABLE_HARDENED_RUNTIME=NO \
+            | xcbeautify --renderer github-actions
+
+      - name: Check the app starts
+        run: |
+          open "$RUNNER_TEMP/dd/Build/Products/Release/FramePeek.app"
+          sleep 15
+          pgrep -x FramePeek

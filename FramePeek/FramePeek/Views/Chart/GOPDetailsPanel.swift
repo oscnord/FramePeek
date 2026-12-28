@@ -6,17 +6,8 @@ struct GOPDetailsPanel: View {
     let index: Int
     var viewModel: FramePeekViewModel
     
-    /// Frame details - uses ViewModel state (on-demand loaded) with fallback to segment.frames
     private var frameDetails: [FrameInfo]? {
-        // First try ViewModel's on-demand loaded frames
-        if let frames = viewModel.selectedGOPFrameDetails, !frames.isEmpty {
-            return frames
-        }
-        // Fallback to segment's pre-loaded frames (if any)
-        if let frames = segment.frames, !frames.isEmpty {
-            return frames
-        }
-        return nil
+        viewModel.selectedGOPFrameDetails.flatMap { $0.isEmpty ? nil : $0 }
     }
 
     var body: some View {
@@ -41,14 +32,12 @@ struct GOPDetailsPanel: View {
 
             // Metrics
             VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
-                metricRow(label: String(localized: "Start Time"), value: formatTime(segment.startTime))
-                metricRow(label: String(localized: "End Time"), value: formatTime(segment.endTime))
+                metricRow(label: String(localized: "Start Time"), value: formatPreciseClock(segment.startTime))
+                metricRow(label: String(localized: "End Time"), value: formatPreciseClock(segment.endTime))
                 metricRow(label: String(localized: "Duration"), value: String(format: "%.3f s", segment.duration))
 
-                if let frameCount = segment.frameCount {
-                    metricRow(label: String(localized: "Frame Count"), value: "\(frameCount)")
-                    metricRow(label: String(localized: "Avg Frame Duration"), value: String(format: "%.3f s", segment.duration / Double(frameCount)))
-                }
+                metricRow(label: String(localized: "Frame Count"), value: "\(segment.frameCount)")
+                metricRow(label: String(localized: "Avg Frame Duration"), value: String(format: "%.3f s", segment.duration / Double(segment.frameCount)))
             }
 
             // Frame details section
@@ -56,8 +45,7 @@ struct GOPDetailsPanel: View {
                 .padding(.vertical, DesignSystem.Padding.xs)
 
             Text(String(localized: "Frames"))
-                .font(.subheadline)
-                .fontWeight(.semibold)
+                .font(.sectionTitle)
                 .padding(.bottom, DesignSystem.Padding.xs)
             
             // Loading state
@@ -107,14 +95,7 @@ struct GOPDetailsPanel: View {
             }
         }
         .padding(DesignSystem.Padding.lg)
-        .background(
-            RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.large, style: .continuous)
-                .fill(DesignSystem.Materials.thin)
-                .overlay(
-                    RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.large, style: .continuous)
-                        .strokeBorder(.separator.opacity(0.35), lineWidth: DesignSystem.Borders.thin)
-                )
-        )
+        .card(radius: DesignSystem.CornerRadius.large)
     }
 
     @ViewBuilder
@@ -134,7 +115,7 @@ struct GOPDetailsPanel: View {
     private func frameRow(frame: FrameInfo, index: Int, total: Int) -> some View {
         HStack(spacing: DesignSystem.Spacing.sm) {
             // Frame type badge
-            frameTypeBadge(type: frame.type)
+            FrameTypeBadge(frameType: frame.type)
 
             // Frame info
             VStack(alignment: .leading, spacing: 2) {
@@ -142,7 +123,7 @@ struct GOPDetailsPanel: View {
                     .font(.caption)
                     .fontWeight(.medium)
 
-                Text(formatTime(frame.time))
+                Text(formatPreciseClock(frame.time))
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
@@ -152,7 +133,7 @@ struct GOPDetailsPanel: View {
 
             // Frame size (if available)
             if let size = frame.size {
-                Text(formatSize(size))
+                Text(size.formatted(.byteCount(style: .binary)))
                     .font(.caption2)
                     .foregroundStyle(.tertiary)
                     .monospacedDigit()
@@ -160,57 +141,6 @@ struct GOPDetailsPanel: View {
         }
         .padding(.horizontal, DesignSystem.Padding.sm)
         .padding(.vertical, DesignSystem.Padding.xs)
-        .background(
-            RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.small, style: .continuous)
-                .fill(DesignSystem.Materials.ultraThin)
-        )
-    }
-
-    @ViewBuilder
-    private func frameTypeBadge(type: FrameType) -> some View {
-        let (color, label) = frameTypeInfo(type: type)
-
-        Text(label)
-            .font(.system(size: 10, weight: .bold, design: .rounded))
-            .foregroundStyle(.white)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2)
-            .background(
-                Capsule()
-                    .fill(color)
-            )
-    }
-
-    private func frameTypeInfo(type: FrameType) -> (Color, String) {
-        switch type {
-        case .i:
-            return (DesignSystem.Colors.FrameType.i, "I")
-        case .p:
-            return (DesignSystem.Colors.FrameType.p, "P")
-        case .b:
-            return (DesignSystem.Colors.FrameType.b, "B")
-        case .unknown:
-            return (.gray, "?")
-        }
-    }
-
-    private func formatTime(_ seconds: Double) -> String {
-        let totalSeconds = Int(seconds)
-        let hours = totalSeconds / 3600
-        let minutes = (totalSeconds % 3600) / 60
-        let secs = totalSeconds % 60
-        let ms = Int((seconds - Double(totalSeconds)) * 1000)
-
-        if hours > 0 {
-            return String(format: "%d:%02d:%02d.%03d", hours, minutes, secs, ms)
-        } else {
-            return String(format: "%d:%02d.%03d", minutes, secs, ms)
-        }
-    }
-
-    private func formatSize(_ bytes: Int64) -> String {
-        let formatter = ByteCountFormatter()
-        formatter.countStyle = .binary
-        return formatter.string(fromByteCount: bytes)
+        .tile(radius: DesignSystem.CornerRadius.small)
     }
 }

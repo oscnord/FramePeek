@@ -52,34 +52,13 @@ public func parseAV1C(_ data: Data) -> AV1ConfigSummary? {
         chroma = "Unknown"
     }
 
-    // Full range flag is in byte 3
-    let fullRange = (bytes[3] & 0b1000_0000) != 0
-
     return AV1ConfigSummary(
         profile: profile,
         level: level,
         bitDepth: bitDepth,
-        chromaSubsampling: chroma,
-        fullRange: fullRange
+        chromaSubsampling: chroma
     )
 }
 
 // MARK: - AV1 Level Description
 
-/// Returns human-readable AV1 level description
-public func av1LevelDescription(_ level: Int) -> String {
-    // AV1 levels: 2.0, 2.1, 2.2, 2.3, 3.0, 3.1, 3.2, 3.3, 4.0, 4.1, 4.2, 4.3, 5.0, 5.1, 5.2, 5.3, 6.0, 6.1, 6.2, 6.3
-    let major = (level >> 2) + 2
-    let minor = level & 0x03
-    return "\(major).\(minor)"
-}
-
-/// Returns human-readable AV1 profile description
-public func av1ProfileDescription(_ profile: Int) -> String {
-    switch profile {
-    case 0: return "Main"
-    case 1: return "High"
-    case 2: return "Professional"
-    default: return "Unknown (\(profile))"
-    }
-}

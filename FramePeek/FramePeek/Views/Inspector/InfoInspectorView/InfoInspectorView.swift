@@ -23,7 +23,7 @@ struct InfoInspectorView: View {
 
     var body: some View {
         Group {
-            if let info = viewModel.extendedInfo {
+            if let info = viewModel.extendedInfo ?? placeholderInfo {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
                         // Top padding spacer
@@ -85,8 +85,8 @@ struct InfoInspectorView: View {
                                 if let v = info.codecProfile { KVRow("Profile", v) }
                                 if let v = info.codecIdRaw { KVRow("Codec ID", v) }
                                 if let v = info.trackBitrate { KVRow("Video Bitrate", v) }
-                                if let v = info.maxBitrate { KVRow("Max Bitrate", v) }
-                                if let v = info.minBitrate { KVRow("Min Bitrate", v) }
+                                bitrateLimitRow("Max Bitrate", info.maxBitrate)
+                                bitrateLimitRow("Min Bitrate", info.minBitrate)
                                 if let v = info.videoStreamSize { KVRow("Stream Size", v) }
                                 if let v = info.bitsPerPixelFrame { KVRow("Bits/(Pixel*Frame)", v, monospace: true) }
                                 if let v = info.orientationDegrees { KVRow("Orientation", "\(v)°") }
@@ -163,24 +163,15 @@ struct InfoInspectorView: View {
                                     isExpanded: $analysisExpanded,
                                     isLoading: viewModel.isAnalyzing
                                 ) {
-                                    if let fps = viewModel.effectiveFPS {
-                                        KVRow("Effective FPS", String(format: "%.2f", fps), monospace: true)
+                                    if viewModel.effectiveFPS != nil || viewModel.isAnalyzing {
+                                        KVRow("Effective FPS", String(format: "%.2f", viewModel.effectiveFPS ?? 25), monospace: true)
+                                            .placeholder(viewModel.effectiveFPS == nil)
                                     }
-                                    if let min = viewModel.minInterval, let max = viewModel.maxInterval {
+                                    if viewModel.minInterval != nil || viewModel.isAnalyzing {
                                         KVRow("Frame Interval",
-                                           String(format: "min %.3f s, max %.3f s", min, max),
+                                           String(format: "min %.3f s, max %.3f s", viewModel.minInterval ?? 0, viewModel.maxInterval ?? 0),
                                            monospace: true)
-                                    }
-                                    if viewModel.isAnalyzing && viewModel.effectiveFPS == nil {
-                                        HStack(spacing: 8) {
-                                            ProgressView()
-                                                .controlSize(.small)
-                                                .layoutPriority(-1)
-                                            Text("Analyzing frames…")
-                                                .font(.caption)
-                                                .foregroundStyle(.secondary)
-                                        }
-                                        .padding(.vertical, 4)
+                                            .placeholder(viewModel.minInterval == nil)
                                     }
                                 }
                             }
@@ -190,7 +181,8 @@ struct InfoInspectorView: View {
                     .padding(.horizontal, DesignSystem.Padding.md) // Consistent horizontal padding for all content
                     .padding(.bottom, DesignSystem.Padding.md3)
                 }
-                .modifier(ScrollEdgeEffectModifier())
+                .placeholder(viewModel.extendedInfo == nil)
+                .softTopScrollEdge()
                 .overlay(alignment: .top) {
                     if let banner = copiedBannerText {
                         CopiedBanner(text: banner)
@@ -215,6 +207,30 @@ struct InfoInspectorView: View {
         }
     }
 
+    @ViewBuilder private func bitrateLimitRow(_ key: String, _ value: String?) -> some View {
+        if value != nil || viewModel.isAnalyzing {
+            KVRow(key, value ?? "0000 kb/s").placeholder(value == nil)
+        }
+    }
+
+    /// Stands in for the facts of a file that is still being opened
+    private var placeholderInfo: ExtendedVideoInfo? {
+        guard viewModel.isAnalyzing, let name = viewModel.currentVideoURL?.lastPathComponent else { return nil }
+        return ExtendedVideoInfo(
+            fileName: name, fileSize: "00.00 MiB", fileSizeBytes: nil, overallBitrate: "0000 kb/s",
+            duration: "0", durationFormatted: "0m 00s", containerFormat: "MPEG-4", containerFormatProfile: nil,
+            codecIdRaw: "avc1", resolution: "1920x1080", displayAspectRatio: "16:9", frameRate: "25.000 FPS",
+            codec: "H.264", codecProfile: "High@L4.0", codecIdInfo: nil, orientationDegrees: nil,
+            trackBitrate: "0000 kb/s", maxBitrate: "0000 kb/s", minBitrate: "0000 kb/s", pixelAspectRatio: "1:1",
+            cleanAperture: nil, scanType: "Progressive", frameRateMode: nil, colorSpace: nil,
+            chromaSubsampling: nil, bitsPerPixelFrame: "0.000", videoStreamSize: "00.00 MiB (00%)",
+            colorPrimaries: nil, transferFunction: nil, matrixCoefficients: nil, colorRange: nil,
+            bitDepth: nil, hdrFormat: nil, av1CSize: nil, av1Profile: nil, av1Level: nil,
+            av1ChromaSubsampling: nil, av1FullRange: nil, creationDate: nil, metadataTitle: nil,
+            metadataArtist: nil, metadataEncoder: nil, metadataDescription: nil, audioTracks: []
+        )
+    }
+
     // MARK: - Auto Expand
 
     private func autoExpandIfNewFile(_ fileName: String) {
@@ -229,20 +245,6 @@ struct InfoInspectorView: View {
         }
     }
 
-}
-
-// MARK: - Scroll Edge Effect Modifier
-
-/// Applies native scroll edge effect on macOS 26+
-private struct ScrollEdgeEffectModifier: ViewModifier {
-    func body(content: Content) -> some View {
-        if #available(macOS 26.0, *) {
-            content
-                .scrollEdgeEffectStyle(.soft, for: .top)
-        } else {
-            content
-        }
-    }
 }
 
 #Preview {

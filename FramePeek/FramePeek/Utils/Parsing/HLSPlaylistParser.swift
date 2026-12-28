@@ -76,9 +76,11 @@ public struct HLSMediaPlaylist: Codable, Sendable {
 /// Line-based RFC 8216 playlist parser. Total: malformed input produces
 /// warnings on the result, never traps or throws.
 public enum HLSPlaylistParser {
+    /// Rejects inf, nan and absurd values that callers could not convert to Int
+    private static let validDurations = 0.0...86_400.0
 
     public static func parse(_ text: String) -> HLSPlaylist {
-        let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
+        let lines = text.split(whereSeparator: \.isNewline)
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty }
 
@@ -179,6 +181,7 @@ public enum HLSPlaylistParser {
         var keys: [HLSKey] = []
         var segments: [HLSSegment] = []
 
+        var previousRange: (uri: String, end: Int)?
         var pendingDuration: Double?
         var pendingByteRange: HLSByteRange?
         var pendingDiscontinuity = false
@@ -197,8 +200,8 @@ public enum HLSPlaylistParser {
                 hasEndList = true
             } else if line.hasPrefix("#EXTINF:") {
                 let value = line.dropFirst("#EXTINF:".count)
-                let durationPart = value.split(separator: ",", maxSplits: 1)[0]
-                pendingDuration = Double(durationPart)
+                let durationPart = value.prefix { $0 != "," }
+                pendingDuration = Double(durationPart).flatMap { validDurations.contains($0) ? $0 : nil }
                 if pendingDuration == nil {
                     warnings.append("Unparseable EXTINF duration \"\(durationPart)\"")
                 }
@@ -229,10 +232,12 @@ public enum HLSPlaylistParser {
                 if pendingDuration == nil {
                     warnings.append("Segment URI \(line) has no preceding EXTINF")
                 }
+                let byteRange = pendingByteRange.flatMap { resolveByteRange($0, uri: line, after: previousRange) }
+                previousRange = byteRange.map { (line, ($0.offset ?? 0) + $0.length) }
                 segments.append(HLSSegment(
                     uri: line,
                     duration: pendingDuration ?? 0,
-                    byteRange: pendingByteRange,
+                    byteRange: byteRange,
                     discontinuityBefore: pendingDiscontinuity
                 ))
                 pendingDuration = nil
@@ -294,6 +299,19 @@ public enum HLSPlaylistParser {
         guard let first = parts.first, let length = Int(first) else { return nil }
         let offset = parts.count == 2 ? Int(parts[1]) : nil
         if parts.count == 2 && offset == nil { return nil }
+        guard length > 0, (0...(Int.max - length)).contains(offset ?? 0) else { return nil }
         return HLSByteRange(length: length, offset: offset)
+    }
+
+    /// A range without an offset continues where the previous range of the same
+    /// resource ended (RFC 8216 section 4.3.2.2)
+    private static func resolveByteRange(
+        _ range: HLSByteRange,
+        uri: String,
+        after previous: (uri: String, end: Int)?
+    ) -> HLSByteRange? {
+        guard range.offset == nil, let previous, previous.uri == uri else { return range }
+        guard previous.end <= Int.max - range.length else { return nil }
+        return HLSByteRange(length: range.length, offset: previous.end)
     }
 }

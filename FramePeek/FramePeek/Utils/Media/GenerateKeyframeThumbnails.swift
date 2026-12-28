@@ -1,7 +1,6 @@
 import AVFoundation
 import AppKit
 import CoreImage
-import os
 
 /// Binary search for nearest value in a sorted array of Doubles.
 /// - Complexity: O(log n)
@@ -37,180 +36,63 @@ private let sRGBConversionContext: CIContext? = sRGBColorSpace.map {
     CIContext(options: [.outputColorSpace: $0])
 }
 
-/// Simple, direct sRGB conversion for HDR content
-/// This is the simplest possible approach - just convert everything to sRGB using CoreImage
 private func convertToSRGBSimple(_ cgImage: CGImage) -> CGImage? {
     guard let sRGBColorSpace, let context = sRGBConversionContext else {
         return cgImage
     }
 
-    // Check if already sRGB
     if let colorSpace = cgImage.colorSpace, CFEqual(colorSpace, sRGBColorSpace) {
         return cgImage
     }
 
-    // Render directly to sRGB - CoreImage will handle tone mapping automatically
     let ciImage = CIImage(cgImage: cgImage)
     return context.createCGImage(ciImage, from: ciImage.extent, format: .BGRA8, colorSpace: sRGBColorSpace)
 }
 
-/// Generates thumbnails progressively as they're created
-/// Simplified approach: Use AVAssetImageGenerator with direct CoreImage sRGB conversion
+/// Spreads `count` thumbnails over the whole video, each on the keyframe closest to its place
+private func evenlySpread(_ keyframeTimes: [Double], count: Int, duration: Double) -> [Double] {
+    let keyframeTimes = keyframeTimes.sorted()
+    guard keyframeTimes.count > count, let first = keyframeTimes.first, let last = keyframeTimes.last else { return keyframeTimes }
+
+    let interval = duration / Double(count - 1)
+    let nearest = (0..<count).compactMap { findNearestTime(in: keyframeTimes, target: Double($0) * interval) }
+    return Set([first] + nearest + [last]).sorted()
+}
+
+/// Generates thumbnails in batches, in the order of time
 public func GenerateKeyframeThumbnailsStream(
     asset: AVAsset,
     keyframeTimes: [Double],
-    maxThumbnails: Int = 150,  // Reasonable limit for smooth scrolling
-    batchSize: Int = 10,  // Generate thumbnails in batches
-    thumbnailSize: CGSize = CGSize(width: 192, height: 120)  // Thumbnail size
+    maxThumbnails: Int = 150,
+    batchSize: Int = 10,
+    thumbnailSize: CGSize = CGSize(width: 192, height: 120)
 ) -> AsyncStream<[KeyframeThumbnail]> {
-    let maxThumbnails = max(2, maxThumbnails)
-
-    return AsyncStream { continuation in
+    AsyncStream { continuation in
         let task = Task.detached(priority: .userInitiated) {
-            guard !keyframeTimes.isEmpty else {
-                continuation.finish()
-                return
+            defer { continuation.finish() }
+            guard let duration = try? await asset.load(.duration).seconds, duration > 0 else { return }
+
+            let generator = AVAssetImageGenerator(asset: asset)
+            generator.appliesPreferredTrackTransform = true
+            generator.maximumSize = thumbnailSize
+            generator.requestedTimeToleranceBefore = CMTime(seconds: 0.2, preferredTimescale: 600)
+            generator.requestedTimeToleranceAfter = CMTime(seconds: 0.2, preferredTimescale: 600)
+            generator.apertureMode = .productionAperture
+            defer { generator.cancelAllCGImageGeneration() }
+
+            let times = evenlySpread(keyframeTimes, count: max(2, maxThumbnails), duration: duration)
+                .map { CMTime(seconds: $0, preferredTimescale: 600) }
+            var batch: [KeyframeThumbnail] = []
+            for await result in generator.images(for: times) {
+                if Task.isCancelled { return }
+                guard case .success(let time, let image, _) = result else { continue }
+                batch.append(KeyframeThumbnail(time: time.seconds, image: NSImage(cgImage: convertToSRGBSimple(image) ?? image, size: .zero)))
+                guard batch.count >= batchSize else { continue }
+                continuation.yield(batch)
+                batch = []
             }
-
-            // Get video duration
-            let duration = (try? await asset.load(.duration).seconds) ?? 0
-            guard duration > 0 else {
-                continuation.finish()
-                return
-            }
-
-            // Strategy: Generate thumbnails that cover the entire video evenly
-            // but snap to actual keyframe times for accurate representation
-            let chosen: [Double]
-
-            if keyframeTimes.count <= maxThumbnails {
-                chosen = keyframeTimes.sorted()
-            } else {
-                // Sort once for binary search
-                let sortedKeyframeTimes = keyframeTimes.sorted()
-                var selectedTimes: [Double] = []
-                selectedTimes.reserveCapacity(maxThumbnails)
-
-                let interval = duration / Double(maxThumbnails - 1)
-
-                for i in 0..<maxThumbnails {
-                    let targetTime = Double(i) * interval
-                    // Use binary search to find nearest keyframe — O(log n) instead of O(n)
-                    let nearest = findNearestTime(in: sortedKeyframeTimes, target: targetTime)
-                    if let nearest,
-                       selectedTimes.last.map({ abs($0 - nearest) > 0.001 }) ?? true {
-                        selectedTimes.append(nearest)
-                    }
-                }
-
-                if let first = sortedKeyframeTimes.first, !selectedTimes.contains(where: { abs($0 - first) < 0.001 }) {
-                    selectedTimes.insert(first, at: 0)
-                }
-                if let last = sortedKeyframeTimes.last, !selectedTimes.contains(where: { abs($0 - last) < 0.001 }) {
-                    selectedTimes.append(last)
-                }
-
-                chosen = selectedTimes.sorted()
-            }
-
-            // Simple AVAssetImageGenerator approach
-            let gen = AVAssetImageGenerator(asset: asset)
-            gen.appliesPreferredTrackTransform = true
-            gen.maximumSize = thumbnailSize
-            gen.requestedTimeToleranceBefore = CMTime(seconds: 0.2, preferredTimescale: 600)
-            gen.requestedTimeToleranceAfter = CMTime(seconds: 0.2, preferredTimescale: 600)
-            gen.apertureMode = .productionAperture
-
-            let times = chosen.map { NSValue(time: CMTime(seconds: $0, preferredTimescale: 600)) }
-
-            guard !times.isEmpty else {
-                continuation.finish()
-                return
-            }
-
-            // Simple state management
-            var cancellationLock = os_unfair_lock_s()
-            var cancelled = false
-
-            var stateLock = os_unfair_lock_s()
-            var pendingThumbnails: [KeyframeThumbnail] = []
-            var completed = 0
-            let total = times.count
-            var finished = false
-
-            func withLock<T>(_ lock: UnsafeMutablePointer<os_unfair_lock_s>, _ work: () -> T) -> T {
-                os_unfair_lock_lock(lock)
-                defer { os_unfair_lock_unlock(lock) }
-                return work()
-            }
-
-            gen.generateCGImagesAsynchronously(forTimes: times) { requestedTime, cgImage, _, result, _ in
-                let isCancelled = withLock(&cancellationLock) { cancelled }
-                if isCancelled { return }
-
-                let stateResult = withLock(&stateLock) { () -> (shouldEmit: Bool, batch: [KeyframeThumbnail]?, shouldFinish: Bool) in
-                    if finished { return (false, nil, false) }
-
-                    completed += 1
-                    var shouldEmit = false
-                    var batch: [KeyframeThumbnail]?
-                    var shouldFinish = false
-
-                    if result == .succeeded, let cgImage {
-                        // Simple, direct sRGB conversion
-                        let convertedImage = convertToSRGBSimple(cgImage) ?? cgImage
-                        let img = NSImage(cgImage: convertedImage, size: .zero)
-                        let thumbnail = KeyframeThumbnail(time: requestedTime.seconds, image: img)
-                        pendingThumbnails.append(thumbnail)
-
-                        if pendingThumbnails.count >= batchSize || completed >= total {
-                            batch = pendingThumbnails.sorted { $0.time < $1.time }
-                            pendingThumbnails.removeAll(keepingCapacity: true)
-                            shouldEmit = true
-                        }
-                    }
-
-                    if completed >= total {
-                        finished = true
-                        if !pendingThumbnails.isEmpty {
-                            batch = pendingThumbnails.sorted { $0.time < $1.time }
-                            pendingThumbnails.removeAll(keepingCapacity: true)
-                            shouldEmit = true
-                        }
-                        shouldFinish = true
-                    }
-
-                    return (shouldEmit, batch, shouldFinish)
-                }
-
-                if stateResult.shouldEmit, let batchToEmit = stateResult.batch {
-                    continuation.yield(batchToEmit)
-                }
-
-                if stateResult.shouldFinish {
-                    continuation.finish()
-                }
-            }
-
-            while !Task.isCancelled {
-                let isDone = withLock(&stateLock) {
-                    finished || completed >= total
-                }
-                if isDone { break }
-                try? await Task.sleep(for: .milliseconds(100))
-            }
-
-            if Task.isCancelled {
-                withLock(&cancellationLock) { cancelled = true }
-                gen.cancelAllCGImageGeneration()
-                withLock(&stateLock) { finished = true }
-                continuation.finish()
-            }
+            if !batch.isEmpty { continuation.yield(batch) }
         }
-
-        continuation.onTermination = { _ in
-            task.cancel()
-        }
+        continuation.onTermination = { _ in task.cancel() }
     }
 }
-

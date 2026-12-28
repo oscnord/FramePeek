@@ -58,14 +58,3 @@ public struct LoudnessResult: Codable, Sendable {
         return peak <= -1.0
     }
 }
-
-/// Progressive update from loudness analysis
-public struct LoudnessUpdate: Sendable {
-    public let appendedShortTermSamples: [LoudnessSample]
-    public let result: LoudnessResult?
-
-    public init(appendedShortTermSamples: [LoudnessSample], result: LoudnessResult?) {
-        self.appendedShortTermSamples = appendedShortTermSamples
-        self.result = result
-    }
-}

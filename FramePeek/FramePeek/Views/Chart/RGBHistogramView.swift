@@ -6,7 +6,6 @@ struct RGBHistogramView: View {
     let isHDRContent: Bool
     let isDolbyVision: Bool
 
-    @State private var showInfoPopover = false
 
     private func percentileValue(_ values: [Double], percentile: Double) -> Double {
         guard !values.isEmpty else { return 0 }
@@ -35,54 +34,14 @@ struct RGBHistogramView: View {
         VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
             HStack {
                 Text("RGB Histogram")
-                    .font(.subheadline)
-                    .fontWeight(.semibold)
+                    .font(.sectionTitle)
 
-                Button {
-                    showInfoPopover.toggle()
-                } label: {
-                    Image(systemName: "info.circle")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .padding(DesignSystem.Padding.xs)
-                }
-                .buttonStyle(.plain)
-                .popover(isPresented: $showInfoPopover, arrowEdge: .top) {
-                    VStack(alignment: .leading, spacing: DesignSystem.Spacing.md) {
-                        Text("RGB Histogram")
-                            .font(.headline)
-                            .fontWeight(.semibold)
-
-                        VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
-                            Text("X-Axis (0-255)")
-                                .font(.subheadline)
-                                .fontWeight(.medium)
-                            Text("Represents pixel intensity levels from black (0) to full brightness (255).")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-
-                            Text("Y-Axis (Percentage)")
-                                .font(.subheadline)
-                                .fontWeight(.medium)
-                                .padding(.top, DesignSystem.Padding.xs)
-                            Text("Shows what percentage of pixels have each intensity level.")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-
-                            Text("Color Channels")
-                                .font(.subheadline)
-                                .fontWeight(.medium)
-                                .padding(.top, DesignSystem.Padding.xs)
-                            Text("Red, green, and blue channels are shown separately. A peak at 0 indicates many dark pixels, while peaks at higher values indicate brighter areas.")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
+                InfoButton {
+                    InfoText(title: "RGB Histogram") {
+                        InfoTopic("X-Axis (0-255)", "Represents pixel intensity levels from black (0) to full brightness (255).")
+                        InfoTopic("Y-Axis (Percentage)", "Shows what percentage of pixels have each intensity level.")
+                        InfoTopic("Color Channels", "Red, green, and blue channels are shown separately. A peak at 0 indicates many dark pixels, while peaks at higher values indicate brighter areas.")
                     }
-                    .padding(DesignSystem.Padding.lg)
-                    .frame(width: 320, alignment: .leading)
                 }
 
                 if isHDRContent {

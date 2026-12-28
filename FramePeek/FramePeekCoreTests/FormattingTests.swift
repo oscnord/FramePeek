@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import FramePeekCore
 
@@ -40,6 +41,16 @@ struct FormattingTests {
         #expect(formatTimeForChart(1.0) == "00:00:01:00")
     }
 
+    @Test func formatTimeForChartCountsFramesAtUnevenRates() {
+        #expect(formatTimeForChart(3600, frameRate: 24000.0 / 1001) == "00:59:56:09")
+        #expect(formatTimeForChart(10, frameRate: 0.5) == "00:00:10:00")
+    }
+
+    @Test func preciseClockKeepsTheMilliseconds() {
+        #expect(formatPreciseClock(2.36) == "0:02.360")
+        #expect(formatPreciseClock(3600.9996) == "1:00:01.000")
+    }
+
     // MARK: - channelLayoutDescription
 
     @Test func channelLayoutDescriptionForKnownCounts() {
@@ -74,17 +85,6 @@ struct FormattingTests {
 
     // MARK: - resolutionCategory
 
-    @Test func resolutionCategoryClassifiesStandardResolutions() {
-        #expect(resolutionCategory(width: 1920, height: 1080) == "Full HD (1080p)")
-        #expect(resolutionCategory(width: 1280, height: 720) == "HD (720p)")
-        #expect(resolutionCategory(width: 3840, height: 2160) == "4K UHD")
-        #expect(resolutionCategory(width: 7680, height: 4320) == "8K UHD")
-    }
-
-    @Test func resolutionCategoryUsesSmallerDimension() {
-        // Vertical 1080x1920 should still classify as 1080p
-        #expect(resolutionCategory(width: 1080, height: 1920) == "Full HD (1080p)")
-    }
 
     // MARK: - gcd
 
@@ -97,9 +97,22 @@ struct FormattingTests {
 
     // MARK: - isVerticalResolution
 
-    @Test func isVerticalResolutionDetectsPortrait() {
-        #expect(isVerticalResolution(width: 1080, height: 1920) == true)
-        #expect(isVerticalResolution(width: 1920, height: 1080) == false)
-        #expect(isVerticalResolution(width: 1080, height: 1080) == false)
+
+    @Test func sizeOfALinkedFileIsTheSizeOfTheFile() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("file"), link = folder.appendingPathComponent("link")
+        try Data(count: 5_000).write(to: file)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: file)
+
+        #expect(getFileSizeBytes(for: link) == 5_000)
+    }
+
+    @Test(arguments: [24.0, 30.0, 60.0])
+    func frameNumberIsRightAtTheStartOfEveryFrame(rate: Double) {
+        let nominalRate = Double(Float(rate * 1000 / 1001))
+        let wrong = (0..<200_000).filter { frameNumber(at: Double($0) * 1001 / (rate * 1000), fps: nominalRate) != $0 }
+        #expect(wrong.isEmpty)
     }
 }

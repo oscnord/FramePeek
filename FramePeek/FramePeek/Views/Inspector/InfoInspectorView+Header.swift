@@ -7,6 +7,7 @@ extension InfoInspectorView {
     func header(info: ExtendedVideoInfo) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(info.fileName)
+                .unredacted()
                 .font(.headline)
                 .lineLimit(2)
                 .fixedSize(horizontal: false, vertical: true)

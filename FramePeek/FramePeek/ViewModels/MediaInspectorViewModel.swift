@@ -8,8 +8,12 @@ import FramePeekCore
 @Observable
 final class FramePeekViewModel {
     var samples: [BitrateSample] = []
+    /// Covers the whole file, unlike `samples`, which is thinned for display
+    var bitrateStats: BitrateStats?
     var extendedInfo: ExtendedVideoInfo?
     var effectiveFPS: Double?
+    /// Rate that timecodes count frames at, the same as in the player
+    var timecodeRate: Double? { extendedInfo?.nominalFrameRate.flatMap { $0 > 0 ? $0 : nil } ?? effectiveFPS }
     var minInterval: Double?
     var maxInterval: Double?
     var hoveredSample: BitrateSample?
@@ -25,33 +29,16 @@ final class FramePeekViewModel {
     var gopAnalysis: GOPAnalysisResult?
     var isAnalyzingGOP: Bool = false
     var selectedGOPIndex: Int? // Selected GOP for details view
-    var gopLoadedFromCache: Bool = false  // Cache status indicator
 
     // GOP frame detail extraction (on-demand loading)
     var selectedGOPFrameDetails: [FrameInfo]?
     var isLoadingGOPFrameDetails: Bool = false
     @ObservationIgnored var gopFrameDetailsCache = LRUCache<UUID, [FrameInfo]>(capacity: 50)
-    var preloadingGOPIndices: Set<Int> = []
     var codecSupportsFrameTypes: Bool = true
     @ObservationIgnored var frameDetailPreloadTask: Task<Void, Never>?
 
-    // UI
-    var showAboutView: Bool = false
-    var showSettingsView: Bool = false
-
-    // Tab choice dialog
-    var showTabChoiceDialog: Bool = false
-    var pendingURLForTabChoice: URL?
-
-    // Signal to open file in new tab (set by view model, handled by FramePeek.swift)
-    var shouldOpenInNewTab: URL?
-
-    // Settings loaded from AppStorage (synced on init and when needed)
-    var samplingMode: SamplingMode = .auto
-    var samplingIntervalSeconds: Double = 0.5   // used if mode == .interval
-    var maxPointsTarget: Int = 2000             // used if mode == .auto / caps
-    var emitEveryNSamples: Int = 100            // UI update batch size
-    var preferAccuracy: Bool = false             // Use reader path for accurate bitrate (slower but matches ffprobe)
+    // Settings loaded from AppStorage (read when a file is loaded)
+    var maxPointsTarget: Int = 2000
 
     // Thumbnails settings
     var autoGenerateThumbnails: Bool = true
@@ -66,12 +53,16 @@ final class FramePeekViewModel {
     var waveformData: [Int: [WaveformSample]] = [:] // Dictionary keyed by track index
     var isExtractingWaveforms: Bool = false
     var expandedWaveformTracks: Set<Int> = [] // Tracks that are expanded/visible
-    var waveformHeight: WaveformHeight = .normal
     var waveformLoadedFromCache: Bool = false  // Cache status indicator
 
     // Sync analysis
     var syncAnalysisResult: SyncAnalysisResult?
-    var frameTimingSamples: [FrameTimingSample] = []
+    var frameTiming: FrameTiming?
+    /// Set when the file is damaged or cut short
+    var videoProblem: VideoIndexProblem?
+    /// Where the frames that could be read end
+    var readableSeconds = 0.0
+    var keyframeTimes: [Double] = []
     var isAnalyzingSync: Bool = false
 
     // Loudness (EBU R128)
@@ -105,9 +96,6 @@ final class FramePeekViewModel {
     var containerAnalysis: ContainerAnalysisResult?
     var isAnalyzingContainer: Bool = false
 
-    // Always use second-based visualization mode
-    var visualizationMode: BitrateVisualizationMode { .second }
-
     /// Returns true if a file is loaded but cannot be analyzed for bitrate/frame data
     var isFileUnanalyzable: Bool {
         guard let info = extendedInfo else { return false }
@@ -131,34 +119,12 @@ final class FramePeekViewModel {
         gopFrameDetailsCache.get(id)
     }
 
-    init() {
-        loadSettingsFromUserDefaults()
-    }
-
     /// Loads settings from UserDefaults (AppStorage)
     func loadSettingsFromUserDefaults() {
         let defaults = UserDefaults.standard
 
-        // Load sampling mode (convert from SamplingModeSetting string to SamplingMode)
-        if let modeString = defaults.string(forKey: "samplingMode") {
-            // SamplingModeSetting and SamplingMode use the same raw values
-            if let mode = SamplingMode(rawValue: modeString) {
-                samplingMode = mode
-            }
-        }
-
-        // Load other settings
-        if defaults.object(forKey: "samplingIntervalSeconds") != nil {
-            samplingIntervalSeconds = defaults.double(forKey: "samplingIntervalSeconds")
-        }
         if defaults.object(forKey: "maxPointsTarget") != nil {
             maxPointsTarget = defaults.integer(forKey: "maxPointsTarget")
-        }
-        if defaults.object(forKey: "preferAccuracy") != nil {
-            preferAccuracy = defaults.bool(forKey: "preferAccuracy")
-        }
-        if defaults.object(forKey: "emitEveryNSamples") != nil {
-            emitEveryNSamples = defaults.integer(forKey: "emitEveryNSamples")
         }
 
         // Load Thumbnails settings
@@ -182,19 +148,10 @@ final class FramePeekViewModel {
         }
     }
 
-    /// Saves current settings to UserDefaults (called when settings change)
-    func saveSettingsToUserDefaults() {
-        let defaults = UserDefaults.standard
-        defaults.set(samplingMode.rawValue, forKey: "samplingMode")
-        defaults.set(samplingIntervalSeconds, forKey: "samplingIntervalSeconds")
-        defaults.set(maxPointsTarget, forKey: "maxPointsTarget")
-        defaults.set(preferAccuracy, forKey: "preferAccuracy")
-    }
-
-    var pendingURL: URL?
-    @ObservationIgnored private var currentURL: URL?  // Store current URL for re-analysis
     var currentVideoURL: URL?  // Current video URL for player window
-    @ObservationIgnored var rawFrames: [RawFrame] = []  // Store raw frame data for re-aggregation
+    @ObservationIgnored var fileAccess: FileAccess?
+    /// Shared by the bitrate, GOP and sync analyses so the file is indexed once
+    @ObservationIgnored var frameIndexTask: Task<VideoFrameIndex, Never>?
     @ObservationIgnored var infoTask: Task<Void, Never>?
     @ObservationIgnored var thumbnailTask: Task<Void, Never>?
     @ObservationIgnored var framesTask: Task<Void, Never>?
@@ -204,12 +161,4 @@ final class FramePeekViewModel {
     @ObservationIgnored var loudnessTask: Task<Void, Never>?
     @ObservationIgnored var colorAnalysisTask: Task<Void, Never>?
     @ObservationIgnored var containerTask: Task<Void, Never>?
-
-    enum SamplingMode: String, CaseIterable, Identifiable {
-        case auto
-        case everyFrame
-        case interval
-
-        var id: String { rawValue }
-    }
 }

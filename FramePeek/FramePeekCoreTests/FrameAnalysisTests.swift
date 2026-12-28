@@ -56,9 +56,10 @@ struct FrameAnalysisTests {
 
         // Waveform: every column concentrates at the gray level
         if let waveform = result.waveformData {
-            let column = waveform.columns[waveform.columns.count / 2]
             let level = Int(expected * 255.0)
-            let massNearLevel = column[(level - 1)...(level + 1)].reduce(0, +)
+            let massNearLevel = ((level - 1)...(level + 1))
+                .map { waveform.intensity(column: waveform.columnCount - 1, level: $0) }
+                .reduce(0, +)
             #expect(massNearLevel > 0.95)
         }
     }
@@ -83,5 +84,19 @@ struct FrameAnalysisTests {
 
         #expect(result.saturation > 0.7)
         #expect(result.histogram.red[220] > 0.9)
+    }
+
+    @Test func aFrameIsMeasuredInItsOwnColorSpace() throws {
+        let space = try #require(CGColorSpace(name: CGColorSpace.itur_709))
+        let context = try #require(CGContext(
+            data: nil, width: 16, height: 16, bitsPerComponent: 8, bytesPerRow: 0,
+            space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+        ))
+        context.setFillColor(try #require(CGColor(colorSpace: space, components: [0.75, 0, 0, 1])))
+        context.fill(CGRect(x: 0, y: 0, width: 16, height: 16))
+
+        let frame = analyzeFrame(cgImage: try #require(context.makeImage()), time: 0, config: .default)
+
+        #expect(abs(frame.luminance.average - 0.75 * 0.2126) < 0.002)
     }
 }

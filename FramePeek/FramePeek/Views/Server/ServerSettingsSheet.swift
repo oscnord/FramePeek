@@ -22,7 +22,7 @@ struct ServerSettingsSheet: View {
 
             Form {
                 Section {
-                    TextField("Port:", value: $port, format: .number)
+                    TextField("Port:", value: $port, format: .number.grouping(.never))
                         .textFieldStyle(.roundedBorder)
                         .frame(width: 100)
                 }
@@ -64,7 +64,7 @@ struct ServerSettingsSheet: View {
             .formStyle(.grouped)
 
             if viewModel.isRunning {
-                Text("Changes require server restart to take effect.")
+                Text("A new port or remote access setting applies after the server restarts.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -76,9 +76,7 @@ struct ServerSettingsSheet: View {
                 Spacer()
 
                 Button("Save") {
-                    viewModel.updatePort(port)
-                    viewModel.updateAllowRemote(allowRemote)
-                    viewModel.updateEnableAuth(enableAuth)
+                    viewModel.updateConfiguration(port: port, enableAuth: enableAuth, allowRemote: allowRemote)
                     dismiss()
                 }
                 .keyboardShortcut(.return)

@@ -4,7 +4,8 @@ struct TabChoiceDialog: View {
     let fileName: String
     let onChooseCurrentTab: () -> Void
     let onChooseNewTab: () -> Void
-    let onCancel: () -> Void
+
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         VStack(spacing: DesignSystem.Spacing.xl2) {
@@ -49,6 +50,9 @@ struct TabChoiceDialog: View {
                 }
                 .buttonStyle(.bordered)
             }
+
+            Button("Cancel", role: .cancel) { dismiss() }
+                .keyboardShortcut(.cancelAction)
         }
         .padding(DesignSystem.Padding.xl3)
         .frame(width: 360)
@@ -59,7 +63,6 @@ struct TabChoiceDialog: View {
     TabChoiceDialog(
         fileName: "example-video-file.mp4",
         onChooseCurrentTab: {},
-        onChooseNewTab: {},
-        onCancel: {}
+        onChooseNewTab: {}
     )
 }

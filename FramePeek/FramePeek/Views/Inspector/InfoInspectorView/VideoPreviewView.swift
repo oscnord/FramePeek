@@ -10,17 +10,8 @@ struct VideoPreviewView: View {
     @State private var thumbnailImage: NSImage?
     @State private var isHovering: Bool = false
 
-    // Calculate aspect ratio from resolution string (e.g., "1920x1080")
-    private var aspectRatio: CGFloat? {
-        guard let info = viewModel.extendedInfo else { return nil }
-        let components = info.resolution.split(separator: "x")
-        guard components.count == 2,
-              let width = Double(components[0]),
-              let height = Double(components[1]),
-              width > 0, height > 0 else {
-            return nil
-        }
-        return width / height
+    private var aspectRatio: CGFloat {
+        viewModel.extendedInfo?.displayedAspectRatio ?? 16 / 9
     }
 
     var body: some View {
@@ -31,7 +22,7 @@ struct VideoPreviewView: View {
                     if let image = thumbnailImage {
                         Image(nsImage: image)
                             .resizable()
-                            .aspectRatio(aspectRatio ?? 16/9, contentMode: .fill)
+                            .aspectRatio(aspectRatio, contentMode: .fill)
                             .clipShape(RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.large))
                     } else {
                         // Loading placeholder
@@ -40,6 +31,7 @@ struct VideoPreviewView: View {
                             .overlay {
                                 ProgressView()
                                     .controlSize(.small)
+                                    .unredacted()
                             }
                     }
 
@@ -75,7 +67,7 @@ struct VideoPreviewView: View {
                     }
                 }
                 .frame(maxWidth: .infinity)
-                .aspectRatio(aspectRatio ?? 16/9, contentMode: .fit)
+                .aspectRatio(aspectRatio, contentMode: .fit)
                 .border(DesignSystem.Colors.Semantic.secondary.opacity(0.2), width: DesignSystem.Borders.thin)
                 .contentShape(Rectangle())
                 .clipShape(RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.large))

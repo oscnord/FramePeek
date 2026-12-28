@@ -12,7 +12,7 @@ struct RequestLogRow: View {
 
             Text(entry.method)
                 .font(.system(.caption, design: .monospaced))
-                .foregroundStyle(methodColor)
+                .foregroundStyle(entry.isWebhook ? .purple : .httpMethod(entry.method))
                 .frame(width: 60, alignment: .leading)
 
             Text(entry.path)
@@ -64,17 +64,6 @@ struct RequestLogRow: View {
         .padding(.horizontal, DesignSystem.Padding.md)
         .padding(.vertical, DesignSystem.Padding.xs)
         .background(entry.isWebhook ? Color.purple.opacity(0.05) : Color.clear)
-    }
-
-    private var methodColor: Color {
-        if entry.isWebhook { return .purple }
-        return switch entry.method {
-        case "GET": .blue
-        case "POST": .green
-        case "DELETE": .red
-        case "PUT", "PATCH": .orange
-        default: .primary
-        }
     }
 
     private var statusColor: Color {

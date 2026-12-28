@@ -1,6 +1,18 @@
 import SwiftUI
 import FramePeekCore
 
+extension SyncStatus {
+    var color: Color {
+        switch self {
+        case .inSync: .green
+        case .minorOffset: .yellow
+        case .significantOffset: .orange
+        case .durationMismatch, .analysisError: .red
+        case .noAudio, .noVideo: .secondary
+        }
+    }
+}
+
 /// A status indicator showing A/V sync status with offset display
 struct SyncStatusIndicator: View {
     let status: SyncStatus
@@ -16,9 +28,7 @@ struct SyncStatusIndicator: View {
     var body: some View {
         HStack(spacing: DesignSystem.Spacing.sm) {
             // Status dot
-            Circle()
-                .fill(statusColor)
-                .frame(width: 8, height: 8)
+            ColorDot(color: status.color)
 
             // Offset or status text
             if showLabel {
@@ -26,43 +36,13 @@ struct SyncStatusIndicator: View {
                     Text(formatOffset(offset))
                         .font(.caption)
                         .monospacedDigit()
-                        .foregroundStyle(textColor)
+                        .foregroundStyle(status == .inSync ? .primary : status.color)
                 } else {
                     Text(status.displayName)
                         .font(.caption)
-                        .foregroundStyle(textColor)
+                        .foregroundStyle(status == .inSync ? .primary : status.color)
                 }
             }
-        }
-    }
-
-    private var statusColor: Color {
-        switch status {
-        case .inSync:
-            return .green
-        case .minorOffset:
-            return .yellow
-        case .significantOffset:
-            return .red
-        case .durationMismatch:
-            return .orange
-        case .noAudio, .noVideo:
-            return .gray
-        case .analysisError:
-            return .red.opacity(0.5)
-        }
-    }
-
-    private var textColor: Color {
-        switch status {
-        case .inSync:
-            return .primary
-        case .minorOffset:
-            return .yellow
-        case .significantOffset, .durationMismatch:
-            return .orange
-        case .noAudio, .noVideo, .analysisError:
-            return .secondary
         }
     }
 
@@ -72,31 +52,3 @@ struct SyncStatusIndicator: View {
     }
 }
 
-/// Compact sync indicator (just the dot)
-struct CompactSyncIndicator: View {
-    let status: SyncStatus
-
-    var body: some View {
-        Circle()
-            .fill(statusColor)
-            .frame(width: 6, height: 6)
-            .help(status.displayName)
-    }
-
-    private var statusColor: Color {
-        switch status {
-        case .inSync:
-            return .green
-        case .minorOffset:
-            return .yellow
-        case .significantOffset:
-            return .red
-        case .durationMismatch:
-            return .orange
-        case .noAudio, .noVideo:
-            return .gray
-        case .analysisError:
-            return .red.opacity(0.5)
-        }
-    }
-}

@@ -1,318 +1,148 @@
-import Foundation
 import AVFoundation
 import CoreMedia
 
-/// Detects frame type (I/P/B) from sample buffer data by parsing NAL units.
-/// Supports H.264 (AVC) and HEVC (H.265).
-/// Handles both AVCC/HVCC (length-prefixed) and Annex-B (start-code prefixed) formats.
-/// Parses directly from the block buffer without copying the sample payload.
-public func detectFrameType(sampleBuffer: CMSampleBuffer, codecType: FourCharCode) -> FrameType {
-    guard let dataBuffer = CMSampleBufferGetDataBuffer(sampleBuffer) else { return .unknown }
+/// Picture types (I/P/B) of the given frames, or nil when the codec is not supported.
+///
+/// Reads only the slice headers of each frame, so one group of pictures costs
+/// a few kilobytes whatever the bitrate.
+public func loadFrameTypes(of frames: ArraySlice<IndexedFrame>, in asset: AVURLAsset) async -> [FrameType]? {
+    guard let track = await AVAssetLoader.firstTrack(of: asset, mediaType: .video),
+          let description = await AVAssetLoader.firstFormatDescription(of: track),
+          let parser = FrameTypeParser(description) else { return nil }
 
-    let codecID = fourCCToString(codecType).lowercased()
+    let file = try? FileHandle(forReadingFrom: asset.url)
+    defer { try? file?.close() }
 
-    let isH264 = codecID.hasPrefix("avc") || codecID == "h264"
-    let isHEVC = codecID.hasPrefix("hev") || codecID.hasPrefix("hvc") || codecID == "hevc"
-    guard isH264 || isHEVC else { return .unknown }
-
-    let nalLengthSize = sampleBufferNALLengthSize(sampleBuffer: sampleBuffer, codecID: codecID)
-
-    let detected = withBlockBufferBytes(dataBuffer) { bytes in
-        isH264
-            ? detectH264FrameType(bytes: bytes, nalLengthSize: nalLengthSize)
-            : detectHEVCFrameType(bytes: bytes, nalLengthSize: nalLengthSize)
+    return frames.map { frame in
+        let type = frame.type ?? frameType(of: frame, in: file, parser: parser)
+        return type == .unknown && frame.isKeyframe ? .i : type
     }
-    return detected ?? .unknown
 }
 
-// MARK: - Block buffer access
+private func frameType(of frame: IndexedFrame, in file: FileHandle?, parser: FrameTypeParser) -> FrameType {
+    guard let file, let start = frame.fileOffset, !Task.isCancelled else { return .unknown }
+    return parser.frameType(frameSize: Int(frame.size)) { offset, buffer in
+        pread(file.fileDescriptor, buffer.baseAddress, buffer.count, off_t(start) + off_t(offset))
+    }
+}
 
-/// Runs body over the block buffer's bytes without copying when the buffer
-/// is contiguous (the AVAssetReader common case); copies once otherwise.
-/// The previous implementation read totalLength bytes from the first
-/// contiguous region's pointer, which over-reads non-contiguous buffers.
-private func withBlockBufferBytes<R>(
-    _ blockBuffer: CMBlockBuffer,
-    _ body: (UnsafeBufferPointer<UInt8>) -> R
-) -> R? {
-    let totalLength = CMBlockBufferGetDataLength(blockBuffer)
-    guard totalLength > 0 else { return nil }
+/// Finds the picture type of H.264 and HEVC frames made of length-prefixed NAL units
+struct FrameTypeParser {
+    private enum Codec {
+        case h264
+        case hevc
+        case intraOnly
+    }
 
-    if CMBlockBufferIsRangeContiguous(blockBuffer, atOffset: 0, length: totalLength) {
-        var lengthAtOffset = 0
-        var dataPointer: UnsafeMutablePointer<Int8>?
-        let status = CMBlockBufferGetDataPointer(
-            blockBuffer,
-            atOffset: 0,
-            lengthAtOffsetOut: &lengthAtOffset,
-            totalLengthOut: nil,
-            dataPointerOut: &dataPointer
-        )
-        guard status == noErr, let pointer = dataPointer, lengthAtOffset >= totalLength else { return nil }
-        return pointer.withMemoryRebound(to: UInt8.self, capacity: totalLength) {
-            body(UnsafeBufferPointer(start: $0, count: totalLength))
+    /// Copies bytes at an offset within the frame and returns how many it copied
+    typealias ByteSource = (_ offset: Int, _ buffer: UnsafeMutableRawBufferPointer) -> Int
+
+    /// Enough for a length prefix, a NAL header and the first slice header fields
+    private static let headerBytes = 64
+
+    private let codec: Codec
+    private let nalLengthSize: Int
+
+    init?(_ description: CMFormatDescription) {
+        var lengthSize: Int32 = 0
+        if CMVideoFormatDescriptionGetH264ParameterSetAtIndex(
+            description, parameterSetIndex: 0, parameterSetPointerOut: nil, parameterSetSizeOut: nil,
+            parameterSetCountOut: nil, nalUnitHeaderLengthOut: &lengthSize
+        ) == noErr {
+            codec = .h264
+        } else if CMVideoFormatDescriptionGetHEVCParameterSetAtIndex(
+            description, parameterSetIndex: 0, parameterSetPointerOut: nil, parameterSetSizeOut: nil,
+            parameterSetCountOut: nil, nalUnitHeaderLengthOut: &lengthSize
+        ) == noErr {
+            codec = .hevc
+        } else if intraOnlyCodecs.contains(fourCCToString(CMFormatDescriptionGetMediaSubType(description))) {
+            codec = .intraOnly
+        } else {
+            return nil
         }
+        nalLengthSize = Int(lengthSize)
     }
 
-    var copied = [UInt8](repeating: 0, count: totalLength)
-    let status = copied.withUnsafeMutableBytes {
-        CMBlockBufferCopyDataBytes(blockBuffer, atOffset: 0, dataLength: totalLength, destination: $0.baseAddress!)
-    }
-    guard status == noErr else { return nil }
-    return copied.withUnsafeBufferPointer { body($0) }
-}
+    /// The type that describes the whole picture: B if any slice is B, else P if
+    /// any slice is P. A picture is only I when every slice is.
+    func frameType(frameSize: Int, read: ByteSource) -> FrameType {
+        guard codec != .intraOnly else { return .i }
+        var slices: Set<FrameType> = []
 
-// MARK: - NAL framing (AnnexB + AVCC/HVCC)
+        withUnsafeTemporaryAllocation(byteCount: Self.headerBytes, alignment: 1) { buffer in
+            var offset = 0
+            while offset + nalLengthSize < frameSize {
+                let count = read(offset, UnsafeMutableRawBufferPointer(rebasing: buffer[..<min(buffer.count, frameSize - offset)]))
+                guard count > nalLengthSize else { return }
 
-private func forEachNALUnit(
-    in bytes: UnsafeBufferPointer<UInt8>,
-    nalLengthSize: Int,
-    _ body: (UnsafeBufferPointer<UInt8>) -> Void
-) {
-    if isAnnexB(bytes) {
-        forEachAnnexBNALUnit(in: bytes, body)
-    } else {
-        forEachLengthPrefixedNALUnit(in: bytes, nalLengthSize: max(1, min(4, nalLengthSize)), body)
-    }
-}
+                let nalLength = buffer[..<nalLengthSize].reduce(0) { $0 << 8 | Int($1) }
+                guard nalLength > 0 else { return }
 
-private func isAnnexB(_ bytes: UnsafeBufferPointer<UInt8>) -> Bool {
-    if bytes.count >= 3, bytes[0] == 0x00, bytes[1] == 0x00 {
-        if bytes[2] == 0x01 { return true }
-        if bytes.count >= 4, bytes[2] == 0x00, bytes[3] == 0x01 { return true }
-    }
-    return false
-}
-
-private func forEachLengthPrefixedNALUnit(
-    in bytes: UnsafeBufferPointer<UInt8>,
-    nalLengthSize: Int,
-    _ body: (UnsafeBufferPointer<UInt8>) -> Void
-) {
-    var offset = 0
-    while offset + nalLengthSize <= bytes.count {
-        var length: UInt32 = 0
-        for i in 0..<nalLengthSize {
-            length = (length << 8) | UInt32(bytes[offset + i])
-        }
-        offset += nalLengthSize
-
-        let nalLength = Int(length)
-        guard nalLength > 0, nalLength <= bytes.count - offset else { break }
-
-        body(UnsafeBufferPointer(rebasing: bytes[offset ..< offset + nalLength]))
-        offset += nalLength
-    }
-}
-
-private func forEachAnnexBNALUnit(
-    in bytes: UnsafeBufferPointer<UInt8>,
-    _ body: (UnsafeBufferPointer<UInt8>) -> Void
-) {
-    func nextStartCode(from index: Int) -> (start: Int, length: Int)? {
-        var i = index
-        while i + 2 < bytes.count {
-            if bytes[i] == 0x00, bytes[i + 1] == 0x00 {
-                if bytes[i + 2] == 0x01 { return (i, 3) }
-                if i + 3 < bytes.count, bytes[i + 2] == 0x00, bytes[i + 3] == 0x01 { return (i, 4) }
+                let nal = buffer[nalLengthSize..<min(count, nalLengthSize + nalLength)]
+                if let type = codec == .h264 ? h264SliceType(nal) : hevcSliceType(nal) { slices.insert(type) }
+                offset += nalLengthSize + nalLength
             }
-            i += 1
         }
-        return nil
+        return [.b, .p, .i].first(where: slices.contains) ?? .unknown
     }
 
-    guard let first = nextStartCode(from: 0) else { return }
-    var nalStart = first.start + first.length
+    private func h264SliceType(_ nal: Slice<UnsafeMutableRawBufferPointer>) -> FrameType? {
+        guard let header = nal.first else { return nil }
+        if header & 0x1F == 5 { return .i }
+        guard header & 0x1F == 1 else { return nil }
 
-    while nalStart < bytes.count {
-        let next = nextStartCode(from: nalStart)
-        let nalEnd = next?.start ?? bytes.count
-
-        if nalStart < nalEnd {
-            body(UnsafeBufferPointer(rebasing: bytes[nalStart ..< nalEnd]))
+        var reader = BitReader(removingEmulationPrevention(from: nal), byteOffset: 1)
+        guard reader.readUE() != nil, let sliceType = reader.readUE() else { return nil }  // first_mb_in_slice, slice_type
+        switch sliceType % 5 {
+        case 1: return .b
+        case 2, 4: return .i
+        default: return .p
         }
+    }
 
-        guard let next else { break }
-        nalStart = next.start + next.length
+    private func hevcSliceType(_ nal: Slice<UnsafeMutableRawBufferPointer>) -> FrameType? {
+        guard nal.count > 2, let header = nal.first else { return nil }
+        let nalType = header >> 1 & 0x3F
+        let layer = (header & 1) << 5 | nal[nal.startIndex + 1] >> 3
+        guard layer == 0 else { return nil }  // the second eye of spatial video
+        if (16...21).contains(nalType) { return .i }
+        guard nalType <= 9 else { return nil }
+
+        // Later segments start with an address whose width needs the SPS,
+        // so only the first segment of a picture is read
+        var reader = BitReader(removingEmulationPrevention(from: nal), byteOffset: 2)
+        guard reader.readBit() == 1, reader.readUE() != nil else { return nil }  // slice_pic_parameter_set_id
+        switch reader.readUE() {
+        case 0: return .b
+        case 1: return .p
+        case 2: return .i
+        default: return nil
+        }
     }
 }
 
-// MARK: - EBSP -> RBSP (remove emulation prevention bytes)
-
-/// Only the slice header's first fields are ever read, so converting a short
-/// prefix avoids copying multi-megabyte slice payloads.
-private func rbspPrefix(_ nal: UnsafeBufferPointer<UInt8>, maxBytes: Int = 128) -> [UInt8] {
-    var rbsp: [UInt8] = []
-    rbsp.reserveCapacity(min(maxBytes, nal.count))
-
-    var zerosCount = 0
+private func removingEmulationPrevention(from nal: Slice<UnsafeMutableRawBufferPointer>) -> [UInt8] {
+    var bytes: [UInt8] = []
+    bytes.reserveCapacity(nal.count)
+    var zeros = 0
     for byte in nal {
-        if zerosCount >= 2 && byte == 0x03 {
-            zerosCount = 0
+        if zeros >= 2, byte == 3 {
+            zeros = 0
             continue
         }
-        rbsp.append(byte)
-        if rbsp.count >= maxBytes { break }
-        zerosCount = byte == 0x00 ? zerosCount + 1 : 0
+        bytes.append(byte)
+        zeros = byte == 0 ? zeros + 1 : 0
     }
-
-    return rbsp
+    return bytes
 }
 
-// MARK: - H.264 detection
-
-private func detectH264FrameType(bytes: UnsafeBufferPointer<UInt8>, nalLengthSize: Int) -> FrameType {
-    var hasIDR = false
-    var sliceTypes: [Int] = []
-
-    forEachNALUnit(in: bytes, nalLengthSize: nalLengthSize) { nal in
-        guard let firstByte = nal.first else { return }
-        let nalType = firstByte & 0x1F
-
-        if nalType == 5 {
-            hasIDR = true
-            return
-        }
-        guard nalType == 1 else { return }
-
-        let rbsp = rbspPrefix(nal)
-        guard rbsp.count >= 2 else { return }
-
-        // Start bit parsing after 1-byte NAL header
-        var reader = BitReader(rbsp, byteOffset: 1)
-
-        // first_mb_in_slice (ue)
-        guard reader.readUE() != nil else { return }
-
-        // slice_type (ue)
-        if let sliceType = reader.readUE(), sliceType <= 9 {
-            sliceTypes.append(Int(sliceType))
-        }
-    }
-
-    if hasIDR { return .i }
-
-    // H.264 slice_type values: 0,5=P, 1,6=B, 2,7=I, 3,8=SP, 4,9=SI
-    // SP/SI slices (3,4,8,9) are for switching/error recovery - treat as P-like
-    // Prefer I slices, then P, then B
-    if sliceTypes.contains(where: { $0 == 2 || $0 == 7 }) {
-        return .i
-    }
-    if sliceTypes.contains(where: { $0 == 0 || $0 == 5 || $0 == 3 || $0 == 8 }) {
-        return .p
-    }
-    if sliceTypes.contains(where: { $0 == 1 || $0 == 6 || $0 == 4 || $0 == 9 }) {
-        return .b
-    }
-
-    return .unknown
-}
-
-// MARK: - HEVC detection
-
-private func detectHEVCFrameType(bytes: UnsafeBufferPointer<UInt8>, nalLengthSize: Int) -> FrameType {
-    var hasIRAP = false
-    var sliceTypes: [Int] = []
-
-    forEachNALUnit(in: bytes, nalLengthSize: nalLengthSize) { nal in
-        // HEVC NAL header is 2 bytes
-        guard nal.count >= 2, let firstByte = nal.first else { return }
-        let nalType = (firstByte >> 1) & 0x3F
-
-        // IRAP 16..21 => treat as I
-        if (16...21).contains(nalType) {
-            hasIRAP = true
-            return
-        }
-
-        // Non-IRAP VCL 0..9 (TRAIL/TSA/STSA/RADL/RASL)
-        guard (0...9).contains(nalType) else { return }
-
-        let rbsp = rbspPrefix(nal)
-        guard rbsp.count >= 3 else { return }
-
-        // Start after 2-byte NAL header
-        var reader = BitReader(rbsp, byteOffset: 2)
-
-        // first_slice_segment_in_pic_flag (1 bit)
-        guard let firstSliceFlag = reader.readBit() else { return }
-
-        // slice_pic_parameter_set_id (ue)
-        guard reader.readUE() != nil else { return }
-
-        // if not first slice: dependent_slice_segment_flag (1 bit),
-        // then slice_segment_address (ue) when not dependent
-        if firstSliceFlag == 0 {
-            guard let dependent = reader.readBit() else { return }
-            if dependent == 0 {
-                guard reader.readUE() != nil else { return }
-            }
-        }
-
-        // slice_type (ue): 0=B, 1=P, 2=I
-        if let sliceType = reader.readUE(), sliceType <= 2 {
-            sliceTypes.append(Int(sliceType))
-        }
-    }
-
-    if hasIRAP { return .i }
-
-    // Prefer I slices, then P, then B
-    if sliceTypes.contains(2) {
-        return .i
-    }
-    if sliceTypes.contains(1) {
-        return .p
-    }
-    if sliceTypes.contains(0) {
-        return .b
-    }
-
-    return .unknown
-}
-
-// MARK: - CMFormatDescription helpers (nal length size)
-
-private func sampleBufferNALLengthSize(sampleBuffer: CMSampleBuffer, codecID: String) -> Int {
-    guard let fmt = CMSampleBufferGetFormatDescription(sampleBuffer) else {
-        return 4 // safe fallback
-    }
-
-    // H.264 avcC
-    if codecID.hasPrefix("avc") || codecID == "h264" {
-        var paramCount: Int = 0
-        var nalSize: Int32 = 0
-        let status = CMVideoFormatDescriptionGetH264ParameterSetAtIndex(
-            fmt,
-            parameterSetIndex: 0,
-            parameterSetPointerOut: nil,
-            parameterSetSizeOut: nil,
-            parameterSetCountOut: &paramCount,
-            nalUnitHeaderLengthOut: &nalSize
-        )
-        if status == noErr, (1...4).contains(Int(nalSize)) {
-            return Int(nalSize)
-        }
-    }
-
-    // HEVC hvcC
-    if codecID.hasPrefix("hev") || codecID.hasPrefix("hvc") || codecID == "hevc" {
-        if #available(iOS 11.0, macOS 10.13, *) {
-            var paramCount: Int = 0
-            var nalSize: Int32 = 0
-            let status = CMVideoFormatDescriptionGetHEVCParameterSetAtIndex(
-                fmt,
-                parameterSetIndex: 0,
-                parameterSetPointerOut: nil,
-                parameterSetSizeOut: nil,
-                parameterSetCountOut: &paramCount,
-                nalUnitHeaderLengthOut: &nalSize
-            )
-            if status == noErr, (1...4).contains(Int(nalSize)) {
-                return Int(nalSize)
-            }
-        }
-    }
-
-    return 4
-}
+private let intraOnlyCodecs: Set<String> = [
+    "apch", "apcn", "apcs", "apco", "ap4h", "ap4x",  // ProRes
+    "aprn", "aprh",                                  // ProRes RAW
+    "AVdn", "AVdh",                                  // DNxHD, DNxHR
+    "mjpa", "mjpb", "jpeg",                          // Motion JPEG
+    "dvc ", "dvcp", "dvpp",                          // DV
+    "raw ", "v210",                                  // Uncompressed
+    "CFHD",                                          // CineForm
+    "mjp2"                                           // JPEG 2000
+]

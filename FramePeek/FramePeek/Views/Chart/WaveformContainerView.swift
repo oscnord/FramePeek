@@ -37,14 +37,7 @@ struct WaveformContainerView: View {
                     }
                     .frame(maxHeight: audioTracks.count <= 3 ? 400 : nil) // Limit height for few tracks
                 }
-                .background(
-                    RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.xlarge, style: .continuous)
-                        .fill(DesignSystem.Materials.thin)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.xlarge, style: .continuous)
-                                .strokeBorder(.separator.opacity(0.35), lineWidth: DesignSystem.Borders.thin)
-                        )
-                )
+                .card()
                 .padding(DesignSystem.Padding.lg) // Match chart outer padding
             }
         }
@@ -56,8 +49,7 @@ struct WaveformContainerView: View {
                 Image(systemName: "waveform")
                     .foregroundStyle(DesignSystem.Colors.Chart.primary)
                 Text("Audio")
-                    .font(.subheadline)
-                    .fontWeight(.semibold)
+                    .font(.sectionTitle)
                 Text("(\(audioTracks.count))")
                     .font(.caption)
                     .foregroundStyle(DesignSystem.Colors.Semantic.secondary)
@@ -78,10 +70,7 @@ struct WaveformContainerView: View {
                         .foregroundStyle(.secondary)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
-                        .background(
-                            RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                .fill(Color.secondary.opacity(0.1))
-                        )
+                        .tinted(.secondary, radius: 4)
                     }
                     .buttonStyle(.plain)
                     .help(String(localized: "Refresh waveform data"))
@@ -90,6 +79,7 @@ struct WaveformContainerView: View {
 
             Spacer()
         }
+        .frame(height: 20)
         .padding(.horizontal, DesignSystem.Padding.lg)
         .padding(.top, DesignSystem.Padding.lg)
     }

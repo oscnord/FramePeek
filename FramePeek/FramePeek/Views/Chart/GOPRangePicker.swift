@@ -1,4 +1,5 @@
 import SwiftUI
+import FramePeekCore
 
 struct GOPRangePickerSheet: View {
     @Binding var startTime: Double
@@ -67,14 +68,14 @@ struct GOPRangePicker: View {
     var body: some View {
         customRangeCard
         .onAppear {
-            startText = formatTimeInput(startTime)
-            endText = formatTimeInput(endTime)
+            startText = formatClock(startTime)
+            endText = formatClock(endTime)
         }
         .onChange(of: startTime) { _, _ in
-            startText = formatTimeInput(startTime)
+            startText = formatClock(startTime)
         }
         .onChange(of: endTime) { _, _ in
-            endText = formatTimeInput(endTime)
+            endText = formatClock(endTime)
         }
     }
 
@@ -91,18 +92,18 @@ struct GOPRangePicker: View {
                         end: $endTime,
                         bounds: 0...duration,
                         onChanged: { start, end in
-                            startText = formatTimeInput(start)
-                            endText = formatTimeInput(end)
+                            startText = formatClock(start)
+                            endText = formatClock(end)
                         }
                     )
                     .frame(height: 40)
 
                     HStack {
-                        Text(formatTimeInput(startTime))
+                        Text(formatClock(startTime))
                             .font(.system(size: DesignSystem.Typography.footnote, design: .monospaced))
                             .foregroundStyle(.secondary)
                         Spacer()
-                        Text(formatTimeInput(endTime))
+                        Text(formatClock(endTime))
                             .font(.system(size: DesignSystem.Typography.footnote, design: .monospaced))
                             .foregroundStyle(.secondary)
                     }
@@ -123,7 +124,7 @@ struct GOPRangePicker: View {
                                 .onSubmit {
                                     guard let seconds = parseTimeInput(startText) else { return }
                                     startTime = max(0, min(seconds, endTime - 1))
-                                    startText = formatTimeInput(startTime)
+                                    startText = formatClock(startTime)
                                 }
                         }
 
@@ -138,7 +139,7 @@ struct GOPRangePicker: View {
                                 .onSubmit {
                                     guard let seconds = parseTimeInput(endText) else { return }
                                     endTime = max(startTime + 1, min(seconds, duration))
-                                    endText = formatTimeInput(endTime)
+                                    endText = formatClock(endTime)
                                 }
                         }
 
@@ -169,19 +170,6 @@ struct GOPRangePicker: View {
                 .fill(.regularMaterial)
                 .shadow(color: .black.opacity(0.05), radius: 8, x: 0, y: 2)
         )
-    }
-
-    private func formatTimeInput(_ seconds: Double) -> String {
-        let totalSeconds = Int(seconds)
-        let hours = totalSeconds / 3600
-        let minutes = (totalSeconds % 3600) / 60
-        let secs = totalSeconds % 60
-
-        if hours > 0 {
-            return String(format: "%d:%02d:%02d", hours, minutes, secs)
-        } else {
-            return String(format: "%d:%02d", minutes, secs)
-        }
     }
 
     private func formatDurationLabel(_ seconds: Double) -> String {

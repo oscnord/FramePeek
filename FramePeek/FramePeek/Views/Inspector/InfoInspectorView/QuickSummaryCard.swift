@@ -33,11 +33,13 @@ struct SummaryItem: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .frame(width: 14)
+                .unredacted()
 
             VStack(alignment: .leading, spacing: 1) {
                 Text(label)
                     .font(.caption2)
                     .foregroundStyle(.tertiary)
+                    .unredacted()
                 Text(value)
                     .font(.caption)
                     .fontWeight(.medium)

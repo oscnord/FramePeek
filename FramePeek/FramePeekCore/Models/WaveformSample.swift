@@ -16,14 +16,3 @@ public struct WaveformSample: Identifiable, Codable, Sendable {
         self.maxAmplitude = maxAmplitude
     }
 }
-
-/// Progressive update during waveform extraction
-public struct WaveformUpdate: Sendable {
-    public let appendedSamples: [WaveformSample]
-    public let isFinished: Bool
-    
-    public init(appendedSamples: [WaveformSample], isFinished: Bool) {
-        self.appendedSamples = appendedSamples
-        self.isFinished = isFinished
-    }
-}

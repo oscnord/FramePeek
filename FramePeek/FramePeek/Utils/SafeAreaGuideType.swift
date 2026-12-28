@@ -117,15 +117,6 @@ enum SafeAreaGuideType: String, CaseIterable, Identifiable, Codable {
         }
     }
     
-    /// Whether this guide is a broadcast safe type
-    var isBroadcastSafe: Bool {
-        switch self {
-        case .titleSafe, .actionSafe:
-            return true
-        default:
-            return false
-        }
-    }
     
     /// Whether this guide is an aspect ratio type
     var isAspectRatio: Bool {

@@ -5,16 +5,11 @@ import Observation
 // MARK: - Cache Configuration
 
 private enum CacheConfig {
-    static let version = 1
-    static let waveformVersion = 4 // Bumped - new Accelerate-based waveform extractor
+    static let waveformVersion = 5
     static let maxCacheSizeBytes: Int64 = 1_073_741_824 // 1 GB
     static let cacheDirectoryName = "FramePeek"
     static let waveformSubdirectory = "Waveforms"
-    static let gopSubdirectory = "GOPAnalysis"
-    static let gopFrameDetailSubdirectory = "GOPFrameDetails"
     static let waveformFileExtension = "waveform"
-    static let gopFileExtension = "gop"
-    static let gopFrameDetailExtension = "gopframes"
 }
 
 // MARK: - Generic In-Memory LRU
@@ -65,45 +60,7 @@ public struct LRUCache<Key: Hashable, Value> {
 public struct CachedWaveformData: Codable {
     public let version: Int
     public let samples: [WaveformSample]
-    public let isPartial: Bool
-    public let partialDurationSeconds: Double?
     public let createdAt: Date
-}
-
-public struct CachedGOPData: Codable {
-    public let version: Int
-    public let segments: [CachedGOPSegment]
-    public let isPartial: Bool
-    public let partialDurationSeconds: Double?
-    public let createdAt: Date
-    // Additional fields for full GOPAnalysisResult reconstruction
-    public let isPreview: Bool
-    public let scannedUntilSeconds: Double
-    public let structureType: GOPStructureType
-    public let representativeGOPIndex: Int?  // Index into segments array
-}
-
-/// Simplified GOP segment for caching (without non-Codable properties)
-public struct CachedGOPSegment: Codable {
-    public let startTime: Double
-    public let endTime: Double
-    public let frameCount: Int?
-    public let frames: [CachedFrameInfo]?
-}
-
-/// Per-GOP frame detail cache (lightweight, keyed by video hash + segment time range)
-public struct CachedGOPFrameDetails: Codable {
-    public let version: Int
-    public let segmentStartTime: Double
-    public let segmentEndTime: Double
-    public let frames: [CachedFrameInfo]
-    public let createdAt: Date
-}
-
-public struct CachedFrameInfo: Codable {
-    public let time: Double
-    public let type: String // "I", "P", "B", "?"
-    public let size: Int64?
 }
 
 // MARK: - Cache Manager
@@ -127,14 +84,6 @@ public final class CacheManager {
         cacheBaseURL?.appendingPathComponent(CacheConfig.waveformSubdirectory)
     }
 
-    private var gopCacheURL: URL? {
-        cacheBaseURL?.appendingPathComponent(CacheConfig.gopSubdirectory)
-    }
-
-    private var gopFrameDetailCacheURL: URL? {
-        cacheBaseURL?.appendingPathComponent(CacheConfig.gopFrameDetailSubdirectory)
-    }
-
     private init() {
         createCacheDirectoriesIfNeeded()
         Task {
@@ -145,20 +94,20 @@ public final class CacheManager {
     // MARK: - Directory Management
 
     private func createCacheDirectoriesIfNeeded() {
-        guard let waveformURL = waveformCacheURL,
-              let gopURL = gopCacheURL,
-              let gopFrameDetailURL = gopFrameDetailCacheURL else { return }
+        guard let cacheBaseURL, let waveformCacheURL else { return }
+        try? fileManager.createDirectory(at: waveformCacheURL, withIntermediateDirectories: true)
 
-        try? fileManager.createDirectory(at: waveformURL, withIntermediateDirectories: true)
-        try? fileManager.createDirectory(at: gopURL, withIntermediateDirectories: true)
-        try? fileManager.createDirectory(at: gopFrameDetailURL, withIntermediateDirectories: true)
+        // Written by versions up to 1.5
+        for name in ["GOPAnalysis", "GOPFrameDetails"] {
+            try? fileManager.removeItem(at: cacheBaseURL.appendingPathComponent(name))
+        }
     }
 
     // MARK: - Cache Key Generation
 
     /// Generate a unique cache key based on file path, modification date, size, and cache version
-    /// For waveform caches, use waveformVersion to allow separate invalidation
-    public func cacheKey(for url: URL, useWaveformVersion: Bool = false) async -> String? {
+    public func cacheKey(for url: URL) async -> String? {
+        let url = url.resolvingSymlinksInPath()
         do {
             let resourceValues = try url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
             guard let modDate = resourceValues.contentModificationDate,
@@ -166,8 +115,7 @@ public final class CacheManager {
                 return nil
             }
 
-            let version = useWaveformVersion ? CacheConfig.waveformVersion : CacheConfig.version
-            let input = "\(url.path)|\(modDate.timeIntervalSince1970)|\(fileSize)|\(version)"
+            let input = "\(url.path)|\(modDate.timeIntervalSince1970)|\(fileSize)|\(CacheConfig.waveformVersion)"
             let hash = SHA256.hash(data: Data(input.utf8))
             return hash.compactMap { String(format: "%02x", $0) }.joined()
         } catch {
@@ -178,7 +126,7 @@ public final class CacheManager {
     // MARK: - Waveform Cache
 
     public func loadWaveformCache(for url: URL) async -> CachedWaveformData? {
-        guard let key = await cacheKey(for: url, useWaveformVersion: true),
+        guard let key = await cacheKey(for: url),
               let cacheURL = waveformCacheURL else { return nil }
 
         let fileURL = cacheURL.appendingPathComponent("\(key).\(CacheConfig.waveformFileExtension)")
@@ -201,20 +149,13 @@ public final class CacheManager {
         }
     }
 
-    public func saveWaveformCache(
-        for url: URL,
-        samples: [WaveformSample],
-        isPartial: Bool = false,
-        partialDurationSeconds: Double? = nil
-    ) async {
-        guard let key = await cacheKey(for: url, useWaveformVersion: true),
+    public func saveWaveformCache(for url: URL, samples: [WaveformSample]) async {
+        guard let key = await cacheKey(for: url),
               let cacheURL = waveformCacheURL else { return }
 
         let cached = CachedWaveformData(
             version: CacheConfig.waveformVersion,
             samples: samples,
-            isPartial: isPartial,
-            partialDurationSeconds: partialDurationSeconds,
             createdAt: Date.now
         )
 
@@ -225,155 +166,6 @@ public final class CacheManager {
             await enforceLimitAndRecalculateSize()
         } catch {
             // Cache write failed - not critical
-        }
-    }
-
-    // MARK: - GOP Cache
-
-    public func loadGOPCache(for url: URL) async -> CachedGOPData? {
-        guard let key = await cacheKey(for: url),
-              let cacheURL = gopCacheURL else { return nil }
-
-        let fileURL = cacheURL.appendingPathComponent("\(key).\(CacheConfig.gopFileExtension)")
-
-        guard fileManager.fileExists(atPath: fileURL.path) else { return nil }
-
-        do {
-            let cached = try await Self.readPlist(CachedGOPData.self, from: fileURL)
-
-            // Version check
-            guard cached.version == CacheConfig.version else {
-                try? fileManager.removeItem(at: fileURL)
-                return nil
-            }
-
-            return cached
-        } catch {
-            try? fileManager.removeItem(at: fileURL)
-            return nil
-        }
-    }
-
-    public func saveGOPCache(
-        for url: URL,
-        segments: [GOPSegment],
-        isPartial: Bool = false,
-        partialDurationSeconds: Double? = nil,
-        isPreview: Bool = false,
-        scannedUntilSeconds: Double = 0,
-        structureType: GOPStructureType = .unknown,
-        representativeGOPIndex: Int? = nil
-    ) async {
-        guard let key = await cacheKey(for: url),
-              let cacheURL = gopCacheURL else { return }
-
-        // Convert to cacheable format
-        let cachedSegments = segments.map { segment in
-            CachedGOPSegment(
-                startTime: segment.startTime,
-                endTime: segment.endTime,
-                frameCount: segment.frameCount,
-                frames: segment.frames?.map { frame in
-                    CachedFrameInfo(time: frame.time, type: frame.type.rawValue, size: frame.size)
-                }
-            )
-        }
-
-        let cached = CachedGOPData(
-            version: CacheConfig.version,
-            segments: cachedSegments,
-            isPartial: isPartial,
-            partialDurationSeconds: partialDurationSeconds,
-            createdAt: Date.now,
-            isPreview: isPreview,
-            scannedUntilSeconds: scannedUntilSeconds,
-            structureType: structureType,
-            representativeGOPIndex: representativeGOPIndex
-        )
-
-        let fileURL = cacheURL.appendingPathComponent("\(key).\(CacheConfig.gopFileExtension)")
-
-        do {
-            try await Self.writePlist(cached, to: fileURL)
-            await enforceLimitAndRecalculateSize()
-        } catch {
-            // Cache write failed - not critical
-        }
-    }
-
-    // MARK: - GOP Frame Detail Cache
-
-    /// Generate a cache key for a specific GOP segment within a video file
-    private func gopFrameDetailKey(videoKey: String, startTime: Double, endTime: Double) -> String {
-        let timeKey = String(format: "%.4f_%.4f", startTime, endTime)
-        return "\(videoKey)_\(timeKey)"
-    }
-
-    /// Load cached frame details for a specific GOP segment
-    public func loadGOPFrameDetails(for url: URL, startTime: Double, endTime: Double) async -> [FrameInfo]? {
-        guard let cacheURL = gopFrameDetailCacheURL,
-              let key = await cacheKey(for: url) else { return nil }
-
-        let detailKey = gopFrameDetailKey(videoKey: key, startTime: startTime, endTime: endTime)
-        let fileURL = cacheURL.appendingPathComponent("\(detailKey).\(CacheConfig.gopFrameDetailExtension)")
-
-        guard fileManager.fileExists(atPath: fileURL.path) else { return nil }
-
-        do {
-            let cached = try await Self.readPlist(CachedGOPFrameDetails.self, from: fileURL)
-            guard cached.version == CacheConfig.version else { return nil }
-
-            return cached.frames.map { cachedFrame in
-                FrameInfo(
-                    time: cachedFrame.time,
-                    type: FrameType(rawValue: cachedFrame.type) ?? .unknown,
-                    size: cachedFrame.size
-                )
-            }
-        } catch {
-            return nil
-        }
-    }
-
-    /// Save frame details for a specific GOP segment to disk
-    public func saveGOPFrameDetails(for url: URL, startTime: Double, endTime: Double, frames: [FrameInfo]) async {
-        guard let cacheURL = gopFrameDetailCacheURL,
-              let key = await cacheKey(for: url) else { return }
-
-        let detailKey = gopFrameDetailKey(videoKey: key, startTime: startTime, endTime: endTime)
-        let fileURL = cacheURL.appendingPathComponent("\(detailKey).\(CacheConfig.gopFrameDetailExtension)")
-
-        let cached = CachedGOPFrameDetails(
-            version: CacheConfig.version,
-            segmentStartTime: startTime,
-            segmentEndTime: endTime,
-            frames: frames.map { CachedFrameInfo(time: $0.time, type: $0.type.rawValue, size: $0.size) },
-            createdAt: Date()
-        )
-
-        do {
-            try await Self.writePlist(cached, to: fileURL)
-            await enforceLimitAndRecalculateSize()
-        } catch {
-            // Cache write failed - not critical
-        }
-    }
-
-    /// Convert cached GOP data back to GOPSegment array
-    public func convertCachedGOPSegments(_ cached: [CachedGOPSegment]) -> [GOPSegment] {
-        cached.map { cachedSegment in
-            GOPSegment(
-                startTime: cachedSegment.startTime,
-                endTime: cachedSegment.endTime,
-                frameCount: cachedSegment.frameCount,
-                frames: cachedSegment.frames?.map { cachedFrame in
-                    FrameInfo(
-                        time: cachedFrame.time,
-                        type: FrameType(rawValue: cachedFrame.type) ?? .unknown,
-                        size: cachedFrame.size
-                    )
-                }
-            )
         }
     }
 
@@ -404,10 +196,7 @@ public final class CacheManager {
     }
 
     private func cacheDirectories() -> [URL]? {
-        guard let waveformURL = waveformCacheURL,
-              let gopURL = gopCacheURL,
-              let gopFrameDetailURL = gopFrameDetailCacheURL else { return nil }
-        return [waveformURL, gopURL, gopFrameDetailURL]
+        waveformCacheURL.map { [$0] }
     }
 
     private nonisolated static func enforceLimitAndMeasure(directories: [URL], fileManager: FileManager) -> Int64 {
@@ -479,34 +268,8 @@ public final class CacheManager {
         if let waveformURL = waveformCacheURL {
             try? fileManager.removeItem(at: waveformURL)
         }
-        if let gopURL = gopCacheURL {
-            try? fileManager.removeItem(at: gopURL)
-        }
-        if let gopFrameDetailURL = gopFrameDetailCacheURL {
-            try? fileManager.removeItem(at: gopFrameDetailURL)
-        }
 
         createCacheDirectoriesIfNeeded()
-        await recalculateCacheSize()
-    }
-
-    public func clearWaveformCache() async {
-        if let waveformURL = waveformCacheURL {
-            try? fileManager.removeItem(at: waveformURL)
-            try? fileManager.createDirectory(at: waveformURL, withIntermediateDirectories: true)
-        }
-        await recalculateCacheSize()
-    }
-
-    public func clearGOPCache() async {
-        if let gopURL = gopCacheURL {
-            try? fileManager.removeItem(at: gopURL)
-            try? fileManager.createDirectory(at: gopURL, withIntermediateDirectories: true)
-        }
-        if let gopFrameDetailURL = gopFrameDetailCacheURL {
-            try? fileManager.removeItem(at: gopFrameDetailURL)
-            try? fileManager.createDirectory(at: gopFrameDetailURL, withIntermediateDirectories: true)
-        }
         await recalculateCacheSize()
     }
 

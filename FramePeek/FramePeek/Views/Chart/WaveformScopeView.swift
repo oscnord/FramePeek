@@ -4,48 +4,23 @@ import FramePeekCore
 /// Traditional broadcast-style waveform scope view
 /// Shows luminance distribution across horizontal position
 struct WaveformScopeView: View {
-    let waveformData: WaveformData?
+    let waveformData: WaveformData
     let scale: WaveformScale
     let isHDR: Bool
     let height: CGFloat
 
-    @State private var showInfoPopover: Bool = false
-    
-    init(
-        waveformData: WaveformData?,
-        scale: WaveformScale = .percentage,
-        isHDR: Bool = false,
-        height: CGFloat = 200
-    ) {
-        self.waveformData = waveformData
-        self.scale = scale
-        self.isHDR = isHDR
-        self.height = height
-    }
-    
     var body: some View {
         VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
             headerView
             
-            if let data = waveformData {
-                ZStack {
-                    WaveformScopeLayer(data: data, scale: scale, isHDR: isHDR)
-                    WaveformHoverOverlay(data: data, scale: scale, isHDR: isHDR)
-                }
-                .frame(height: height)
-            } else {
-                emptyStateView
+            ZStack {
+                WaveformScopeLayer(data: waveformData, scale: scale, isHDR: isHDR)
+                WaveformHoverOverlay(data: waveformData, scale: scale, isHDR: isHDR)
             }
+            .frame(height: height)
         }
         .padding(DesignSystem.Padding.md)
-        .background(
-            RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.large, style: .continuous)
-                .fill(DesignSystem.Materials.ultraThin)
-                .overlay(
-                    RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.large, style: .continuous)
-                        .strokeBorder(.separator.opacity(0.3), lineWidth: DesignSystem.Borders.thin)
-                )
-        )
+        .tile(radius: DesignSystem.CornerRadius.large, border: .separator.opacity(0.3))
     }
     
     private var headerView: some View {
@@ -54,85 +29,29 @@ struct WaveformScopeView: View {
                 .font(.subheadline)
                 .fontWeight(.medium)
             
-            Button {
-                showInfoPopover.toggle()
-            } label: {
-                Image(systemName: "info.circle")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+            InfoButton {
+                InfoText(title: "Waveform Scope", width: 280) {
+                    InfoTopic("X-Axis", "Horizontal position in the frame, from left to right edge.")
+                    InfoTopic("Y-Axis", "Brightness levels. 0% is black, 100% is peak white. Values above 100 IRE indicate super-whites.")
+                    InfoTopic("Usage", "Check exposure and broadcast-safe limits. Clipping appears as flat lines at top or bottom.")
+                }
             }
-            .buttonStyle(.plain)
-            .popover(isPresented: $showInfoPopover, arrowEdge: .top) {
-                waveformInfoContent
-            }
+            .padding(-DesignSystem.Padding.xs)
             
             Spacer()
 
             scaleLabel
         }
     }
-    
-    private var waveformInfoContent: some View {
-        VStack(alignment: .leading, spacing: DesignSystem.Spacing.md) {
-            Text("Waveform Scope")
-                .font(.headline)
-            
-            VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
-                Text("X-Axis")
-                    .font(.subheadline)
-                    .fontWeight(.medium)
-                Text("Horizontal position in the frame, from left to right edge.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                
-                Text("Y-Axis")
-                    .font(.subheadline)
-                    .fontWeight(.medium)
-                    .padding(.top, DesignSystem.Padding.xs)
-                Text("Brightness levels. 0% is black, 100% is peak white. Values above 100 IRE indicate super-whites.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                
-                Text("Usage")
-                    .font(.subheadline)
-                    .fontWeight(.medium)
-                    .padding(.top, DesignSystem.Padding.xs)
-                Text("Check exposure and broadcast-safe limits. Clipping appears as flat lines at top or bottom.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .padding(DesignSystem.Padding.lg)
-        .frame(width: 280, alignment: .leading)
-    }
-    
+
     private var scaleLabel: some View {
         Text(scale.displayName)
             .font(.caption2)
             .foregroundStyle(DesignSystem.Colors.Semantic.secondary)
             .padding(.horizontal, DesignSystem.Padding.xs)
             .padding(.vertical, 2)
-            .background(
-                RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.small, style: .continuous)
-                    .fill(Color.secondary.opacity(0.1))
-            )
+            .tinted(.secondary)
     }
-    
-    private var emptyStateView: some View {
-        VStack {
-            Image(systemName: "waveform.path")
-                .font(.largeTitle)
-                .foregroundStyle(DesignSystem.Colors.Semantic.secondary.opacity(0.5))
-            Text("No waveform data")
-                .font(.caption)
-                .foregroundStyle(DesignSystem.Colors.Semantic.secondary)
-        }
-        .frame(maxWidth: .infinity, minHeight: height)
-    }
-    
 }
 
 // MARK: - Static Scope Layer
@@ -156,22 +75,21 @@ private struct WaveformScopeLayer: View {
     }
 
     private func drawWaveform(context: GraphicsContext, size: CGSize, data: WaveformData) {
-        let columnCount = data.columns.count
-        let levelCount = data.columns.first?.count ?? 256
-
-        guard columnCount > 0 && levelCount > 0 else { return }
+        let columnCount = data.columnCount
+        guard columnCount > 0 else { return }
 
         let columnWidth = size.width / CGFloat(columnCount)
 
         // Draw each column
-        for (colIndex, column) in data.columns.enumerated() {
-            let x = CGFloat(colIndex) * columnWidth
+        for column in 0..<columnCount {
+            let x = CGFloat(column) * columnWidth
 
-            for (levelIndex, intensity) in column.enumerated() {
+            for level in 0..<WaveformData.levelCount {
+                let intensity = data.intensity(column: column, level: level)
                 guard intensity > 0.001 else { continue }
 
                 // Y position (0 at bottom, max at top)
-                let normalizedY = 1.0 - (CGFloat(levelIndex) / CGFloat(levelCount - 1))
+                let normalizedY = 1.0 - (CGFloat(level) / CGFloat(WaveformData.levelCount - 1))
                 let y = normalizedY * size.height
 
                 // Color based on intensity (green phosphor look)
@@ -284,8 +202,8 @@ private struct WaveformHoverOverlay: View {
                 .contentShape(Rectangle())
                 .overlay(
                     Canvas { context, size in
-                        guard let col = hoveredColumn, data.columns.count > 0 else { return }
-                        let columnWidth = size.width / CGFloat(data.columns.count)
+                        guard let col = hoveredColumn, data.columnCount > 0 else { return }
+                        let columnWidth = size.width / CGFloat(data.columnCount)
                         let x = CGFloat(col) * columnWidth
                         var path = Path()
                         path.move(to: CGPoint(x: x, y: 0))
@@ -318,7 +236,7 @@ private struct WaveformHoverOverlay: View {
     }
 
     private func updateHover(at location: CGPoint, in size: CGSize) {
-        let columnCount = data.columns.count
+        let columnCount = data.columnCount
         guard columnCount > 0 else { return }
 
         let column = Int(location.x / size.width * CGFloat(columnCount))
@@ -342,19 +260,4 @@ private struct WaveformHoverOverlay: View {
             return String(format: "%.2f", level * 4)
         }
     }
-}
-
-// MARK: - Preview
-
-#Preview {
-    VStack {
-        WaveformScopeView(
-            waveformData: nil,
-            scale: .percentage,
-            isHDR: false,
-            height: 200
-        )
-    }
-    .padding()
-    .frame(width: 400, height: 300)
 }

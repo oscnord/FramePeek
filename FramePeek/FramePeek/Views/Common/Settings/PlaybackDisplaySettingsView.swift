@@ -37,16 +37,7 @@ struct PlaybackDisplaySettingsView: View {
 
                     Divider()
 
-                    HStack {
-                        Text("Maximum Count")
-                            .frame(width: 140, alignment: .leading)
-                        Spacer()
-                        Stepper(value: $maxThumbnails, in: 50...500, step: 50) {
-                            Text("\(maxThumbnails)")
-                                .monospacedDigit()
-                                .frame(minWidth: 80, alignment: .trailing)
-                        }
-                    }
+                    StepperRow(title: "Maximum Count", value: $maxThumbnails, range: 50...500, step: 50, text: maxThumbnails.formatted())
 
                     Divider()
 
@@ -116,7 +107,7 @@ struct PlaybackDisplaySettingsView: View {
             VStack(alignment: .leading, spacing: DesignSystem.Spacing.md) {
                 shortcutRow(keys: ["←"], description: "Step back one frame")
                 shortcutRow(keys: ["→"], description: "Step forward one frame")
-                shortcutRow(keys: ["G"], description: "Toggle safe area guides menu")
+                shortcutRow(keys: ["G"], description: "Show or hide safe area guides")
             }
         }
     }
@@ -125,19 +116,7 @@ struct PlaybackDisplaySettingsView: View {
         HStack {
             HStack(spacing: 2) {
                 ForEach(keys, id: \.self) { key in
-                    Text(key)
-                        .font(.system(size: 11, weight: .medium, design: .rounded))
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 3)
-                        .background {
-                            RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                .fill(Color(nsColor: .controlBackgroundColor))
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                        .strokeBorder(Color(nsColor: .separatorColor).opacity(0.5), lineWidth: 0.5)
-                                )
-                        }
+                    KeyCap(key: key)
                 }
             }
             .frame(width: 50, alignment: .leading)

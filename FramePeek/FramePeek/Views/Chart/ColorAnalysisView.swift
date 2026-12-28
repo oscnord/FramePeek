@@ -1,5 +1,4 @@
 import SwiftUI
-import Charts
 import AVFoundation
 import FramePeekCore
 
@@ -11,19 +10,12 @@ struct ColorAnalysisView: View {
     @AppStorage("vectorscopeShowReferenceBoxes") private var showReferenceBoxes: Bool = true
     @AppStorage("generateWaveformData") private var generateWaveformData: Bool = true
     @AppStorage("generateVectorscopeData") private var generateVectorscopeData: Bool = true
-    
-
 
     private var displaySamples: [ColorSample] {
-        let filteredSamples: [ColorSample]
-        if let range = viewModel.visibleTimeRange {
-            filteredSamples = viewModel.colorSamples.filter { range.contains($0.time) }
-        } else {
-            filteredSamples = viewModel.colorSamples
-        }
-        return filteredSamples
+        guard let range = viewModel.visibleTimeRange else { return viewModel.colorSamples }
+        return viewModel.colorSamples.filter { range.contains($0.time) }
     }
-    
+
     private var waveformScale: WaveformScale {
         WaveformScale(rawValue: waveformScaleRaw) ?? .percentage
     }
@@ -44,46 +36,6 @@ struct ColorAnalysisView: View {
         viewModel.aggregatedColorStats
     }
 
-    @State private var cachedAggregatedHistogram: ColorHistogram?
-    @State private var lastHistogramInputHash: Int = 0
-
-    private var histogramInputHash: Int {
-        var hasher = Hasher()
-        hasher.combine(viewModel.colorAnalysis.count)
-        hasher.combine(viewModel.visibleTimeRange?.lowerBound)
-        hasher.combine(viewModel.visibleTimeRange?.upperBound)
-        return hasher.finalize()
-    }
-
-    private func recomputeAggregatedHistogram() {
-        let samplesWithHist = displaySamples.compactMap { $0.histogram }
-        guard !samplesWithHist.isEmpty else {
-            cachedAggregatedHistogram = nil
-            lastHistogramInputHash = histogramInputHash
-            return
-        }
-
-        var redSum = Array(repeating: 0.0, count: 256)
-        var greenSum = Array(repeating: 0.0, count: 256)
-        var blueSum = Array(repeating: 0.0, count: 256)
-
-        for hist in samplesWithHist {
-            for i in 0..<256 {
-                redSum[i] += hist.red[i]
-                greenSum[i] += hist.green[i]
-                blueSum[i] += hist.blue[i]
-            }
-        }
-
-        let count = Double(samplesWithHist.count)
-        cachedAggregatedHistogram = ColorHistogram(
-            red: redSum.map { $0 / count },
-            green: greenSum.map { $0 / count },
-            blue: blueSum.map { $0 / count }
-        )
-        lastHistogramInputHash = histogramInputHash
-    }
-
     var body: some View {
         if viewModel.isFileUnanalyzable {
             EmptyView()
@@ -99,33 +51,11 @@ struct ColorAnalysisView: View {
                     contentSection
                 }
             }
-            .background(
-                RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.xlarge, style: .continuous)
-                    .fill(DesignSystem.Materials.thin)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.xlarge, style: .continuous)
-                            .strokeBorder(.separator.opacity(0.35), lineWidth: DesignSystem.Borders.thin)
-                    )
-            )
+            .card()
             .padding(DesignSystem.Padding.lg)
             .task {
                 // Detect HDR type when view appears
                 await viewModel.detectHDRType()
-            }
-            .onAppear {
-                recomputeAggregatedHistogram()
-            }
-            .onChange(of: viewModel.colorAnalysis.count) { _, _ in
-                let hash = histogramInputHash
-                if hash != lastHistogramInputHash {
-                    recomputeAggregatedHistogram()
-                }
-            }
-            .onChange(of: viewModel.visibleTimeRange) { _, _ in
-                let hash = histogramInputHash
-                if hash != lastHistogramInputHash {
-                    recomputeAggregatedHistogram()
-                }
             }
         }
     }
@@ -194,22 +124,11 @@ struct ColorAnalysisView: View {
     }
 
     private var emptySection: some View {
-        VStack(spacing: DesignSystem.Spacing.md) {
-            Image(systemName: "waveform.and.magnifyingglass")
-                .font(.largeTitle)
-                .foregroundStyle(DesignSystem.Colors.Semantic.secondary.opacity(0.5))
-            
-            Text("Click Analyze to start color analysis")
-                .font(.subheadline)
-                .foregroundStyle(DesignSystem.Colors.Semantic.secondary)
-            
-            if generateWaveformData || generateVectorscopeData {
-                Text("Includes waveform, vectorscope, and color metrics")
-                    .font(.caption)
-                    .foregroundStyle(DesignSystem.Colors.Semantic.secondary.opacity(0.7))
-            }
-        }
-        .frame(maxWidth: .infinity)
+        EmptyState(
+            icon: "waveform.and.magnifyingglass",
+            title: "Click Analyze to start color analysis",
+            hint: generateWaveformData || generateVectorscopeData ? "Includes waveform, vectorscope, and color metrics" : nil
+        )
         .padding(.vertical, DesignSystem.Padding.xxl)
     }
 
@@ -250,8 +169,7 @@ struct ColorAnalysisView: View {
     private func colorMetricsSection(stats: AggregatedColorStats) -> some View {
         VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
             Text("Color Metrics")
-                .font(.subheadline)
-                .fontWeight(.semibold)
+                .font(.sectionTitle)
                 .foregroundStyle(.primary)
 
             LazyVGrid(columns: [
@@ -260,40 +178,38 @@ struct ColorAnalysisView: View {
                 GridItem(.flexible()),
                 GridItem(.flexible())
             ], spacing: DesignSystem.Spacing.md) {
-                ColorSummaryItem(
-                    label: String(localized: "Luminance"),
+                MetricTile(
+                    title: String(localized: "Luminance"),
                     value: String(format: "%.1f%%", stats.luminanceAvg * 100),
-                    icon: "sun.max",
-                    detail: String(format: String(localized: "%.0f%% - %.0f%%"), stats.luminanceMin * 100, stats.luminanceMax * 100)
+                    detail: String(format: String(localized: "%.0f%% - %.0f%%"), stats.luminanceMin * 100, stats.luminanceMax * 100),
+                    icon: "sun.max"
                 )
                 
-                ColorSummaryItem(
-                    label: String(localized: "Contrast"),
+                MetricTile(
+                    title: String(localized: "Contrast"),
                     value: formatContrastRatio(stats.contrastRatio),
-                    icon: "circle.lefthalf.filled",
-                    detail: nil
+                    icon: "circle.lefthalf.filled"
                 )
                 
-                ColorSummaryItem(
-                    label: String(localized: "Saturation"),
+                MetricTile(
+                    title: String(localized: "Saturation"),
                     value: String(format: "%.0f%%", stats.saturationAvg * 100),
-                    icon: "paintpalette",
-                    detail: nil
+                    icon: "paintpalette"
                 )
                 
                 if let cctAvg = stats.cctAvg, !isHDRContent {
-                    ColorSummaryItem(
-                        label: String(localized: "CCT"),
+                    MetricTile(
+                        title: String(localized: "CCT"),
                         value: String(format: "%.0f K", cctAvg),
-                        icon: "thermometer",
-                        detail: cctDescription(cctAvg)
+                        detail: cctDescription(cctAvg),
+                        icon: "thermometer"
                     )
                 } else {
-                    ColorSummaryItem(
-                        label: String(localized: "CCT"),
+                    MetricTile(
+                        title: String(localized: "CCT"),
                         value: isHDRContent ? "N/A" : "-",
-                        icon: "thermometer",
-                        detail: isHDRContent ? String(localized: "HDR") : nil
+                        detail: isHDRContent ? String(localized: "HDR") : nil,
+                        icon: "thermometer"
                     )
                 }
             }
@@ -321,39 +237,73 @@ struct ColorAnalysisView: View {
             return String(localized: "Cool")
         }
     }
-    
-    private func scopeDisabledView(type: String) -> some View {
-        VStack(spacing: DesignSystem.Spacing.sm) {
-            Image(systemName: "gear")
-                .font(.title2)
-                .foregroundStyle(DesignSystem.Colors.Semantic.secondary.opacity(0.5))
-            Text("\(type) generation is disabled in settings")
-                .font(.caption)
-                .foregroundStyle(DesignSystem.Colors.Semantic.secondary)
-        }
-        .frame(maxWidth: .infinity)
-        .frame(height: 150)
-    }
 
     private var chartsSection: some View {
-        VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
+        let samples = displaySamples
+        let timeRange = (samples.first?.time ?? 0)...(samples.last?.time ?? 1)
+
+        return VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
             Text("Timeline")
-                .font(.subheadline)
-                .fontWeight(.semibold)
-            
-            VStack(spacing: DesignSystem.Spacing.md) {
-                BrightnessChartView(samples: displaySamples, frameRate: viewModel.effectiveFPS)
-                    .overlay(alignment: .topTrailing) {
-                        if isHDRContent {
-                            hdrChartWarning
-                        }
+                .font(.sectionTitle)
+
+            VStack(spacing: DesignSystem.Spacing.md * 3) {
+                ColorTimelineChart(
+                    title: "Brightness",
+                    points: samples.map { .init(time: $0.time, value: $0.brightness) },
+                    timeRange: timeRange,
+                    valueRange: 0...1,
+                    color: .yellow,
+                    label: { $0.formatted(.number.precision(.fractionLength(2))) }
+                )
+                .overlay(alignment: .topTrailing) {
+                    if isHDRContent {
+                        hdrChartWarning
                     }
-                
+                }
+
                 if !isHDRContent {
-                    ColorTemperatureChartView(samples: displaySamples, frameRate: viewModel.effectiveFPS)
+                    temperatureChart(samples, timeRange: timeRange)
                 }
             }
         }
+    }
+
+    @ViewBuilder
+    private func temperatureChart(_ samples: [ColorSample], timeRange: ClosedRange<Double>) -> some View {
+        let points = samples.compactMap { sample in
+            sample.colorTemperature.map { ColorTimelineChart.Point(time: sample.time, value: $0) }
+        }
+
+        if points.isEmpty {
+            VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
+                Text("Color Temperature")
+                    .font(.sectionTitle)
+                Text("No color temperature data available")
+                    .font(.caption)
+                    .foregroundStyle(DesignSystem.Colors.Semantic.secondary)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 150)
+            }
+        } else {
+            ColorTimelineChart(
+                title: "Color Temperature",
+                points: points,
+                timeRange: timeRange,
+                valueRange: temperatureRange(of: points),
+                color: DesignSystem.Colors.Chart.primary,
+                label: { "\(Int($0))K" }
+            )
+        }
+    }
+
+    /// Leaves out the extremes, unless there is nothing else
+    private func temperatureRange(of points: [ColorTimelineChart.Point]) -> ClosedRange<Double> {
+        let values = points.map(\.value)
+        guard let lowest = values.min(), let highest = values.max() else { return 3000...8000 }
+        let padding = max((highest - lowest) * 0.1, 50)
+        let range = (lowest - padding)...(highest + padding)
+        let usual = range.clamped(to: 2500...10000)
+        return usual.lowerBound < usual.upperBound ? usual : range
     }
 
     // MARK: - Subviews
@@ -364,8 +314,7 @@ struct ColorAnalysisView: View {
                 .foregroundStyle(.orange)
             VStack(alignment: .leading, spacing: 2) {
                 Text(isDolbyVision ? String(localized: "Dolby Vision Content") : String(localized: "HDR Content"))
-                    .font(.subheadline)
-                    .fontWeight(.semibold)
+                    .font(.sectionTitle)
                 Text(String(localized: "Some analysis features are limited. Color temperature is unavailable. Scopes show tone-mapped representation."))
                     .font(.caption)
                     .foregroundStyle(DesignSystem.Colors.Semantic.secondary)
@@ -380,14 +329,7 @@ struct ColorAnalysisView: View {
             Spacer()
         }
         .padding(DesignSystem.Padding.md)
-        .background(
-            RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.large, style: .continuous)
-                .fill(.orange.opacity(0.1))
-                .overlay(
-                    RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.large, style: .continuous)
-                        .strokeBorder(.orange.opacity(0.3), lineWidth: DesignSystem.Borders.thin)
-                )
-        )
+        .tinted(.orange, radius: DesignSystem.CornerRadius.large, border: 0.3)
     }
 
     private var hdrChartWarning: some View {
@@ -396,201 +338,5 @@ struct ColorAnalysisView: View {
             .foregroundStyle(.orange.opacity(0.7))
             .padding(DesignSystem.Padding.xs)
             .help(String(localized: "Data from tone-mapped representation"))
-    }
-}
-
-// MARK: - Scopes Section
-
-private struct ScopesSectionView: View {
-    var viewModel: FramePeekViewModel
-    var playerManager: PlayerViewModelManager
-    let waveformScale: WaveformScale
-    let showReferenceBoxes: Bool
-    let generateWaveformData: Bool
-    let generateVectorscopeData: Bool
-    let isHDRContent: Bool
-    let isDolbyVision: Bool
-
-    /// The time to use for scope display - playback time takes priority, falls back to visible range center
-    private var currentScopeTime: Double? {
-        if let playbackTime = playerManager.currentPlaybackTime {
-            return playbackTime
-        }
-        if let range = viewModel.visibleTimeRange {
-            return (range.lowerBound + range.upperBound) / 2
-        }
-        return nil
-    }
-
-    /// The frame analysis to display in scopes - based on current time or latest
-    private var currentFrameAnalysis: FrameColorAnalysis? {
-        if let time = currentScopeTime {
-            return viewModel.frameAnalysisAtTime(time)
-        }
-        return viewModel.colorAnalysis.last
-    }
-
-    /// Waveform data for the current frame
-    private var currentWaveformData: WaveformData? {
-        currentFrameAnalysis?.waveformData
-    }
-
-    /// Vectorscope data for the current frame
-    private var currentVectorscopeData: VectorscopeData? {
-        currentFrameAnalysis?.vectorscopeData
-    }
-
-    /// Histogram data for the current frame
-    private var currentHistogram: ColorHistogram? {
-        currentFrameAnalysis?.histogram
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
-            // Header with time indicator
-            HStack(alignment: .firstTextBaseline, spacing: DesignSystem.Spacing.md) {
-                Text("Scopes")
-                    .font(.subheadline)
-                    .fontWeight(.semibold)
-
-                if let time = currentFrameAnalysis?.time {
-                    Text("Frame at \(formatTimeForChart(time, frameRate: viewModel.effectiveFPS))")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            }
-
-            // Side-by-side Waveform and Vectorscope
-            HStack(alignment: .top, spacing: DesignSystem.Spacing.md) {
-                // Waveform (flexible width - takes remaining space)
-                if generateWaveformData {
-                    if let waveformData = currentWaveformData {
-                        WaveformScopeView(
-                            waveformData: waveformData,
-                            scale: waveformScale,
-                            isHDR: isHDRContent,
-                            height: 200
-                        )
-                        .frame(maxWidth: .infinity)
-                    } else {
-                        scopeNoDataView(type: "Waveform")
-                            .frame(maxWidth: .infinity)
-                    }
-                }
-
-                // Vectorscope (fixed square)
-                if generateVectorscopeData {
-                    if let vectorscopeData = currentVectorscopeData {
-                        VectorscopeView(
-                            vectorscopeData: vectorscopeData,
-                            showReferenceBoxes: showReferenceBoxes,
-                            size: 200
-                        )
-                    } else {
-                        scopeNoDataView(type: "Vectorscope")
-                            .frame(width: 200, height: 200)
-                    }
-                }
-            }
-
-            // Histogram below
-            if let histogram = currentHistogram {
-                RGBHistogramView(histogram: histogram, isHDRContent: isHDRContent, isDolbyVision: isDolbyVision)
-            }
-        }
-    }
-
-    private func scopeNoDataView(type: String) -> some View {
-        VStack(spacing: DesignSystem.Spacing.sm) {
-            Image(systemName: "waveform.slash")
-                .font(.title2)
-                .foregroundStyle(DesignSystem.Colors.Semantic.secondary.opacity(0.5))
-            Text("No \(type.lowercased()) data available")
-                .font(.caption)
-                .foregroundStyle(DesignSystem.Colors.Semantic.secondary)
-        }
-        .frame(maxWidth: .infinity)
-        .frame(height: 150)
-    }
-}
-
-// MARK: - Color Summary Item with Detail
-
-struct ColorSummaryItem: View {
-    let label: String
-    let value: String
-    let icon: String
-    let detail: String?
-
-    init(label: String, value: String, icon: String, detail: String? = nil) {
-        self.label = label
-        self.value = value
-        self.icon = icon
-        self.detail = detail
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: DesignSystem.Spacing.xs) {
-                Image(systemName: icon)
-                    .font(.caption2)
-                    .foregroundStyle(DesignSystem.Colors.Semantic.secondary)
-                Text(label)
-                    .font(.caption2)
-                    .foregroundStyle(DesignSystem.Colors.Semantic.secondary)
-            }
-
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(value)
-                    .font(.system(.body, design: .monospaced))
-                    .fontWeight(.medium)
-                    .foregroundStyle(.primary)
-                if let detail = detail {
-                    Text(detail)
-                        .font(.caption2)
-                        .foregroundStyle(DesignSystem.Colors.Semantic.secondary)
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(DesignSystem.Padding.sm)
-        .background(
-            RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.medium, style: .continuous)
-                .fill(DesignSystem.Materials.ultraThin)
-        )
-    }
-}
-
-// MARK: - Skeleton View
-
-private struct ColorAnalysisSkeletonView: View {
-    var body: some View {
-        VStack(alignment: .leading, spacing: DesignSystem.Spacing.lg2) {
-            // Statistics summary skeleton
-            VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
-                SkeletonText(width: 120, height: 16)
-
-                LazyVGrid(columns: [
-                    GridItem(.flexible()),
-                    GridItem(.flexible()),
-                    GridItem(.flexible()),
-                    GridItem(.flexible())
-                ], spacing: DesignSystem.Spacing.md) {
-                    SkeletonCard(width: nil, height: 70)
-                    SkeletonCard(width: nil, height: 70)
-                    SkeletonCard(width: nil, height: 70)
-                    SkeletonCard(width: nil, height: 70)
-                }
-            }
-
-            // Scopes skeleton
-            SkeletonChart(height: 220)
-            
-            // Charts skeleton
-            VStack(spacing: DesignSystem.Spacing.md) {
-                SkeletonChart(height: 150)
-                SkeletonChart(height: 150)
-            }
-        }
     }
 }

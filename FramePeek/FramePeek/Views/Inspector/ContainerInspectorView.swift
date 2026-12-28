@@ -46,7 +46,7 @@ struct ContainerInspectorView: View {
 
                 Spacer()
 
-                Text(formatBytes(result.fileSize))
+                Text(Int64(result.fileSize).formatted(.byteCount(style: .file)))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
@@ -74,12 +74,6 @@ struct ContainerInspectorView: View {
     }
 
     // MARK: - Helpers
-
-    private func formatBytes(_ bytes: UInt64) -> String {
-        let formatter = ByteCountFormatter()
-        formatter.countStyle = .file
-        return formatter.string(fromByteCount: Int64(bytes))
-    }
 }
 
 // MARK: - Atom Row View
@@ -161,7 +155,7 @@ private struct AtomRowView: View {
                 Spacer()
 
                 // Size
-                Text(formatSize(atom.size))
+                Text(Int64(atom.size).formatted(.byteCount(style: .file)))
                     .font(.system(.caption2, design: .monospaced))
                     .foregroundStyle(.tertiary)
             }
@@ -188,18 +182,6 @@ private struct AtomRowView: View {
                     )
                 }
             }
-        }
-    }
-
-    private func formatSize(_ bytes: UInt64) -> String {
-        if bytes >= 1_000_000_000 {
-            return String(format: "%.1f GB", Double(bytes) / 1_000_000_000)
-        } else if bytes >= 1_000_000 {
-            return String(format: "%.1f MB", Double(bytes) / 1_000_000)
-        } else if bytes >= 1_000 {
-            return String(format: "%.1f KB", Double(bytes) / 1_000)
-        } else {
-            return "\(bytes) B"
         }
     }
 }

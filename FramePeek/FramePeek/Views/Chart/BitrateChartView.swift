@@ -4,7 +4,6 @@ import FramePeekCore
 
 struct BitrateChartView: View {
     var viewModel: FramePeekViewModel
-    var playerManager = PlayerViewModelManager.shared
 
     // MARK: - Cached Display Samples
 
@@ -30,23 +29,22 @@ struct BitrateChartView: View {
     // MARK: - Statistics
 
     private var statistics: BitrateChartStatistics {
-        cachedStatistics ?? BitrateChartStatistics(samples: [], rawFrames: nil, effectiveFPS: nil)
+        guard let cachedStatistics, !cachedStatistics.samples.isEmpty else {
+            return BitrateChartStatistics(samples: viewModel.samples, stats: viewModel.bitrateStats)
+        }
+        return cachedStatistics
     }
 
     private func recomputeStatistics() {
-        let inputHash = combineHashValues(viewModel.samples.count, viewModel.rawFrames.count)
+        let inputHash = combineHashValues(viewModel.samples.count, viewModel.samples.first?.id.hashValue ?? 0)
         guard inputHash != lastStatisticsInputHash else { return }
         lastStatisticsInputHash = inputHash
-        cachedStatistics = BitrateChartStatistics(
-            samples: viewModel.samples,
-            rawFrames: viewModel.rawFrames.isEmpty ? nil : viewModel.rawFrames,
-            effectiveFPS: viewModel.effectiveFPS
-        )
+        cachedStatistics = BitrateChartStatistics(samples: viewModel.samples, stats: viewModel.bitrateStats)
     }
 
     /// Recomputes downsampled display samples only when inputs change
     private func recomputeDisplaySamples() {
-        let inputHash = combineHashValues(viewModel.samples.count, viewModel.visibleTimeRange?.hashValue ?? 0)
+        let inputHash = combineHashValues(viewModel.samples.first?.id.hashValue ?? 0, viewModel.visibleTimeRange?.hashValue ?? 0)
         guard inputHash != lastDisplaySamplesInputHash else { return }
         lastDisplaySamplesInputHash = inputHash
 
@@ -95,10 +93,7 @@ struct BitrateChartView: View {
         statistics.niceStep(forMax: statistics.maxBitrateKbps, targetTicks: 7)
     }
 
-    private var xTickStep: Double {
-        let duration = (viewModel.visibleTimeRange?.upperBound ?? statistics.maxTime) - (viewModel.visibleTimeRange?.lowerBound ?? 0)
-        return statistics.niceStep(forMax: duration, targetTicks: 6)
-    }
+    private var xAxisDuration: Double { xAxisDomain.upperBound - xAxisDomain.lowerBound }
 
     /// X-axis domain with padding for better visibility of start/end points
     private var xAxisDomain: ClosedRange<Double> {
@@ -107,10 +102,10 @@ struct BitrateChartView: View {
             let start = max(0, range.lowerBound - padding)
             return start...(range.upperBound + padding)
         } else {
-            let duration = statistics.maxTime
+            let duration = viewModel.videoProblem == nil ? statistics.maxTime : max(statistics.maxTime, viewModel.durationSeconds)
             let padding = min(duration * 0.02, 5.0)
             let start = max(0, -padding)
-            return start...(statistics.maxTime + padding)
+            return start...(duration + padding)
         }
     }
 
@@ -119,7 +114,7 @@ struct BitrateChartView: View {
             header
 
             Group {
-                if viewModel.samples.isEmpty {
+                if viewModel.samples.isEmpty, !viewModel.isAnalyzing {
                     emptyState
                 } else {
                     chartCard
@@ -133,64 +128,55 @@ struct BitrateChartView: View {
     // MARK: - Header
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: DesignSystem.Spacing.md2) {
-            HStack(alignment: .firstTextBaseline, spacing: DesignSystem.Spacing.md2) {
-                Spacer()
+        HStack {
+            Spacer(minLength: 0)
 
-                if !viewModel.samples.isEmpty {
-                    HStack(spacing: DesignSystem.Spacing.lg2) {
-                        StatPill(title: "Points", value: "\(viewModel.samples.count)")
-                        StatPill(title: "Avg", value: statistics.headerAvgText)
-                        StatPill(title: "Peak", value: statistics.headerPeakText)
-                        StatPill(title: "σ", value: statistics.headerStdDevText)
-                        StatPill(title: "Span", value: statistics.headerDurationText)
-                    }
-                    .fixedSize(horizontal: false, vertical: true)
+            if !viewModel.samples.isEmpty || viewModel.isAnalyzing {
+                ViewThatFits(in: .horizontal) {
+                    pills(spacing: DesignSystem.Spacing.lg2)
+                    pills(spacing: DesignSystem.Spacing.sm)
+                    pills(spacing: DesignSystem.Spacing.sm, showsPoints: false)
                 }
+                .transaction { $0.animation = nil }
             }
         }
         .padding(.horizontal, DesignSystem.Padding.sm)
+    }
+
+    private func pills(spacing: CGFloat, showsPoints: Bool = true) -> some View {
+        HStack(spacing: spacing) {
+            let isLoading = viewModel.samples.isEmpty
+            if showsPoints {
+                StatPill(title: "Points", value: isLoading ? nil : "\(viewModel.samples.count)", widest: "0000")
+            }
+            StatPill(title: "Avg", value: isLoading ? nil : statistics.headerAvgText, widest: "00 000 kb/s")
+            StatPill(title: "Peak", value: isLoading ? nil : statistics.headerPeakText, widest: "00 000 kb/s")
+            StatPill(title: "σ", value: isLoading ? nil : statistics.headerStdDevText, widest: "±0 000")
+            StatPill(title: "Span", value: isLoading ? nil : statistics.headerDurationText, widest: "0 000 s")
+        }
     }
 
     // MARK: - Empty
 
     private var emptyState: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.xlarge, style: .continuous)
-                .fill(DesignSystem.Materials.thin)
-                .overlay(
-                    RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.xlarge, style: .continuous)
-                        .strokeBorder(.separator.opacity(0.35), lineWidth: DesignSystem.Borders.thin)
-                )
+            Color.clear.card()
 
-            if viewModel.isAnalyzing {
-                VStack(spacing: DesignSystem.Spacing.md2) {
-                    SafeProgressView(controlSize: .regular)
-                        .frame(width: 32, height: 32)
-                    Text("Analyzing frames…")
-                        .font(.headline)
-                    Text("For long files, choose a larger interval to limit memory usage.")
-                        .font(.callout)
-                        .foregroundStyle(DesignSystem.Colors.Semantic.secondary)
-                }
+            // Check if file is loaded but can't be analyzed
+            if viewModel.extendedInfo != nil {
+                ContentUnavailableView(
+                    "Unable to Analyze",
+                    systemImage: "exclamationmark.triangle",
+                    description: Text("This file was loaded but FramePeek cannot extract bitrate data. The file may be missing video information or use an unsupported format.")
+                )
                 .padding()
             } else {
-                // Check if file is loaded but can't be analyzed
-                if viewModel.extendedInfo != nil {
-                    ContentUnavailableView(
-                        "Unable to Analyze",
-                        systemImage: "exclamationmark.triangle",
-                        description: Text("This file was loaded but FramePeek cannot extract bitrate data. The file may be missing video information or use an unsupported format.")
-                    )
-                    .padding()
-                } else {
-                    ContentUnavailableView(
-                        "No file loaded",
-                        systemImage: "waveform.path.ecg",
-                        description: Text("Open or drop a video file to inspect bitrate.")
-                    )
-                    .padding()
-                }
+                ContentUnavailableView(
+                    "No file loaded",
+                    systemImage: "waveform.path.ecg",
+                    description: Text("Open or drop a video file to inspect bitrate.")
+                )
+                .padding()
             }
         }
     }
@@ -201,12 +187,7 @@ struct BitrateChartView: View {
     private var chartCard: some View {
         @Bindable var viewModel = viewModel
         ZStack(alignment: .topLeading) {
-            RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.xlarge, style: .continuous)
-                .fill(DesignSystem.Materials.thin)
-                .overlay(
-                    RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.xlarge, style: .continuous)
-                        .strokeBorder(.separator.opacity(0.35), lineWidth: DesignSystem.Borders.thin)
-                )
+            Color.clear.card()
 
             VStack(spacing: DesignSystem.Spacing.md2) {
                 ChartHeaderRow(
@@ -216,38 +197,31 @@ struct BitrateChartView: View {
                 .padding(.horizontal, DesignSystem.Padding.lg)
                 .padding(.top, DesignSystem.Padding.lg)
 
-                chart
-                    .padding(.horizontal, DesignSystem.Padding.lg)
-                    .padding(.bottom, DesignSystem.Padding.md)
+                Group {
+                    if viewModel.samples.isEmpty {
+                        ChartPlaceholder(message: String(localized: "Analyzing frames…"))
+                    } else {
+                        chart
+                    }
+                }
+                // Room for the thumbnails above whatever floats at the bottom of the window
+                .containerRelativeFrame(.vertical) { height, _ in min(400, max(150, height - 430)) }
+                .padding(.horizontal, DesignSystem.Padding.lg)
+                .padding(.bottom, DesignSystem.Padding.md)
 
                 if viewModel.isGeneratingThumbnails {
-                    KeyframeLoadingView(
-                        message: "Generating thumbnails...",
-                        isExtracting: false,
-                        onCancel: {
-                            viewModel.cancelThumbnailGeneration()
-                        }
-                    )
-                    .padding(.horizontal, DesignSystem.Padding.lg)
-                    .padding(.bottom, DesignSystem.Padding.lg)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    KeyframeLoadingView(onCancel: viewModel.cancelThumbnailGeneration)
+                    .padding(.horizontal, DesignSystem.Padding.sm)
                 } else if !viewModel.keyframeThumbs.isEmpty {
                     KeyframeThumbnailStrip(
                         thumbs: viewModel.keyframeThumbs,
                         totalKeyframes: viewModel.keyframeThumbs.count,
                         hoveredKeyframeTime: $viewModel.hoveredKeyframeTime,
                         visibleTimeRange: viewModel.visibleTimeRange,
-                        frameRate: viewModel.effectiveFPS
+                        frameRate: viewModel.timecodeRate
                     )
                     .padding(.horizontal, DesignSystem.Padding.sm)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
-            }
-
-            if viewModel.isAnalyzing {
-                loadingBadge
-                    .padding(DesignSystem.Padding.lg)
-                    .allowsHitTesting(false)
             }
         }
     }
@@ -284,52 +258,24 @@ struct BitrateChartView: View {
             }
 
             if !viewModel.samples.isEmpty {
-                RuleMark(y: .value("Avg", statistics.avgBitrateKbps))
+                RuleMark(xStart: .value("Start", xAxisDomain.lowerBound), xEnd: .value("End", statistics.maxTime), y: .value("Avg", statistics.avgBitrateKbps))
                     .foregroundStyle(DesignSystem.Colors.Chart.averageOpacity)
                     .lineStyle(StrokeStyle(lineWidth: DesignSystem.Borders.thin, dash: [6, 4]))
                     .annotation(position: .trailing, alignment: .leading) {
-                        Text("avg")
-                            .font(.caption2)
-                            .foregroundStyle(DesignSystem.Colors.Chart.average)
-                            .padding(.horizontal, DesignSystem.Padding.sm)
-                            .background(DesignSystem.Materials.ultraThin)
-                            .clipShape(RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.small, style: .continuous))
+                        if statistics.maxTime < xAxisDomain.upperBound - xAxisDuration * 0.08 {
+                            Text("avg")
+                                .font(.caption2)
+                                .foregroundStyle(DesignSystem.Colors.Chart.average)
+                                .padding(.horizontal, DesignSystem.Padding.sm)
+                                .background(DesignSystem.Materials.ultraThin)
+                                .clipShape(RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.small, style: .continuous))
+                        }
                     }
-            }
-
-            if let time = viewModel.hoveredTimestamp {
-                RuleMark(x: .value("Time (s)", time))
-                    .foregroundStyle(DesignSystem.Colors.Chart.hoveredLine)
-                    .lineStyle(StrokeStyle(lineWidth: DesignSystem.Borders.medium, dash: [4, 4]))
-            }
-
-            if let keyframeTime = viewModel.hoveredKeyframeTime {
-                RuleMark(x: .value("Keyframe", keyframeTime))
-                    .foregroundStyle(DesignSystem.Colors.Chart.keyframeOpacity)
-                    .lineStyle(StrokeStyle(lineWidth: DesignSystem.Borders.thick))
-            }
-
-            // Playback position indicator
-            if let playbackTime = playerManager.currentPlaybackTime {
-                RuleMark(x: .value("Playback", playbackTime))
-                    .foregroundStyle(.blue.opacity(0.8))
-                    .lineStyle(StrokeStyle(lineWidth: DesignSystem.Borders.thick))
             }
         }
         .chartYScale(domain: 0...(statistics.maxBitrateKbps * 1.1))
         .chartXScale(domain: xAxisDomain)
-        .chartXAxis {
-            AxisMarks(position: .bottom, values: .stride(by: xTickStep)) { value in
-                AxisGridLine().foregroundStyle(DesignSystem.Colors.Chart.grid)
-                AxisTick().foregroundStyle(DesignSystem.Colors.Chart.axisTick)
-                AxisValueLabel {
-                    if let t = value.as(Double.self) {
-                        Text(formatTimeForChart(t, frameRate: viewModel.effectiveFPS))
-                            .foregroundStyle(DesignSystem.Colors.Chart.axisLabel)
-                    }
-                }
-            }
-        }
+        .chartXAxis { timeAxisMarks(duration: xAxisDuration) }
         .chartYAxis {
             AxisMarks(position: .leading, values: .stride(by: yTickStep)) { value in
                 AxisGridLine().foregroundStyle(DesignSystem.Colors.Chart.gridY)
@@ -349,65 +295,85 @@ struct BitrateChartView: View {
         }
         .chartOverlay { proxy in
             GeometryReader { geo in
-                Rectangle()
-                    .fill(.clear)
-                    .contentShape(Rectangle())
-                    .onContinuousHover { phase in
-                        switch phase {
-                        case .active(let location):
-                            if let time: Double = proxy.value(atX: location.x) {
-                                // Binary search on cached display samples (sorted, O(log n))
-                                if let nearest = nearestSample(to: time, in: cachedDisplaySamples) {
-                                    viewModel.hoveredSample = nearest
-                                }
-                                // Set shared timestamp for cross-chart sync
-                                viewModel.hoveredTimestamp = time
+                if let plot = proxy.plotFrame.map({ geo[$0] }) {
+                    Rectangle()
+                        .fill(.clear)
+                        .contentShape(Rectangle())
+                        .onContinuousHover { phase in
+                            switch phase {
+                            case .active(let location): hover(at: time(at: location, in: plot, proxy: proxy))
+                            case .ended: hover(at: nil)
                             }
-                        case .ended:
-                            viewModel.hoveredSample = nil
-                            viewModel.hoveredTimestamp = nil
                         }
-                    }
-                    .onTapGesture { location in
-                        // Seek on click
-                        if let time: Double = proxy.value(atX: location.x) {
+                        .onTapGesture { location in
+                            guard let time = time(at: location, in: plot, proxy: proxy) else { return }
                             PlayerViewModelManager.shared.seekToTime(time)
                         }
-                    }
-                    .accessibilityAddTraits(.isButton)
+                        .accessibilityAddTraits(.isButton)
+
+                    ChartHoverLines(viewModel: viewModel, proxy: proxy, plot: plot)
+                    ChartPlayhead(proxy: proxy, plot: plot)
+                }
             }
         }
-        .drawingGroup()
-        .frame(minHeight: 400)
+        .transaction { $0.animation = nil }
         .onAppear { recomputeDisplaySamples(); recomputeStatistics() }
-        .onChange(of: viewModel.samples.count) { _, _ in recomputeDisplaySamples(); recomputeStatistics() }
+        .onChange(of: viewModel.samples.first?.id) { _, _ in recomputeDisplaySamples(); recomputeStatistics() }
         .onChange(of: viewModel.visibleTimeRange) { _, _ in recomputeDisplaySamples() }
     }
 
     // MARK: - Overlay
 
-    private var loadingBadge: some View {
-        HStack(spacing: DesignSystem.Spacing.md) {
-            SafeProgressView(controlSize: .small)
-                .frame(width: 16, height: 16)
+    private func time(at location: CGPoint, in plot: CGRect, proxy: ChartProxy) -> Double? {
+        guard (plot.minX...plot.maxX).contains(location.x) else { return nil }
+        return proxy.value(atX: location.x - plot.minX)
+    }
 
-            Text("Analyzing…")
-                .font(.caption)
-                .fontWeight(.semibold)
+    private func hover(at time: Double?) {
+        viewModel.hoveredSample = time.flatMap { nearestSample(to: $0, in: cachedDisplaySamples) }
+        viewModel.hoveredTimestamp = time
+    }
+}
 
-            Text("\(viewModel.samples.count) pts")
-                .font(.caption2)
-                .foregroundStyle(DesignSystem.Colors.Semantic.secondary)
+/// Drawn above the chart, so that hovering does not rebuild it
+private struct ChartHoverLines: View {
+    let viewModel: FramePeekViewModel
+    let proxy: ChartProxy
+    let plot: CGRect
+
+    var body: some View {
+        ZStack {
+            line(at: viewModel.hoveredTimestamp)
+                .stroke(DesignSystem.Colors.Chart.hoveredLine, style: StrokeStyle(lineWidth: DesignSystem.Borders.medium, dash: [4, 4]))
+            line(at: viewModel.hoveredKeyframeTime)
+                .stroke(DesignSystem.Colors.Chart.keyframeOpacity, lineWidth: DesignSystem.Borders.thick)
         }
-        .padding(.vertical, DesignSystem.Padding.sm2)
-        .padding(.horizontal, DesignSystem.Padding.md3)
-        .background(DesignSystem.Materials.regular)
-        .clipShape(RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.panel, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.panel, style: .continuous)
-                .strokeBorder(.separator.opacity(0.35), lineWidth: DesignSystem.Borders.thin)
-        )
-        .shadow(radius: 4)
+        .allowsHitTesting(false)
+    }
+
+    private func line(at time: Double?) -> Path {
+        Path { path in
+            guard let time, let x = proxy.position(forX: time), (0...plot.width).contains(x) else { return }
+            path.move(to: CGPoint(x: plot.minX + x, y: plot.minY))
+            path.addLine(to: CGPoint(x: plot.minX + x, y: plot.maxY))
+        }
+    }
+}
+
+/// Marks the player's position without rebuilding the chart below it
+private struct ChartPlayhead: View {
+    let proxy: ChartProxy
+    let plot: CGRect
+
+    var body: some View {
+        if let time = PlayerViewModelManager.shared.currentPlaybackTime,
+           let x = proxy.position(forX: time), (0...plot.width).contains(x) {
+            Rectangle()
+                .fill(.blue.opacity(0.8))
+                .frame(width: DesignSystem.Borders.thick, height: plot.height)
+                .position(x: plot.minX + x, y: plot.midY)
+                .allowsHitTesting(false)
+        }
     }
 }
 

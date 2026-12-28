@@ -25,8 +25,7 @@ extension InfoInspectorView {
 
     func copyToPasteboard(_ text: String) {
         #if canImport(AppKit)
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
+        NSPasteboard.general.copy(text)
         #endif
     }
 

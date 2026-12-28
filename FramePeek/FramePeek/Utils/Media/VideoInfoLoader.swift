@@ -47,29 +47,12 @@ public func getExtendedInfo(url: URL, asset: AVAsset) async -> ExtendedVideoInfo
     // Combine all extracted information
     let videoWidth = videoInfo?.videoWidth ?? 0
     let videoHeight = videoInfo?.videoHeight ?? 0
-    let parH = videoInfo?.parH ?? 1
-    let parV = videoInfo?.parV ?? 1
     let nominalFrameRateValue = videoInfo?.nominalFrameRateValue ?? 0
     let trackBitrateValue = videoInfo?.trackBitrateValue ?? 0
 
-    // Calculate display aspect ratio
-    let displayAspectRatio: String? = {
-    if videoWidth > 0 && videoHeight > 0 {
-            return calculateDisplayAspectRatio(
-            width: videoWidth,
-            height: videoHeight,
-            parH: parH,
-            parV: parV
-        )
-    }
-        return nil
-    }()
+    let chromaSubsampling = av1Info?.chromaSubsampling ?? codecInfo?.chromaSubsampling
 
-    // Determine final chroma subsampling (prefer AV1, then codec, then color)
-    let chromaSubsampling = av1Info?.chromaSubsampling ?? codecInfo?.chromaSubsampling ?? colorInfo?.chromaSubsampling
-
-    // Determine final bit depth (prefer AV1, then color)
-    let inferredBitDepthBpc = av1Info?.inferredBitDepthBpc ?? colorInfo?.inferredBitDepthBpc
+    let inferredBitDepthBpc = av1Info?.inferredBitDepthBpc ?? codecInfo?.bitDepth ?? colorInfo?.inferredBitDepthBpc
     let bitDepthString: String? = inferredBitDepthBpc.map { "\($0)-bit" }
 
     // Calculate bits per pixel per frame
@@ -116,14 +99,14 @@ public func getExtendedInfo(url: URL, asset: AVAsset) async -> ExtendedVideoInfo
         containerFormatProfile: basicInfo.containerFormatProfile,
         codecIdRaw: codecInfo?.codecIdRaw,
         resolution: videoInfo?.resolution ?? "N/A",
-        displayAspectRatio: displayAspectRatio,
+        displayAspectRatio: videoInfo?.displayAspectRatio,
         frameRate: videoInfo?.frameRate ?? "N/A",
         codec: codecInfo?.codec ?? "Unknown",
         codecProfile: codecInfo?.codecProfile ?? av1Info?.av1Profile,
         codecIdInfo: codecInfo?.codecIdInfo,
         orientationDegrees: videoInfo?.orientationDegrees,
         trackBitrate: videoInfo?.trackBitrate,
-        maxBitrate: codecInfo?.maxBitrate,
+        maxBitrate: nil,
         minBitrate: nil,
         pixelAspectRatio: videoInfo?.pixelAspectRatio,
         cleanAperture: videoInfo?.cleanAperture,
@@ -143,7 +126,7 @@ public func getExtendedInfo(url: URL, asset: AVAsset) async -> ExtendedVideoInfo
         av1Profile: av1Info?.av1Profile,
         av1Level: av1Info?.av1Level,
         av1ChromaSubsampling: av1Info?.av1Chroma,
-        av1FullRange: av1Info?.av1Range,
+        av1FullRange: av1Info == nil ? nil : colorInfo?.colorRange,
         creationDate: metadata.creationDate,
         metadataTitle: metadata.title,
         metadataArtist: metadata.artist,
