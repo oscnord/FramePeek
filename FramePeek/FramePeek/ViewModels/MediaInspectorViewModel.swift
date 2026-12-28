@@ -147,7 +147,7 @@ final class FramePeekViewModel {
     }
 
     var currentVideoURL: URL?  // Current video URL for player window
-    @ObservationIgnored var hasSecurityScope = false
+    @ObservationIgnored var fileAccess: FileAccess?
     /// Shared by the bitrate, GOP and sync analyses so the file is indexed once
     @ObservationIgnored var frameIndexTask: Task<VideoFrameIndex, Never>?
     @ObservationIgnored var infoTask: Task<Void, Never>?
