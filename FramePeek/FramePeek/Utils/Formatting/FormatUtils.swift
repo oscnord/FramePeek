@@ -42,20 +42,10 @@ public func formatDuration(seconds: Double) -> String {
 ///   - seconds: Time in seconds
 ///   - frameRate: Optional frame rate (FPS). If nil, defaults to 30 fps
 public func formatTimeForChart(_ seconds: Double, frameRate: Double? = nil) -> String {
-    let fps = frameRate ?? 30.0
-    let totalFrames = Int((seconds * fps).rounded())
-
-    let framesPerHour = Int(fps * 3600)
-    let framesPerMinute = Int(fps * 60)
-
-    let hours = totalFrames / framesPerHour
-    let remainingFrames = totalFrames % framesPerHour
-    let minutes = remainingFrames / framesPerMinute
-    let remainingFrames2 = remainingFrames % framesPerMinute
-    let secs = remainingFrames2 / Int(fps)
-    let frames = remainingFrames2 % Int(fps)
-
-    return String(format: "%02d:%02d:%02d:%02d", hours, minutes, secs, frames)
+    let fps = max(1, Int((frameRate ?? 30).rounded()))
+    let totalFrames = Int((seconds * Double(fps)).rounded())
+    let totalSeconds = totalFrames / fps
+    return String(format: "%02d:%02d:%02d:%02d", totalSeconds / 3600, totalSeconds / 60 % 60, totalSeconds % 60, totalFrames % fps)
 }
 
 // MARK: - Audio Channel Layout

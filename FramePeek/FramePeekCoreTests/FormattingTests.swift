@@ -41,6 +41,12 @@ struct FormattingTests {
         #expect(formatTimeForChart(1.0) == "00:00:01:00")
     }
 
+    @Test func formatTimeForChartKeepsClockTimeAtUnevenRates() {
+        #expect(formatTimeForChart(59, frameRate: 24000.0 / 1001) == "00:00:59:00")
+        #expect(formatTimeForChart(3600, frameRate: 24.97) == "01:00:00:00")
+        #expect(formatTimeForChart(10, frameRate: 0.5) == "00:00:10:00")
+    }
+
     // MARK: - channelLayoutDescription
 
     @Test func channelLayoutDescriptionForKnownCounts() {
