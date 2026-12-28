@@ -4,7 +4,6 @@ import FramePeekCore
 
 struct BitrateChartView: View {
     var viewModel: FramePeekViewModel
-    var playerManager = PlayerViewModelManager.shared
 
     // MARK: - Cached Display Samples
 
@@ -304,13 +303,6 @@ struct BitrateChartView: View {
                     .foregroundStyle(DesignSystem.Colors.Chart.keyframeOpacity)
                     .lineStyle(StrokeStyle(lineWidth: DesignSystem.Borders.thick))
             }
-
-            // Playback position indicator
-            if let playbackTime = playerManager.currentPlaybackTime {
-                RuleMark(x: .value("Playback", playbackTime))
-                    .foregroundStyle(.blue.opacity(0.8))
-                    .lineStyle(StrokeStyle(lineWidth: DesignSystem.Borders.thick))
-            }
         }
         .chartYScale(domain: 0...(statistics.maxBitrateKbps * 1.1))
         .chartXScale(domain: xAxisDomain)
@@ -371,9 +363,12 @@ struct BitrateChartView: View {
                         }
                     }
                     .accessibilityAddTraits(.isButton)
+
+                if let plot = proxy.plotFrame {
+                    ChartPlayhead(proxy: proxy, plot: geo[plot])
+                }
             }
         }
-        .drawingGroup()
         .frame(minHeight: 400)
         .onAppear { recomputeDisplaySamples(); recomputeStatistics() }
         .onChange(of: viewModel.samples.first?.id) { _, _ in recomputeDisplaySamples(); recomputeStatistics() }
@@ -404,6 +399,23 @@ struct BitrateChartView: View {
                 .strokeBorder(.separator.opacity(0.35), lineWidth: DesignSystem.Borders.thin)
         )
         .shadow(radius: 4)
+    }
+}
+
+/// Marks the player's position without rebuilding the chart below it
+private struct ChartPlayhead: View {
+    let proxy: ChartProxy
+    let plot: CGRect
+
+    var body: some View {
+        if let time = PlayerViewModelManager.shared.currentPlaybackTime,
+           let x = proxy.position(forX: time), (0...plot.width).contains(x) {
+            Rectangle()
+                .fill(.blue.opacity(0.8))
+                .frame(width: DesignSystem.Borders.thick, height: plot.height)
+                .position(x: plot.minX + x, y: plot.midY)
+                .allowsHitTesting(false)
+        }
     }
 }
 

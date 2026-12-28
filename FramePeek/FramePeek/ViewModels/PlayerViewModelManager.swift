@@ -11,15 +11,12 @@ final class PlayerViewModelManager {
     var activeViewModel: FramePeekViewModel?
     var seekTime: Double?
 
-    /// Throttled playback time for chart RuleMarks and other heavy views.
-    /// Only updates when time changes by ≥ `playbackTimeThreshold` seconds,
-    /// preventing expensive chart redraws on every 0.1s tick.
+    /// Position in the player, for the main window. Changes a few times a second,
+    /// so read it only in small views: whatever reads it is rebuilt every time.
     var currentPlaybackTime: Double?
 
-    /// High-frequency playback time updated on every AVPlayer tick (0.1s).
-    /// Use this for lightweight consumers (overlays, timecodes) that need
-    /// precise tracking without triggering chart invalidation.
-    @ObservationIgnored var precisePlaybackTime: Double?
+    /// Position in the player on every tick, for the player's own readouts
+    var precisePlaybackTime: Double = 0
 
     /// Minimum change in seconds before `currentPlaybackTime` is updated.
     @ObservationIgnored private let playbackTimeThreshold: Double = 0.2

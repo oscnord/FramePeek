@@ -2,11 +2,26 @@ import SwiftUI
 import AppKit
 import FramePeekCore
 
+/// Marks the player's position on the timeline track
+private struct TimelinePlayhead: View {
+    let range: ClosedRange<Double>
+    let width: CGFloat
+
+    var body: some View {
+        if let time = PlayerViewModelManager.shared.currentPlaybackTime, range.contains(time) {
+            let ratio = (time - range.lowerBound) / (range.upperBound - range.lowerBound)
+            Rectangle()
+                .fill(.blue.opacity(0.9))
+                .frame(width: 3, height: 10)
+                .position(x: ratio * (width - 20) + 10, y: 6)
+        }
+    }
+}
+
 struct TimelineView: View {
     let duration: Double
     @Binding var visibleTimeRange: ClosedRange<Double>?
     var frameRate: Double?
-    var currentPlaybackTime: Double?
     @Binding var isVisible: Bool
 
     @State private var isDraggingRange = false
@@ -143,24 +158,8 @@ struct TimelineView: View {
                         calculateLabelStep: calculateLabelStep
                     )
 
-                    // Playback position indicator
-                    if let playbackTime = currentPlaybackTime, duration > 0 {
-                        let x: CGFloat = {
-                            if let range = normalizedVisibleTimeRange {
-                                let visibleDuration = range.upperBound - range.lowerBound
-                                let ratio = (playbackTime - range.lowerBound) / visibleDuration
-                                return CGFloat(ratio) * (geo.size.width - 20) + 10
-                            } else {
-                                return CGFloat(playbackTime / duration) * (geo.size.width - 20) + 10
-                            }
-                        }()
-
-                        if x >= 10 && x <= geo.size.width - 10 {
-                            Rectangle()
-                                .fill(.blue.opacity(0.9))
-                                .frame(width: 3, height: 10)
-                                .position(x: x, y: 6) // Position at timeline track
-                        }
+                    if duration > 0 {
+                        TimelinePlayhead(range: normalizedVisibleTimeRange ?? 0...duration, width: geo.size.width)
                     }
 
                     Rectangle()

@@ -27,8 +27,6 @@ struct VideoPlayerView: View {
 
     @State private var player: AVPlayer?
     @State private var playerURL: URL?
-    @State private var currentTime: Double = 0
-    @State private var isPlaying: Bool = false
     @State private var timeObserver: Any?
     @State private var duration: Double = 0
     @State private var dragOffset: CGSize = .zero
@@ -293,8 +291,7 @@ struct VideoPlayerView: View {
     private func stepForward() {
         guard let player = player else { return }
         player.pause()
-        isPlaying = false
-        let newTime = min(currentTime + frameDuration, duration)
+        let newTime = min(manager.precisePlaybackTime + frameDuration, duration)
         let cmTime = CMTime(seconds: newTime, preferredTimescale: 600)
         player.seek(to: cmTime, toleranceBefore: .zero, toleranceAfter: .zero)
     }
@@ -302,8 +299,7 @@ struct VideoPlayerView: View {
     private func stepBackward() {
         guard let player = player else { return }
         player.pause()
-        isPlaying = false
-        let newTime = max(currentTime - frameDuration, 0)
+        let newTime = max(manager.precisePlaybackTime - frameDuration, 0)
         let cmTime = CMTime(seconds: newTime, preferredTimescale: 600)
         player.seek(to: cmTime, toleranceBefore: .zero, toleranceAfter: .zero)
     }
@@ -441,7 +437,7 @@ struct VideoPlayerView: View {
             title: String(localized: "Playback"),
             systemImage: "play.circle",
             isExpanded: $playbackSectionExpanded
-        ) {
+        ) { PlaybackTimeReader { currentTime in
             // Current time / Duration / Remaining
             HStack(spacing: DesignSystem.Spacing.sm) {
                 Text(formatTime(currentTime))
@@ -511,7 +507,7 @@ struct VideoPlayerView: View {
                     }
                 }
             }
-        }
+        } }
     }
 
     // MARK: - Audio Section
@@ -522,7 +518,7 @@ struct VideoPlayerView: View {
             title: String(localized: "Audio"),
             systemImage: "speaker.wave.2",
             isExpanded: $audioSectionExpanded
-        ) {
+        ) { PlaybackTimeReader { currentTime in
             if let info = viewModel?.extendedInfo, !info.audioTracks.isEmpty {
                 // Get the currently selected audio track (fallback to first if index out of bounds)
                 let trackIndex = min(selectedAudioTrackIndex, info.audioTracks.count - 1)
@@ -556,7 +552,7 @@ struct VideoPlayerView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
-        }
+        } }
     }
 
     // MARK: - Analysis Section
@@ -567,7 +563,7 @@ struct VideoPlayerView: View {
             title: String(localized: "Analysis"),
             systemImage: "waveform.badge.magnifyingglass",
             isExpanded: $analysisSectionExpanded
-        ) {
+        ) { PlaybackTimeReader { currentTime in
             // GOP info + frame type timeline
             if let viewModel = viewModel, let gopAnalysis = viewModel.gopAnalysis, !gopAnalysis.segments.isEmpty {
                 // GOP position row
@@ -716,7 +712,7 @@ struct VideoPlayerView: View {
                     }
                 }
             }
-        }
+        } }
     }
 
     // MARK: - Section Toggle Menu
@@ -810,17 +806,14 @@ struct VideoPlayerView: View {
 
         // Observe time updates and audio track changes
         let interval = CMTime(seconds: 0.1, preferredTimescale: 600)
-        timeObserver = newPlayer.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak newPlayer] time in
-            guard let player = newPlayer else { return }
+        timeObserver = newPlayer.addPeriodicTimeObserver(forInterval: interval, queue: .main) { time in
             let seconds = CMTimeGetSeconds(time)
             if seconds.isFinite {
-                currentTime = seconds
                 // Observer runs on the main queue; no task hop per tick
                 MainActor.assumeIsolated {
                     PlayerViewModelManager.shared.updatePlaybackTime(seconds)
                 }
             }
-            isPlaying = player.rate > 0
 
             // Check for audio track changes every ~2s instead of every 0.1s tick
             if seconds - lastAudioTrackCheckTime >= 2.0 {
@@ -872,8 +865,7 @@ struct VideoPlayerView: View {
         player?.pause()
         player = nil
         playerURL = nil
-        currentTime = 0
-        isPlaying = false
+        manager.precisePlaybackTime = 0
         duration = 0
     }
 
@@ -1240,6 +1232,16 @@ private struct AudioTrackMetadataView: View, Equatable {
     private func formatLanguage(_ code: String) -> String {
         let locale = Locale.current
         return locale.localizedString(forLanguageCode: code) ?? code.uppercased()
+    }
+}
+
+/// Hands the position to readouts that change with it. Read it here and not in
+/// `VideoPlayerView`, which would then be rebuilt with its toolbar on every tick.
+private struct PlaybackTimeReader<Content: View>: View {
+    @ViewBuilder let content: (Double) -> Content
+
+    var body: some View {
+        content(PlayerViewModelManager.shared.precisePlaybackTime)
     }
 }
 

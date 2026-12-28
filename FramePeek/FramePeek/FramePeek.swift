@@ -248,7 +248,6 @@ struct FramePeek: View {
                                             set: { viewModel.visibleTimeRange = $0 }
                                         ),
                                         frameRate: viewModel.effectiveFPS,
-                                        currentPlaybackTime: PlayerViewModelManager.shared.currentPlaybackTime,
                                         isVisible: $isTimelineVisible
                                     )
                                     .frame(maxWidth: .infinity)
