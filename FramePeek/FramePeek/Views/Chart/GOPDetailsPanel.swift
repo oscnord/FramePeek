@@ -6,17 +6,8 @@ struct GOPDetailsPanel: View {
     let index: Int
     var viewModel: FramePeekViewModel
     
-    /// Frame details - uses ViewModel state (on-demand loaded) with fallback to segment.frames
     private var frameDetails: [FrameInfo]? {
-        // First try ViewModel's on-demand loaded frames
-        if let frames = viewModel.selectedGOPFrameDetails, !frames.isEmpty {
-            return frames
-        }
-        // Fallback to segment's pre-loaded frames (if any)
-        if let frames = segment.frames, !frames.isEmpty {
-            return frames
-        }
-        return nil
+        viewModel.selectedGOPFrameDetails.flatMap { $0.isEmpty ? nil : $0 }
     }
 
     var body: some View {

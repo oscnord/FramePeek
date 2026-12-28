@@ -62,8 +62,4 @@ extension ColorLegend {
         Item(label: String(localized: "Short"), color: GOPDurationCategory.short.color)
     ])
 
-    static let frameTypes = ColorLegend(
-        title: String(localized: "Frame Types"),
-        items: [FrameType.i, .p, .b].map { Item(label: $0.rawValue, color: $0.color) }
-    )
 }
