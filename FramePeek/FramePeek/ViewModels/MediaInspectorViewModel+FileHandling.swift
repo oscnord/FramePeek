@@ -125,17 +125,9 @@ extension FramePeekViewModel {
                 self.durationSeconds = duration
                 self.showBitrateRangeInInfo()
 
-                // Initialize expanded tracks (first 3 tracks or all if <= 3)
                 if !info.audioTracks.isEmpty {
-                    let trackIndices = Set(info.audioTracks.map { $0.index })
-                    if trackIndices.count <= 3 {
-                        self.expandedWaveformTracks = trackIndices
-                    } else {
-                        // Only expand first 3 tracks by default
-                        self.expandedWaveformTracks = Set(Array(trackIndices.prefix(3)))
-                    }
-                    // Start extracting waveforms for expanded tracks
-                    self.startWaveformExtraction(asset: assetForInfo, audioTracks: info.audioTracks, duration: duration)
+                    self.expandedWaveformTracks = Set(info.audioTracks.prefix(3).map(\.index))
+                    self.extractExpandedWaveforms()
                     // Start sync analysis automatically when audio tracks are detected
                     self.startSyncAnalysis(audioTracks: info.audioTracks)
                     // Start loudness measurement automatically when audio tracks are detected

@@ -1,5 +1,4 @@
 import SwiftUI
-import AVFoundation
 import FramePeekCore
 
 struct CollapsibleWaveformTrack: View {
@@ -31,7 +30,7 @@ struct CollapsibleWaveformTrack: View {
                         expandedTracks.insert(trackInfo.index)
                         // Trigger extraction if needed
                         if !hasWaveformData && !isExtracting {
-                            triggerExtraction()
+                            viewModel.extractWaveform(trackIndex: trackInfo.index)
                         }
                     }
                 }
@@ -108,36 +107,6 @@ struct CollapsibleWaveformTrack: View {
                     RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.medium, style: .continuous)
                         .fill(DesignSystem.Materials.ultraThin)
                 )
-            }
-        }
-    }
-
-    private func triggerExtraction() {
-        guard let url = viewModel.currentVideoURL else { return }
-        let asset = AVURLAsset(url: url)
-
-        Task.detached(priority: .userInitiated) { [weak viewModel] in
-            guard let viewModel else { return }
-
-                do {
-                    let tracks = try await asset.loadTracks(withMediaType: AVMediaType.audio)
-                guard let audioTrack = tracks.first(where: { track in
-                    let trackIndexInArray = tracks.firstIndex(of: track) ?? -1
-                    return trackIndexInArray + 1 == trackInfo.index
-                }) else {
-                    return
-                }
-
-                await MainActor.run {
-                    viewModel.extractWaveformForTrack(
-                        trackIndex: trackInfo.index,
-                        asset: asset,
-                        audioTrack: audioTrack,
-                        duration: duration
-                    )
-                }
-            } catch {
-                // Handle error silently
             }
         }
     }

@@ -5,7 +5,7 @@ import Observation
 // MARK: - Cache Configuration
 
 private enum CacheConfig {
-    static let waveformVersion = 4 // Bumped - new Accelerate-based waveform extractor
+    static let waveformVersion = 5
     static let maxCacheSizeBytes: Int64 = 1_073_741_824 // 1 GB
     static let cacheDirectoryName = "FramePeek"
     static let waveformSubdirectory = "Waveforms"
@@ -60,8 +60,6 @@ public struct LRUCache<Key: Hashable, Value> {
 public struct CachedWaveformData: Codable {
     public let version: Int
     public let samples: [WaveformSample]
-    public let isPartial: Bool
-    public let partialDurationSeconds: Double?
     public let createdAt: Date
 }
 
@@ -150,20 +148,13 @@ public final class CacheManager {
         }
     }
 
-    public func saveWaveformCache(
-        for url: URL,
-        samples: [WaveformSample],
-        isPartial: Bool = false,
-        partialDurationSeconds: Double? = nil
-    ) async {
+    public func saveWaveformCache(for url: URL, samples: [WaveformSample]) async {
         guard let key = await cacheKey(for: url),
               let cacheURL = waveformCacheURL else { return }
 
         let cached = CachedWaveformData(
             version: CacheConfig.waveformVersion,
             samples: samples,
-            isPartial: isPartial,
-            partialDurationSeconds: partialDurationSeconds,
             createdAt: Date.now
         )
 
