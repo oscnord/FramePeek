@@ -210,6 +210,11 @@ jobs:
 
           codesign -dv --verbose=4 "$RUNNER_TEMP/cli-build/framepeek-cli"
 
+          # The tarball ships the bare binary, so it must start on its own
+          SMOKE="$(mktemp -d)"
+          cp "$RUNNER_TEMP/cli-build/framepeek-cli" "$SMOKE/"
+          "$SMOKE/framepeek-cli" --version
+
       - name: Notarize CLI binary
         run: |
           set -euo pipefail
