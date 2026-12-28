@@ -115,40 +115,26 @@ public struct ColorTemperatureData: Codable, Sendable {
 
 // MARK: - Waveform Data
 
-/// Traditional broadcast-style waveform data
+/// Traditional broadcast-style waveform data: how many pixels of each column have each level.
+/// One of these is kept per sampled frame, so cells take a single byte.
 public struct WaveformData: Sendable {
-    /// Each column represents a horizontal position in the frame
-    /// Contains histogram of luminance values at that position
-    /// columns[x][y] = intensity at horizontal position x, luminance level y
-    public let columns: [[Double]]  // [256 columns][256 luminance bins]
-    public let channelMode: WaveformChannel
-    
-    public init(columns: [[Double]], channelMode: WaveformChannel) {
-        self.columns = columns
-        self.channelMode = channelMode
-    }
-    
-    /// Number of horizontal columns
-    public var columnCount: Int { columns.count }
-    
-    /// Number of luminance levels per column
-    public var levelCount: Int { columns.first?.count ?? 256 }
-}
+    public static let levelCount = 256
 
-/// Waveform channel display modes
-public enum WaveformChannel: String, CaseIterable, Identifiable, Codable, Sendable {
-    case luma = "Luma"
-    case rgb = "RGB"
-    case parade = "Parade"
-    
-    public var id: String { rawValue }
-    
-    public var displayName: String {
-        switch self {
-        case .luma: return "Luminance"
-        case .rgb: return "RGB Overlay"
-        case .parade: return "RGB Parade"
-        }
+    /// Pixels per level, one column after the other. Counts stop at 255.
+    public let counts: [UInt8]
+    /// Pixels in each column
+    public let rowCount: Int
+
+    public init(counts: [UInt8], rowCount: Int) {
+        self.counts = counts
+        self.rowCount = rowCount
+    }
+
+    public var columnCount: Int { counts.count / Self.levelCount }
+
+    /// Share of the column's pixels that have the level, 0 to 1
+    public func intensity(column: Int, level: Int) -> Double {
+        Double(counts[column * Self.levelCount + level]) / Double(rowCount)
     }
 }
 
@@ -201,57 +187,21 @@ public enum WaveformScale: String, CaseIterable, Identifiable, Codable, Sendable
 
 // MARK: - Vectorscope Data
 
-/// Vectorscope plot data showing color distribution
+/// How common each color is, on a square grid of U (across) and V (down), both -0.5 to 0.5
 public struct VectorscopeData: Sendable {
-    /// Points in UV space with intensity
-    /// u, v are normalized to -0.5 to 0.5 range
-    public let points: [VectorscopePoint]
-    
-    /// Aggregated grid for efficient rendering (64x64 or 128x128)
-    public let grid: [[Double]]?  // Intensity at each grid position
+    /// One row after the other. 255 is the most common color.
+    public let cells: [UInt8]
     public let gridSize: Int
-    
-    public init(points: [VectorscopePoint], gridSize: Int = 128) {
-        self.points = points
-        self.gridSize = gridSize
-        
-        // Create aggregated grid for efficient rendering
-        var grid = [[Double]](repeating: [Double](repeating: 0, count: gridSize), count: gridSize)
-        
-        for point in points {
-            // Convert UV (-0.5 to 0.5) to grid coordinates (0 to gridSize-1)
-            let gridX = Int((point.u + 0.5) * Double(gridSize - 1))
-            let gridY = Int((point.v + 0.5) * Double(gridSize - 1))
-            
-            if gridX >= 0 && gridX < gridSize && gridY >= 0 && gridY < gridSize {
-                grid[gridY][gridX] += point.intensity
-            }
-        }
-        
-        // Normalize grid values
-        let maxIntensity = grid.flatMap { $0 }.max() ?? 1.0
-        if maxIntensity > 0 {
-            for y in 0..<gridSize {
-                for x in 0..<gridSize {
-                    grid[y][x] /= maxIntensity
-                }
-            }
-        }
-        
-        self.grid = grid
-    }
-}
 
-/// Single point in vectorscope
-public struct VectorscopePoint: Sendable {
-    public let u: Double      // -0.5 to 0.5 (Cb/blue-yellow axis)
-    public let v: Double      // -0.5 to 0.5 (Cr/red-cyan axis)
-    public let intensity: Double  // Weight/count for this color
-    
-    public init(u: Double, v: Double, intensity: Double) {
-        self.u = u
-        self.v = v
-        self.intensity = intensity
+    public init(counts: [Int], gridSize: Int) {
+        let most = max(1, counts.max() ?? 1)
+        self.cells = counts.map { UInt8(($0 * 255 + most / 2) / most) }
+        self.gridSize = gridSize
+    }
+
+    /// Share of the most common color, 0 to 1
+    public func intensity(x: Int, y: Int) -> Double {
+        Double(cells[y * gridSize + x]) / 255
     }
 }
 

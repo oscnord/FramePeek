@@ -156,22 +156,21 @@ private struct WaveformScopeLayer: View {
     }
 
     private func drawWaveform(context: GraphicsContext, size: CGSize, data: WaveformData) {
-        let columnCount = data.columns.count
-        let levelCount = data.columns.first?.count ?? 256
-
-        guard columnCount > 0 && levelCount > 0 else { return }
+        let columnCount = data.columnCount
+        guard columnCount > 0 else { return }
 
         let columnWidth = size.width / CGFloat(columnCount)
 
         // Draw each column
-        for (colIndex, column) in data.columns.enumerated() {
-            let x = CGFloat(colIndex) * columnWidth
+        for column in 0..<columnCount {
+            let x = CGFloat(column) * columnWidth
 
-            for (levelIndex, intensity) in column.enumerated() {
+            for level in 0..<WaveformData.levelCount {
+                let intensity = data.intensity(column: column, level: level)
                 guard intensity > 0.001 else { continue }
 
                 // Y position (0 at bottom, max at top)
-                let normalizedY = 1.0 - (CGFloat(levelIndex) / CGFloat(levelCount - 1))
+                let normalizedY = 1.0 - (CGFloat(level) / CGFloat(WaveformData.levelCount - 1))
                 let y = normalizedY * size.height
 
                 // Color based on intensity (green phosphor look)
@@ -284,8 +283,8 @@ private struct WaveformHoverOverlay: View {
                 .contentShape(Rectangle())
                 .overlay(
                     Canvas { context, size in
-                        guard let col = hoveredColumn, data.columns.count > 0 else { return }
-                        let columnWidth = size.width / CGFloat(data.columns.count)
+                        guard let col = hoveredColumn, data.columnCount > 0 else { return }
+                        let columnWidth = size.width / CGFloat(data.columnCount)
                         let x = CGFloat(col) * columnWidth
                         var path = Path()
                         path.move(to: CGPoint(x: x, y: 0))
@@ -318,7 +317,7 @@ private struct WaveformHoverOverlay: View {
     }
 
     private func updateHover(at location: CGPoint, in size: CGSize) {
-        let columnCount = data.columns.count
+        let columnCount = data.columnCount
         guard columnCount > 0 else { return }
 
         let column = Int(location.x / size.width * CGFloat(columnCount))

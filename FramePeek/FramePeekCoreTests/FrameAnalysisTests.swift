@@ -56,9 +56,10 @@ struct FrameAnalysisTests {
 
         // Waveform: every column concentrates at the gray level
         if let waveform = result.waveformData {
-            let column = waveform.columns[waveform.columns.count / 2]
             let level = Int(expected * 255.0)
-            let massNearLevel = column[(level - 1)...(level + 1)].reduce(0, +)
+            let massNearLevel = ((level - 1)...(level + 1))
+                .map { waveform.intensity(column: waveform.columnCount - 1, level: $0) }
+                .reduce(0, +)
             #expect(massNearLevel > 0.95)
         }
     }

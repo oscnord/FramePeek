@@ -55,7 +55,7 @@ public func analyzeColor(
             var samples: [FrameColorAnalysis] = []
             samples.reserveCapacity(estimatedSamples)
 
-            var lastEmitTime: Double = -1
+            var lastUpdate = ContinuousClock.now
 
             // Decode stays sequential (hardware decoder), but per-frame pixel
             // analysis is CPU-bound and fans out to a bounded task group.
@@ -85,15 +85,13 @@ public func analyzeColor(
                     if inFlight >= analysisWidth {
                         await drainOne()
 
-                        // Emit progress updates every 10 samples or 5 seconds of content
-                        if let lastTime = samples.last?.time,
-                           samples.count % 10 == 0 || lastTime - lastEmitTime >= 5.0 {
+                        if lastUpdate.duration(to: .now) >= .milliseconds(250) {
                             continuation.yield(ColorAnalysisUpdate(
                                 samples: samples,
                                 progress: min(1.0, currentTime / duration),
                                 isFinished: false
                             ))
-                            lastEmitTime = lastTime
+                            lastUpdate = .now
                         }
                     }
 
@@ -424,40 +422,23 @@ private func generateWaveformData(
     height: Int,
     resolution: Int
 ) -> WaveformData {
-    let numColumns = resolution
-    let numLevels = 256
+    let columnForX = (0..<width).map { $0 * resolution / width }
+    let levelScale = Float(WaveformData.levelCount - 1)
+    var counts = [UInt8](repeating: 0, count: resolution * WaveformData.levelCount)
 
-    // Column index per source x, computed once instead of per pixel
-    let columnForX: [Int] = (0..<width).map { x in
-        let column = Int(Double(x) / Double(width) * Double(numColumns - 1))
-        return Swift.max(0, Swift.min(column, numColumns - 1))
-    }
-
-    // Accumulate into one flat buffer; nested-array indexing per pixel is slow
-    var flat = [Double](repeating: 0, count: numColumns * numLevels)
-    let levelScale = Float(numLevels - 1)
-
-    luminancePlane.withUnsafeBufferPointer { lum in
-        flat.withUnsafeMutableBufferPointer { counts in
+    luminancePlane.withUnsafeBufferPointer { luminance in
+        counts.withUnsafeMutableBufferPointer { counts in
             for y in 0..<height {
-                let rowStart = y * width
                 for x in 0..<width {
-                    let level = Int(lum[rowStart + x] * levelScale)
-                    let clampedLevel = Swift.max(0, Swift.min(level, numLevels - 1))
-                    counts[columnForX[x] * numLevels + clampedLevel] += 1
+                    let level = Int(max(0, min(luminance[y * width + x] * levelScale, levelScale)))
+                    let cell = columnForX[x] * WaveformData.levelCount + level
+                    if counts[cell] < .max { counts[cell] += 1 }
                 }
             }
         }
     }
 
-    var normalize = 1.0 / Double(height)
-    vDSP_vsmulD(flat, 1, &normalize, &flat, 1, vDSP_Length(flat.count))
-
-    let columns: [[Double]] = (0..<numColumns).map { col in
-        Array(flat[(col * numLevels)..<((col + 1) * numLevels)])
-    }
-
-    return WaveformData(columns: columns, channelMode: .luma)
+    return WaveformData(counts: counts, rowCount: height)
 }
 
 // MARK: - Vectorscope Generation
@@ -471,7 +452,8 @@ private func generateVectorscopeData(
     // Sample pixels (use every Nth pixel for performance)
     let sampleStep = Swift.max(1, pixelCount / 10000)
 
-    var points: [VectorscopePoint] = []
+    var counts = [Int](repeating: 0, count: resolution * resolution)
+    let gridScale = Double(resolution - 1)
 
     for i in stride(from: 0, to: pixelCount, by: sampleStep) {
         let r = Double(rgb.r[i])
@@ -499,10 +481,12 @@ private func generateVectorscopeData(
         let clampedU = Swift.max(-0.5, Swift.min(0.5, normalizedU))
         let clampedV = Swift.max(-0.5, Swift.min(0.5, normalizedV))
         
-        points.append(VectorscopePoint(u: clampedU, v: clampedV, intensity: 1.0))
+        let column = Int((clampedU + 0.5) * gridScale)
+        let row = Int((clampedV + 0.5) * gridScale)
+        counts[row * resolution + column] += 1
     }
-    
-    return VectorscopeData(points: points, gridSize: resolution)
+
+    return VectorscopeData(counts: counts, gridSize: resolution)
 }
 
 // MARK: - Exposure Status Determination

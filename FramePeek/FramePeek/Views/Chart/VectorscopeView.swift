@@ -221,19 +221,13 @@ private struct VectorscopeScopeLayer: View {
 
 
     private func drawColorData(context: GraphicsContext, center: CGPoint, radius: CGFloat, data: VectorscopeData) {
-        // Draw using the pre-computed grid for efficiency
-        guard let grid = data.grid else {
-            drawPoints(context: context, center: center, radius: radius, points: data.points)
-            return
-        }
-
         let gridSize = data.gridSize
         let cellWidth = radius * 2 / CGFloat(gridSize)
         let cellHeight = radius * 2 / CGFloat(gridSize)
 
         for y in 0..<gridSize {
             for x in 0..<gridSize {
-                let intensity = grid[y][x]
+                let intensity = data.intensity(x: x, y: y)
                 guard intensity > 0.01 else { continue }
 
                 // Convert grid position to screen coordinates
@@ -247,24 +241,6 @@ private struct VectorscopeScopeLayer: View {
                 let rect = CGRect(x: screenX, y: screenY, width: cellWidth + 0.5, height: cellHeight + 0.5)
                 context.fill(Path(rect), with: .color(color))
             }
-        }
-    }
-
-    private func drawPoints(context: GraphicsContext, center: CGPoint, radius: CGFloat, points: [VectorscopePoint]) {
-        for point in points {
-            let x = center.x + CGFloat(point.u) * radius * 2
-            let y = center.y - CGFloat(point.v) * radius * 2  // Flip Y
-
-            // Check if within circle bounds
-            let dx = x - center.x
-            let dy = y - center.y
-            guard dx * dx + dy * dy <= radius * radius else { continue }
-
-            let alpha = min(1.0, point.intensity)
-            let color = Color.green.opacity(alpha)
-
-            let pointRect = CGRect(x: x - 1, y: y - 1, width: 2, height: 2)
-            context.fill(Path(pointRect), with: .color(color))
         }
     }
 }
