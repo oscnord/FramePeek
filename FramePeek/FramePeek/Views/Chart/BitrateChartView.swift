@@ -291,18 +291,6 @@ struct BitrateChartView: View {
                             .clipShape(RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.small, style: .continuous))
                     }
             }
-
-            if let time = viewModel.hoveredTimestamp {
-                RuleMark(x: .value("Time (s)", time))
-                    .foregroundStyle(DesignSystem.Colors.Chart.hoveredLine)
-                    .lineStyle(StrokeStyle(lineWidth: DesignSystem.Borders.medium, dash: [4, 4]))
-            }
-
-            if let keyframeTime = viewModel.hoveredKeyframeTime {
-                RuleMark(x: .value("Keyframe", keyframeTime))
-                    .foregroundStyle(DesignSystem.Colors.Chart.keyframeOpacity)
-                    .lineStyle(StrokeStyle(lineWidth: DesignSystem.Borders.thick))
-            }
         }
         .chartYScale(domain: 0...(statistics.maxBitrateKbps * 1.1))
         .chartXScale(domain: xAxisDomain)
@@ -337,35 +325,24 @@ struct BitrateChartView: View {
         }
         .chartOverlay { proxy in
             GeometryReader { geo in
-                Rectangle()
-                    .fill(.clear)
-                    .contentShape(Rectangle())
-                    .onContinuousHover { phase in
-                        switch phase {
-                        case .active(let location):
-                            if let time: Double = proxy.value(atX: location.x) {
-                                // Binary search on cached display samples (sorted, O(log n))
-                                if let nearest = nearestSample(to: time, in: cachedDisplaySamples) {
-                                    viewModel.hoveredSample = nearest
-                                }
-                                // Set shared timestamp for cross-chart sync
-                                viewModel.hoveredTimestamp = time
+                if let plot = proxy.plotFrame.map({ geo[$0] }) {
+                    Rectangle()
+                        .fill(.clear)
+                        .contentShape(Rectangle())
+                        .onContinuousHover { phase in
+                            switch phase {
+                            case .active(let location): hover(at: time(at: location, in: plot, proxy: proxy))
+                            case .ended: hover(at: nil)
                             }
-                        case .ended:
-                            viewModel.hoveredSample = nil
-                            viewModel.hoveredTimestamp = nil
                         }
-                    }
-                    .onTapGesture { location in
-                        // Seek on click
-                        if let time: Double = proxy.value(atX: location.x) {
+                        .onTapGesture { location in
+                            guard let time = time(at: location, in: plot, proxy: proxy) else { return }
                             PlayerViewModelManager.shared.seekToTime(time)
                         }
-                    }
-                    .accessibilityAddTraits(.isButton)
+                        .accessibilityAddTraits(.isButton)
 
-                if let plot = proxy.plotFrame {
-                    ChartPlayhead(proxy: proxy, plot: geo[plot])
+                    ChartHoverLines(viewModel: viewModel, proxy: proxy, plot: plot)
+                    ChartPlayhead(proxy: proxy, plot: plot)
                 }
             }
         }
@@ -376,6 +353,16 @@ struct BitrateChartView: View {
     }
 
     // MARK: - Overlay
+
+    private func time(at location: CGPoint, in plot: CGRect, proxy: ChartProxy) -> Double? {
+        guard (plot.minX...plot.maxX).contains(location.x) else { return nil }
+        return proxy.value(atX: location.x - plot.minX)
+    }
+
+    private func hover(at time: Double?) {
+        viewModel.hoveredSample = time.flatMap { nearestSample(to: $0, in: cachedDisplaySamples) }
+        viewModel.hoveredTimestamp = time
+    }
 
     private var loadingBadge: some View {
         HStack(spacing: DesignSystem.Spacing.md) {
@@ -399,6 +386,31 @@ struct BitrateChartView: View {
                 .strokeBorder(.separator.opacity(0.35), lineWidth: DesignSystem.Borders.thin)
         )
         .shadow(radius: 4)
+    }
+}
+
+/// Drawn above the chart, so that hovering does not rebuild it
+private struct ChartHoverLines: View {
+    let viewModel: FramePeekViewModel
+    let proxy: ChartProxy
+    let plot: CGRect
+
+    var body: some View {
+        ZStack {
+            line(at: viewModel.hoveredTimestamp)
+                .stroke(DesignSystem.Colors.Chart.hoveredLine, style: StrokeStyle(lineWidth: DesignSystem.Borders.medium, dash: [4, 4]))
+            line(at: viewModel.hoveredKeyframeTime)
+                .stroke(DesignSystem.Colors.Chart.keyframeOpacity, lineWidth: DesignSystem.Borders.thick)
+        }
+        .allowsHitTesting(false)
+    }
+
+    private func line(at time: Double?) -> Path {
+        Path { path in
+            guard let time, let x = proxy.position(forX: time), (0...plot.width).contains(x) else { return }
+            path.move(to: CGPoint(x: plot.minX + x, y: plot.minY))
+            path.addLine(to: CGPoint(x: plot.minX + x, y: plot.maxY))
+        }
     }
 }
 
