@@ -208,14 +208,7 @@ struct KeyframeLoadingView: View {
                     .foregroundStyle(DesignSystem.Colors.Semantic.secondary)
                     .padding(.horizontal, DesignSystem.Padding.sm)
                     .padding(.vertical, 3)
-                    .background(
-                        RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.small, style: .continuous)
-                            .fill(Color.secondary.opacity(0.1))
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.small, style: .continuous)
-                            .strokeBorder(Color.secondary.opacity(0.2), lineWidth: DesignSystem.Borders.thin)
-                    )
+                    .tinted(.secondary, border: 0.2)
                 }
                 .buttonStyle(.plain)
                 .help(String(localized: "Stop thumbnail generation"))

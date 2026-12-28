@@ -70,10 +70,7 @@ struct WaveformContainerView: View {
                         .foregroundStyle(.secondary)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
-                        .background(
-                            RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                .fill(Color.secondary.opacity(0.1))
-                        )
+                        .tinted(.secondary, radius: 4)
                     }
                     .buttonStyle(.plain)
                     .help(String(localized: "Refresh waveform data"))

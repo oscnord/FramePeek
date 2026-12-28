@@ -16,7 +16,6 @@ struct OptionBadge: View {
         .padding(.horizontal, DesignSystem.Padding.md)
         .padding(.vertical, DesignSystem.Padding.xs)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.secondary.opacity(0.1))
-        .clipShape(.rect(cornerRadius: DesignSystem.CornerRadius.small))
+        .tinted(.secondary)
     }
 }

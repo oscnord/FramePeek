@@ -25,8 +25,7 @@ struct APIDocumentationView: View {
                     }
                     .padding(DesignSystem.Padding.lg3)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color.blue.opacity(0.1))
-                    .clipShape(.rect(cornerRadius: DesignSystem.CornerRadius.medium))
+                    .tinted(.blue, radius: DesignSystem.CornerRadius.medium)
                 }
 
                 ServerSection(title: "Endpoints") {

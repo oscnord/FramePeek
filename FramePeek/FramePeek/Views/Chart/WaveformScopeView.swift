@@ -50,10 +50,7 @@ struct WaveformScopeView: View {
             .foregroundStyle(DesignSystem.Colors.Semantic.secondary)
             .padding(.horizontal, DesignSystem.Padding.xs)
             .padding(.vertical, 2)
-            .background(
-                RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.small, style: .continuous)
-                    .fill(Color.secondary.opacity(0.1))
-            )
+            .tinted(.secondary)
     }
 }
 

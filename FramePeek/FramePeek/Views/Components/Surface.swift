@@ -35,6 +35,18 @@ extension View {
 }
 
 extension View {
+    /// Puts the view on a faint tint, for notices and small labels
+    /// - Parameter border: Opacity of the border
+    func tinted(_ color: Color, radius: CGFloat = DesignSystem.CornerRadius.small, border: Double = 0) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        return background {
+            shape.fill(color.opacity(0.1))
+                .strokeBorder(color.opacity(border), lineWidth: DesignSystem.Borders.thin)
+        }
+    }
+}
+
+extension View {
     /// Lets content fade out under the toolbar on macOS 26 and later
     @ViewBuilder
     func softTopScrollEdge() -> some View {
