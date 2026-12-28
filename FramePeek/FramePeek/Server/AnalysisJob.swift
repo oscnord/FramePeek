@@ -263,7 +263,7 @@ struct AnalyzePathRequest: Codable, Sendable {
         /// Convert to FramePeekCore AnalysisOptions
         func toAnalysisOptions() -> AnalysisOptions {
             let runAll = all ?? false
-            let runInfo = info ?? (!runAll && bitrate != true && gop != true && waveform != true && sync != true && color != true && keyframes != true && thumbnails != true)
+            let runInfo = info ?? (!runAll && bitrate != true && gop != true && waveform != true && sync != true && color != true && keyframes != true && thumbnails != true && loudness != true)
             
             var mode: BitrateVisualizationMode = .second
             if let modeStr = bitrateMode {

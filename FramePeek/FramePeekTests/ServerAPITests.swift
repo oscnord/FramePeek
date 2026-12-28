@@ -51,6 +51,12 @@ struct AnalyzeRequestTests {
         #expect(options.bitrateMode == .frame)
     }
 
+    @Test func loudnessAloneLeavesOutMetadata() throws {
+        let options = try options(#"{"loudness": true}"#)
+        #expect(options.includeLoudness)
+        #expect(!options.includeMetadata)
+    }
+
     @Test func allTurnsOnEveryAnalysisButThumbnails() throws {
         let options = try options(#"{"all": true}"#)
         #expect(options.includeMetadata && options.includeBitrate && options.includeGOP && options.includeWaveform)
