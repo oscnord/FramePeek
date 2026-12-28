@@ -66,13 +66,15 @@ private func withBlockBufferBytes<R>(
 
 private func forEachNALUnit(
     in bytes: UnsafeBufferPointer<UInt8>,
-    nalLengthSize: Int,
+    nalLengthSize: Int?,
     _ body: (UnsafeBufferPointer<UInt8>) -> Void
 ) {
-    if isAnnexB(bytes) {
+    // A 4-byte length of 256...511 starts with 00 00 01, just like an Annex-B
+    // start code, so only guess when the format description has no length size
+    if nalLengthSize == nil, isAnnexB(bytes) {
         forEachAnnexBNALUnit(in: bytes, body)
     } else {
-        forEachLengthPrefixedNALUnit(in: bytes, nalLengthSize: max(1, min(4, nalLengthSize)), body)
+        forEachLengthPrefixedNALUnit(in: bytes, nalLengthSize: nalLengthSize ?? 4, body)
     }
 }
 
@@ -161,7 +163,7 @@ private func rbspPrefix(_ nal: UnsafeBufferPointer<UInt8>, maxBytes: Int = 128) 
 
 // MARK: - H.264 detection
 
-private func detectH264FrameType(bytes: UnsafeBufferPointer<UInt8>, nalLengthSize: Int) -> FrameType {
+private func detectH264FrameType(bytes: UnsafeBufferPointer<UInt8>, nalLengthSize: Int?) -> FrameType {
     var hasIDR = false
     var sliceTypes: [Int] = []
 
@@ -210,7 +212,7 @@ private func detectH264FrameType(bytes: UnsafeBufferPointer<UInt8>, nalLengthSiz
 
 // MARK: - HEVC detection
 
-private func detectHEVCFrameType(bytes: UnsafeBufferPointer<UInt8>, nalLengthSize: Int) -> FrameType {
+private func detectHEVCFrameType(bytes: UnsafeBufferPointer<UInt8>, nalLengthSize: Int?) -> FrameType {
     var hasIRAP = false
     var sliceTypes: [Int] = []
 
@@ -234,20 +236,12 @@ private func detectHEVCFrameType(bytes: UnsafeBufferPointer<UInt8>, nalLengthSiz
         // Start after 2-byte NAL header
         var reader = BitReader(rbsp, byteOffset: 2)
 
-        // first_slice_segment_in_pic_flag (1 bit)
-        guard let firstSliceFlag = reader.readBit() else { return }
+        // Later slice segments start with an address whose width needs the SPS,
+        // so the picture's type is read from its first segment only
+        guard reader.readBit() == 1 else { return }
 
         // slice_pic_parameter_set_id (ue)
         guard reader.readUE() != nil else { return }
-
-        // if not first slice: dependent_slice_segment_flag (1 bit),
-        // then slice_segment_address (ue) when not dependent
-        if firstSliceFlag == 0 {
-            guard let dependent = reader.readBit() else { return }
-            if dependent == 0 {
-                guard reader.readUE() != nil else { return }
-            }
-        }
 
         // slice_type (ue): 0=B, 1=P, 2=I
         if let sliceType = reader.readUE(), sliceType <= 2 {
@@ -273,10 +267,8 @@ private func detectHEVCFrameType(bytes: UnsafeBufferPointer<UInt8>, nalLengthSiz
 
 // MARK: - CMFormatDescription helpers (nal length size)
 
-private func sampleBufferNALLengthSize(sampleBuffer: CMSampleBuffer, codecID: String) -> Int {
-    guard let fmt = CMSampleBufferGetFormatDescription(sampleBuffer) else {
-        return 4 // safe fallback
-    }
+private func sampleBufferNALLengthSize(sampleBuffer: CMSampleBuffer, codecID: String) -> Int? {
+    guard let fmt = CMSampleBufferGetFormatDescription(sampleBuffer) else { return nil }
 
     // H.264 avcC
     if codecID.hasPrefix("avc") || codecID == "h264" {
@@ -314,5 +306,5 @@ private func sampleBufferNALLengthSize(sampleBuffer: CMSampleBuffer, codecID: St
         }
     }
 
-    return 4
+    return nil
 }
