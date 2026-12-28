@@ -133,7 +133,7 @@ struct UnifiedTooltip: View {
                 .fontWeight(.medium)
             
             if let frameType = frameType {
-                FrameTypeBadge(frameType: frameType, style: .soft)
+                FrameTypeBadge(frameType: frameType)
             }
             
             if let count = frameCount {

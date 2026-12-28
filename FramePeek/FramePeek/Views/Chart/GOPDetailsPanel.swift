@@ -115,7 +115,7 @@ struct GOPDetailsPanel: View {
     private func frameRow(frame: FrameInfo, index: Int, total: Int) -> some View {
         HStack(spacing: DesignSystem.Spacing.sm) {
             // Frame type badge
-            FrameTypeBadge(frameType: frame.type, style: .solid)
+            FrameTypeBadge(frameType: frame.type)
 
             // Frame info
             VStack(alignment: .leading, spacing: 2) {

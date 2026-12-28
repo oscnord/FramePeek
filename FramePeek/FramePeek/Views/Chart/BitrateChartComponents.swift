@@ -109,19 +109,19 @@ struct TooltipLegendPopover: View {
             // Frame types explanation
             VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
                 HStack(spacing: DesignSystem.Spacing.md) {
-                    FrameTypeBadge(frameType: .i, style: .soft).frame(width: 20)
+                    FrameTypeBadge(frameType: .i).frame(width: 20)
                     Text("Keyframe (full image)")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
                 HStack(spacing: DesignSystem.Spacing.md) {
-                    FrameTypeBadge(frameType: .p, style: .soft).frame(width: 20)
+                    FrameTypeBadge(frameType: .p).frame(width: 20)
                     Text("Predicted frame (from previous)")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
                 HStack(spacing: DesignSystem.Spacing.md) {
-                    FrameTypeBadge(frameType: .b, style: .soft).frame(width: 20)
+                    FrameTypeBadge(frameType: .b).frame(width: 20)
                     Text("Bidirectional frame")
                         .font(.caption)
                         .foregroundStyle(.secondary)

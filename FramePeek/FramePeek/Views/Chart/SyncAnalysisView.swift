@@ -101,21 +101,18 @@ struct SyncAnalysisView: View {
     }
 
     private func statusBadge(_ status: SyncStatus) -> Badge {
+        Badge(title: status.displayName, icon: icon(for: status), color: status.color)
+    }
+
+    private func icon(for status: SyncStatus) -> String {
         switch status {
-        case .inSync:
-            return Badge(title: status.displayName, icon: "checkmark.circle.fill", color: .green)
-        case .minorOffset:
-            return Badge(title: status.displayName, icon: "exclamationmark.circle.fill", color: .yellow)
-        case .significantOffset:
-            return Badge(title: status.displayName, icon: "exclamationmark.triangle.fill", color: .orange)
-        case .durationMismatch:
-            return Badge(title: status.displayName, icon: "clock.badge.exclamationmark.fill", color: .red)
-        case .noAudio:
-            return Badge(title: status.displayName, icon: "speaker.slash.fill", color: .secondary)
-        case .noVideo:
-            return Badge(title: status.displayName, icon: "video.slash.fill", color: .secondary)
-        case .analysisError:
-            return Badge(title: status.displayName, icon: "xmark.circle.fill", color: .red)
+        case .inSync: "checkmark.circle.fill"
+        case .minorOffset: "exclamationmark.circle.fill"
+        case .significantOffset: "exclamationmark.triangle.fill"
+        case .durationMismatch: "clock.badge.exclamationmark.fill"
+        case .noAudio: "speaker.slash.fill"
+        case .noVideo: "video.slash.fill"
+        case .analysisError: "xmark.circle.fill"
         }
     }
 
