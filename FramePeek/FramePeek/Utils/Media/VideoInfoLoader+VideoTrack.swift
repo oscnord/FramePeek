@@ -12,28 +12,10 @@ public struct VideoTrackInfo {
     public let trackBitrate: String?
     public let trackBitrateValue: Float
     public let pixelAspectRatio: String?
-    public let parH: Int
-    public let parV: Int
+    public let displayAspectRatio: String?
     public let cleanAperture: String?
     public let scanType: String?
     public let frameRateMode: String?
-    
-    public init(resolution: String, videoWidth: Int, videoHeight: Int, frameRate: String, nominalFrameRateValue: Float, orientationDegrees: Int?, trackBitrate: String?, trackBitrateValue: Float, pixelAspectRatio: String?, parH: Int, parV: Int, cleanAperture: String?, scanType: String?, frameRateMode: String?) {
-        self.resolution = resolution
-        self.videoWidth = videoWidth
-        self.videoHeight = videoHeight
-        self.frameRate = frameRate
-        self.nominalFrameRateValue = nominalFrameRateValue
-        self.orientationDegrees = orientationDegrees
-        self.trackBitrate = trackBitrate
-        self.trackBitrateValue = trackBitrateValue
-        self.pixelAspectRatio = pixelAspectRatio
-        self.parH = parH
-        self.parV = parV
-        self.cleanAperture = cleanAperture
-        self.scanType = scanType
-        self.frameRateMode = frameRateMode
-    }
 }
 
 public func extractVideoTrackInfo(videoTrack: AVAssetTrack, formatDescription: CMFormatDescription?) async -> VideoTrackInfo? {
@@ -96,6 +78,13 @@ public func extractVideoTrackInfo(videoTrack: AVAssetTrack, formatDescription: C
             }
         }
 
+        let shown = formatDescription.map {
+            CMVideoFormatDescriptionGetPresentationDimensions($0, usePixelAspectRatio: false, useCleanAperture: true)
+        } ?? naturalSize
+        let displayAspectRatio = w > 0 && h > 0
+            ? calculateDisplayAspectRatio(width: Int(shown.width.rounded()), height: Int(shown.height.rounded()), parH: parH, parV: parV)
+            : nil
+
         return VideoTrackInfo(
             resolution: resolution,
             videoWidth: w,
@@ -106,8 +95,7 @@ public func extractVideoTrackInfo(videoTrack: AVAssetTrack, formatDescription: C
             trackBitrate: trackBitrate,
             trackBitrateValue: trackBitrateValue,
             pixelAspectRatio: pixelAspectRatio,
-            parH: parH,
-            parV: parV,
+            displayAspectRatio: displayAspectRatio,
             cleanAperture: cleanAperture,
             scanType: scanType,
             frameRateMode: nil // Not extracted in original code

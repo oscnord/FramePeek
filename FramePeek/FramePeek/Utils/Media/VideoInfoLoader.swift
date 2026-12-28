@@ -47,23 +47,8 @@ public func getExtendedInfo(url: URL, asset: AVAsset) async -> ExtendedVideoInfo
     // Combine all extracted information
     let videoWidth = videoInfo?.videoWidth ?? 0
     let videoHeight = videoInfo?.videoHeight ?? 0
-    let parH = videoInfo?.parH ?? 1
-    let parV = videoInfo?.parV ?? 1
     let nominalFrameRateValue = videoInfo?.nominalFrameRateValue ?? 0
     let trackBitrateValue = videoInfo?.trackBitrateValue ?? 0
-
-    // Calculate display aspect ratio
-    let displayAspectRatio: String? = {
-    if videoWidth > 0 && videoHeight > 0 {
-            return calculateDisplayAspectRatio(
-            width: videoWidth,
-            height: videoHeight,
-            parH: parH,
-            parV: parV
-        )
-    }
-        return nil
-    }()
 
     let chromaSubsampling = av1Info?.chromaSubsampling ?? codecInfo?.chromaSubsampling
 
@@ -114,7 +99,7 @@ public func getExtendedInfo(url: URL, asset: AVAsset) async -> ExtendedVideoInfo
         containerFormatProfile: basicInfo.containerFormatProfile,
         codecIdRaw: codecInfo?.codecIdRaw,
         resolution: videoInfo?.resolution ?? "N/A",
-        displayAspectRatio: displayAspectRatio,
+        displayAspectRatio: videoInfo?.displayAspectRatio,
         frameRate: videoInfo?.frameRate ?? "N/A",
         codec: codecInfo?.codec ?? "Unknown",
         codecProfile: codecInfo?.codecProfile ?? av1Info?.av1Profile,
