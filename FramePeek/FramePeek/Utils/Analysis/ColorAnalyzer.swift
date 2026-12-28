@@ -262,7 +262,8 @@ private func extractPixelData(from cgImage: CGImage, width: Int, height: Int) ->
     let pixelCount = width * height
     var pixelData = [UInt8](repeating: 0, count: pixelCount * bytesPerPixel)
     
-    let colorSpace = CGColorSpaceCreateDeviceRGB()
+    // The picture's own color space keeps its values as they are; another one would convert them
+    let colorSpace = cgImage.colorSpace.flatMap { $0.model == .rgb && $0.supportsOutput ? $0 : nil } ?? CGColorSpaceCreateDeviceRGB()
     let bitmapInfo = CGBitmapInfo.byteOrder32Big.rawValue | CGImageAlphaInfo.noneSkipLast.rawValue
     
     guard let context = CGContext(
