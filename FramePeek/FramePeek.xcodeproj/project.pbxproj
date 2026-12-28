@@ -7,7 +7,6 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		336C5DBE35EFE758A3D96867 /* HummingbirdTLS in Frameworks */ = {isa = PBXBuildFile; productRef = D6CE53223A620615124DC145 /* HummingbirdTLS */; };
 		3B23C53C94C9223DD07B878A /* CoreMedia.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 555E735B2F11075000EC8F95 /* CoreMedia.framework */; };
 		47642F12D0435EAF4B3E44C4 /* AVFoundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 552AB1432D60CB1A00A4C7B5 /* AVFoundation.framework */; };
 		47FEAD93432EB7075FBCC1F6 /* Hummingbird in Frameworks */ = {isa = PBXBuildFile; productRef = FAFC55B78A52D8740E38608B /* Hummingbird */; };
@@ -23,19 +22,12 @@
 		5573F2762F2546D90056DA23 /* FramePeekCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 5573F1E42F2530340056DA23 /* FramePeekCore.framework */; };
 		5573F2772F2546D90056DA23 /* FramePeekCore.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 5573F1E42F2530340056DA23 /* FramePeekCore.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		5573FF322F2552020056DA23 /* Hummingbird in Frameworks */ = {isa = PBXBuildFile; productRef = 5573FF312F2552020056DA23 /* Hummingbird */; };
-		5573FF342F2552020056DA23 /* HummingbirdCore in Frameworks */ = {isa = PBXBuildFile; productRef = 5573FF332F2552020056DA23 /* HummingbirdCore */; };
-		5573FF362F2552020056DA23 /* HummingbirdHTTP2 in Frameworks */ = {isa = PBXBuildFile; productRef = 5573FF352F2552020056DA23 /* HummingbirdHTTP2 */; };
-		5573FF382F2552020056DA23 /* HummingbirdRouter in Frameworks */ = {isa = PBXBuildFile; productRef = 5573FF372F2552020056DA23 /* HummingbirdRouter */; };
-		5573FF3A2F2552020056DA23 /* HummingbirdTLS in Frameworks */ = {isa = PBXBuildFile; productRef = 5573FF392F2552020056DA23 /* HummingbirdTLS */; };
 		5ECA4D09A8DD4137370F6560 /* Charts.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 552AB1452D60CB3B00A4C7B5 /* Charts.framework */; };
 		61E3E8DDA989E539B210EBE4 /* FramePeekCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 5573F1E42F2530340056DA23 /* FramePeekCore.framework */; };
-		899FB94296D0AFCB10F27E40 /* HummingbirdCore in Frameworks */ = {isa = PBXBuildFile; productRef = FDDD3D11ED6A5273FF60B2A8 /* HummingbirdCore */; };
 		8E808D19C5B9D8A6DAFF5285 /* AppKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 552AB1472D60CB4400A4C7B5 /* AppKit.framework */; };
 		A32AF5398EEC7790735F8C12 /* MediaPlayer.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 555E735D2F11076600EC8F95 /* MediaPlayer.framework */; };
 		A5F0000000000000000000C3 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = A5F0000000000000000000C2 /* Sparkle */; };
-		AC41F55C9756B1F8802CC88F /* HummingbirdHTTP2 in Frameworks */ = {isa = PBXBuildFile; productRef = 372E687586F7A6BF15B3DED7 /* HummingbirdHTTP2 */; };
 		AFABEECCC5E155727D41286C /* FramePeekCore.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 5573F1E42F2530340056DA23 /* FramePeekCore.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
-		BD7C088119ED72F57EAEA5D6 /* HummingbirdRouter in Frameworks */ = {isa = PBXBuildFile; productRef = A07287D672CF8B365E972A75 /* HummingbirdRouter */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -345,10 +337,6 @@
 				552AB1442D60CB1A00A4C7B5 /* AVFoundation.framework in Frameworks */,
 				552AB1462D60CB3B00A4C7B5 /* Charts.framework in Frameworks */,
 				555E735C2F11075000EC8F95 /* CoreMedia.framework in Frameworks */,
-				5573FF382F2552020056DA23 /* HummingbirdRouter in Frameworks */,
-				5573FF342F2552020056DA23 /* HummingbirdCore in Frameworks */,
-				5573FF362F2552020056DA23 /* HummingbirdHTTP2 in Frameworks */,
-				5573FF3A2F2552020056DA23 /* HummingbirdTLS in Frameworks */,
 				5573FF322F2552020056DA23 /* Hummingbird in Frameworks */,
 				A5F0000000000000000000C3 /* Sparkle in Frameworks */,
 			);
@@ -402,10 +390,6 @@
 				47642F12D0435EAF4B3E44C4 /* AVFoundation.framework in Frameworks */,
 				5ECA4D09A8DD4137370F6560 /* Charts.framework in Frameworks */,
 				3B23C53C94C9223DD07B878A /* CoreMedia.framework in Frameworks */,
-				BD7C088119ED72F57EAEA5D6 /* HummingbirdRouter in Frameworks */,
-				899FB94296D0AFCB10F27E40 /* HummingbirdCore in Frameworks */,
-				AC41F55C9756B1F8802CC88F /* HummingbirdHTTP2 in Frameworks */,
-				336C5DBE35EFE758A3D96867 /* HummingbirdTLS in Frameworks */,
 				47FEAD93432EB7075FBCC1F6 /* Hummingbird in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -487,10 +471,6 @@
 			name = FramePeek;
 			packageProductDependencies = (
 				5573FF312F2552020056DA23 /* Hummingbird */,
-				5573FF332F2552020056DA23 /* HummingbirdCore */,
-				5573FF352F2552020056DA23 /* HummingbirdHTTP2 */,
-				5573FF372F2552020056DA23 /* HummingbirdRouter */,
-				5573FF392F2552020056DA23 /* HummingbirdTLS */,
 				A5F0000000000000000000C2 /* Sparkle */,
 			);
 			productName = framepeek;
@@ -635,10 +615,6 @@
 			name = "FramePeek-AppStore";
 			packageProductDependencies = (
 				FAFC55B78A52D8740E38608B /* Hummingbird */,
-				FDDD3D11ED6A5273FF60B2A8 /* HummingbirdCore */,
-				372E687586F7A6BF15B3DED7 /* HummingbirdHTTP2 */,
-				A07287D672CF8B365E972A75 /* HummingbirdRouter */,
-				D6CE53223A620615124DC145 /* HummingbirdTLS */,
 			);
 			productName = framepeek;
 			productReference = 551A44B63013E0E000E3316B /* FramePeek.app */;
@@ -1496,11 +1472,6 @@
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
-		372E687586F7A6BF15B3DED7 /* HummingbirdHTTP2 */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = 5573FF302F2552020056DA23 /* XCRemoteSwiftPackageReference "hummingbird" */;
-			productName = HummingbirdHTTP2;
-		};
 		5573F2702F25469A0056DA23 /* ArgumentParser */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = 5573F26F2F25469A0056DA23 /* XCRemoteSwiftPackageReference "swift-argument-parser" */;
@@ -1511,50 +1482,15 @@
 			package = 5573FF302F2552020056DA23 /* XCRemoteSwiftPackageReference "hummingbird" */;
 			productName = Hummingbird;
 		};
-		5573FF332F2552020056DA23 /* HummingbirdCore */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = 5573FF302F2552020056DA23 /* XCRemoteSwiftPackageReference "hummingbird" */;
-			productName = HummingbirdCore;
-		};
-		5573FF352F2552020056DA23 /* HummingbirdHTTP2 */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = 5573FF302F2552020056DA23 /* XCRemoteSwiftPackageReference "hummingbird" */;
-			productName = HummingbirdHTTP2;
-		};
-		5573FF372F2552020056DA23 /* HummingbirdRouter */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = 5573FF302F2552020056DA23 /* XCRemoteSwiftPackageReference "hummingbird" */;
-			productName = HummingbirdRouter;
-		};
-		5573FF392F2552020056DA23 /* HummingbirdTLS */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = 5573FF302F2552020056DA23 /* XCRemoteSwiftPackageReference "hummingbird" */;
-			productName = HummingbirdTLS;
-		};
-		A07287D672CF8B365E972A75 /* HummingbirdRouter */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = 5573FF302F2552020056DA23 /* XCRemoteSwiftPackageReference "hummingbird" */;
-			productName = HummingbirdRouter;
-		};
 		A5F0000000000000000000C2 /* Sparkle */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = A5F0000000000000000000C1 /* XCRemoteSwiftPackageReference "Sparkle" */;
 			productName = Sparkle;
 		};
-		D6CE53223A620615124DC145 /* HummingbirdTLS */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = 5573FF302F2552020056DA23 /* XCRemoteSwiftPackageReference "hummingbird" */;
-			productName = HummingbirdTLS;
-		};
 		FAFC55B78A52D8740E38608B /* Hummingbird */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = 5573FF302F2552020056DA23 /* XCRemoteSwiftPackageReference "hummingbird" */;
 			productName = Hummingbird;
-		};
-		FDDD3D11ED6A5273FF60B2A8 /* HummingbirdCore */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = 5573FF302F2552020056DA23 /* XCRemoteSwiftPackageReference "hummingbird" */;
-			productName = HummingbirdCore;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
