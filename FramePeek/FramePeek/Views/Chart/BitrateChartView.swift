@@ -218,7 +218,7 @@ struct BitrateChartView: View {
                         totalKeyframes: viewModel.keyframeThumbs.count,
                         hoveredKeyframeTime: $viewModel.hoveredKeyframeTime,
                         visibleTimeRange: viewModel.visibleTimeRange,
-                        frameRate: viewModel.effectiveFPS
+                        frameRate: viewModel.timecodeRate
                     )
                     .padding(.horizontal, DesignSystem.Padding.sm)
                 }

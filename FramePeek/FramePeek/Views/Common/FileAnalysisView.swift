@@ -52,7 +52,7 @@ private struct FloatingTimeline: View {
                 TimelineView(
                     duration: viewModel.extendedInfo == nil ? 60 : viewModel.durationSeconds,
                     visibleTimeRange: $viewModel.visibleTimeRange,
-                    frameRate: viewModel.effectiveFPS,
+                    frameRate: viewModel.timecodeRate,
                     isVisible: $isTimelineVisible
                 )
                 .placeholder(viewModel.extendedInfo == nil)

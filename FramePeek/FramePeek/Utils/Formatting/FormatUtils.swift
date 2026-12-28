@@ -42,8 +42,8 @@ public func formatDuration(seconds: Double) -> String {
 ///   - seconds: Time in seconds
 ///   - frameRate: Optional frame rate (FPS). If nil, defaults to 30 fps
 public func formatTimeForChart(_ seconds: Double, frameRate: Double? = nil) -> String {
-    let fps = max(1, (frameRate ?? 30).rounded())
-    return formatTimecode(frame: Int((seconds * fps).rounded()), fps: fps)
+    let fps = max(1, frameRate ?? 30)
+    return formatTimecode(frame: frameNumber(at: seconds, fps: fps), fps: fps)
 }
 
 /// Timecode HH:MM:SS:FF of a frame counted from zero

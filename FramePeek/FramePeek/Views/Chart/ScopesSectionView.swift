@@ -54,7 +54,7 @@ struct ScopesSectionView: View {
                     .font(.sectionTitle)
 
                 if let time = currentFrameAnalysis?.time {
-                    Text("Frame at \(formatTimeForChart(time, frameRate: viewModel.effectiveFPS))")
+                    Text("Frame at \(formatTimeForChart(time, frameRate: viewModel.timecodeRate))")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
