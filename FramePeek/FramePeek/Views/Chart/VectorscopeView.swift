@@ -176,15 +176,14 @@ private struct VectorscopeScopeLayer: View {
     }
 
     private func drawReferenceBoxes(context: GraphicsContext, center: CGPoint, radius: CGFloat) {
-        // Standard color bar reference positions (75% color bars)
-        // These are the UV coordinates for standard color bar colors
+        // Where 75% color bars land in BT.709, as (Cb, Cr)
         let references: [(name: String, u: Double, v: Double, color: Color)] = [
-            ("R", 0.301, 0.411, .red),      // Red
-            ("G", -0.293, -0.257, .green),  // Green
-            ("B", 0.212, -0.367, .blue),    // Blue
-            ("Cy", -0.212, 0.367, .cyan),   // Cyan
-            ("Mg", 0.293, 0.257, Color(red: 1, green: 0, blue: 1)), // Magenta
-            ("Yl", -0.301, -0.411, .yellow) // Yellow
+            ("R", -0.086, 0.375, .red),
+            ("G", -0.289, -0.341, .green),
+            ("B", 0.375, -0.034, .blue),
+            ("Cy", 0.086, -0.375, .cyan),
+            ("Mg", 0.289, 0.341, Color(red: 1, green: 0, blue: 1)),
+            ("Yl", -0.375, 0.034, .yellow)
         ]
 
         for ref in references {
@@ -232,7 +231,7 @@ private struct VectorscopeScopeLayer: View {
 
                 // Convert grid position to screen coordinates
                 let screenX = center.x - radius + CGFloat(x) * cellWidth
-                let screenY = center.y - radius + CGFloat(y) * cellHeight
+                let screenY = center.y + radius - CGFloat(y + 1) * cellHeight
 
                 // Color with green phosphor aesthetic
                 let alpha = min(1.0, intensity * 2)
