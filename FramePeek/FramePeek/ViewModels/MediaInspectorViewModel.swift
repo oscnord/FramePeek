@@ -35,17 +35,6 @@ final class FramePeekViewModel {
     var codecSupportsFrameTypes: Bool = true
     @ObservationIgnored var frameDetailPreloadTask: Task<Void, Never>?
 
-    // UI
-    var showAboutView: Bool = false
-    var showSettingsView: Bool = false
-
-    // Tab choice dialog
-    var showTabChoiceDialog: Bool = false
-    var pendingURLForTabChoice: URL?
-
-    // Signal to open file in new tab (set by view model, handled by FramePeek.swift)
-    var shouldOpenInNewTab: URL?
-
     // Settings loaded from AppStorage (synced on init and when needed)
     var maxPointsTarget: Int = 2000
 
@@ -161,8 +150,6 @@ final class FramePeekViewModel {
         }
     }
 
-    var pendingURL: URL?
-    @ObservationIgnored private var currentURL: URL?  // Store current URL for re-analysis
     var currentVideoURL: URL?  // Current video URL for player window
     /// Shared by the bitrate, GOP and sync analyses so the file is indexed once
     @ObservationIgnored var frameIndexTask: Task<VideoFrameIndex, Never>?

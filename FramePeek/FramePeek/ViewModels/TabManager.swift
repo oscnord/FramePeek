@@ -1,126 +1,132 @@
-import Foundation
 import SwiftUI
 import FramePeekCore
 
-struct TabItem: Identifiable, Equatable {
-    let id: UUID
-    let viewModel: FramePeekViewModel
-    var displayName: String // filename or "Untitled"
+@MainActor
+struct TabItem: Identifiable {
+    nonisolated let id = UUID()
+    let viewModel = FramePeekViewModel()
 
-    // Equatable conformance - compare by id and displayName
-    // viewModel is a reference type, so we don't compare it
-    static func == (lhs: TabItem, rhs: TabItem) -> Bool {
-        lhs.id == rhs.id && lhs.displayName == rhs.displayName
+    var isEmpty: Bool { viewModel.currentVideoURL == nil }
+    var displayName: String { viewModel.currentVideoURL?.lastPathComponent ?? String(localized: "Untitled") }
+}
+
+enum SidebarSelection: Hashable {
+    case tab(UUID)
+    case server
+    case streaming
+}
+
+enum MainSheet: Identifiable {
+    case about
+    case welcome
+    case openIn(URL)
+
+    var id: String {
+        switch self {
+        case .about: "about"
+        case .welcome: "welcome"
+        case .openIn(let url): url.absoluteString
+        }
     }
 }
 
+/// What one main window shows. Always holds at least one tab.
 @MainActor
 @Observable
 final class TabManager {
-    var tabs: [TabItem] = []
-    var selectedTabId: UUID?
+    /// The main window that was used last, which the menu bar acts on
+    static weak var active: TabManager?
 
-    var currentTab: TabItem? {
-        guard let selectedTabId = selectedTabId else { return nil }
-        return tabs.first { $0.id == selectedTabId }
+    private(set) var tabs: [TabItem]
+    private(set) var currentTab: TabItem
+    var selection: SidebarSelection {
+        didSet { showSelectedTab() }
     }
-
-    var currentViewModel: FramePeekViewModel? {
-        currentTab?.viewModel
-    }
+    var sheet: MainSheet?
 
     init() {
-        // Start with one empty tab
-        addTab()
+        let tab = TabItem()
+        tabs = [tab]
+        currentTab = tab
+        selection = .tab(tab.id)
     }
 
-    func addTab() {
-        let id = UUID()
-        let viewModel = FramePeekViewModel()
-        let tab = TabItem(id: id, viewModel: viewModel, displayName: "Untitled")
+    private func showSelectedTab() {
+        guard case .tab(let id) = selection, let tab = tabs.first(where: { $0.id == id }) else { return }
+        currentTab = tab
+    }
+
+    @discardableResult
+    func addTab() -> TabItem {
+        let tab = TabItem()
         tabs.append(tab)
-        selectedTabId = id
+        selection = .tab(tab.id)
+        return tab
     }
 
-    func removeTab(id: UUID) {
-        guard let index = tabs.firstIndex(where: { $0.id == id }) else { return }
+    // MARK: - Opening files
 
-        let viewModel = tabs[index].viewModel
+    func pickFile() {
+        guard let url = chooseMediaFile() else { return }
+        open(url)
+    }
 
-        // Cancel any in-progress analysis and clear all data
-        viewModel.cancelAnalysis()
-        viewModel.reset() // Clear all loaded data (samples, keyframes, thumbnails, etc.)
+    /// Uses an empty tab if there is one, otherwise what the settings say
+    func open(_ url: URL) {
+        FileHistoryManager.shared.addFile(url)
 
-        // Remove the tab - this will deallocate the viewModel
-        tabs.remove(at: index)
+        if let empty = tabs.first(where: \.isEmpty) {
+            selection = .tab(empty.id)
+            return empty.viewModel.load(url)
+        }
 
-        // If we removed the selected tab, select another one
-        if selectedTabId == id {
-            if tabs.isEmpty {
-                // Create a new empty tab if we removed the last one
-                addTab()
-            } else {
-                // Select the tab at the same index, or the last tab if we removed the last one
-                let newIndex = min(index, tabs.count - 1)
-                selectedTabId = tabs[newIndex].id
-            }
+        let behavior = UserDefaults.standard.string(forKey: "fileOpeningBehavior").flatMap(FileOpeningBehavior.init)
+        switch behavior ?? .prompt {
+        case .prompt: sheet = .openIn(url)
+        case .newTab: openInNewTab(url)
+        case .currentTab: openInCurrentTab(url)
         }
     }
 
-    func switchToTab(id: UUID) {
-        guard tabs.contains(where: { $0.id == id }) else { return }
-        selectedTabId = id
+    func openInNewTab(_ url: URL) {
+        addTab().viewModel.load(url)
     }
 
-    func updateTabDisplayName(id: UUID, name: String) {
-        guard let index = tabs.firstIndex(where: { $0.id == id }) else { return }
-        // Create a new struct instance to ensure observation triggers
-        var updatedTab = tabs[index]
-        updatedTab.displayName = name
-        tabs[index] = updatedTab
+    func openInCurrentTab(_ url: URL) {
+        selection = .tab(currentTab.id)
+        currentTab.viewModel.load(url)
     }
 
-    func getTabIndex(id: UUID) -> Int? {
-        tabs.firstIndex(where: { $0.id == id })
+    // MARK: - Closing tabs
+
+    func closeTab(_ id: UUID) {
+        close { $0.id == id }
     }
 
-    /// Finds the first untitled tab (displayName == "Untitled" and no file loaded)
-    func findUntitledTab() -> TabItem? {
-        tabs.first { tab in
-            tab.displayName == "Untitled" && tab.viewModel.extendedInfo == nil
-        }
-    }
-
-    /// Closes all tabs except the specified one
     func closeOtherTabs(keeping id: UUID) {
-        guard tabs.contains(where: { $0.id == id }) else { return }
-
-        let tabsToClose = tabs.filter { $0.id != id }
-        for tab in tabsToClose {
-            let viewModel = tab.viewModel
-            viewModel.cancelAnalysis()
-            viewModel.reset()
-        }
-
-        tabs = tabs.filter { $0.id == id }
-        selectedTabId = id
+        close { $0.id != id }
+        selection = .tab(id)
     }
 
-    /// Closes all tabs to the right of the specified tab
+    func hasTabsToTheRight(of id: UUID) -> Bool {
+        tabs.last?.id != id
+    }
+
     func closeTabsToTheRight(of id: UUID) {
-        guard let currentIndex = tabs.firstIndex(where: { $0.id == id }) else { return }
+        let kept = Set(tabs.prefix { $0.id != id }.map(\.id) + [id])
+        close { !kept.contains($0.id) }
+        selection = .tab(id)
+    }
 
-        // Get all tabs after the current one
-        let tabsToClose = Array(tabs[(currentIndex + 1)...])
-        for tab in tabsToClose {
-            let viewModel = tab.viewModel
-            viewModel.cancelAnalysis()
-            viewModel.reset()
-        }
+    private func close(where shouldClose: (TabItem) -> Bool) {
+        let index = tabs.firstIndex { $0.id == currentTab.id } ?? 0
+        tabs.filter(shouldClose).forEach { $0.viewModel.reset() }
 
-        // Remove tabs to the right
-        tabs = Array(tabs[...currentIndex])
-        // Ensure the clicked tab is selected
-        selectedTabId = id
+        let remaining = tabs.filter { !shouldClose($0) }
+        tabs = remaining.isEmpty ? [TabItem()] : remaining
+        guard !tabs.contains(where: { $0.id == currentTab.id }) else { return }
+
+        currentTab = tabs[min(index, tabs.count - 1)]
+        if case .tab = selection { selection = .tab(currentTab.id) }
     }
 }

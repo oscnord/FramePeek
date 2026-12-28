@@ -4,7 +4,6 @@ struct TabChoiceDialog: View {
     let fileName: String
     let onChooseCurrentTab: () -> Void
     let onChooseNewTab: () -> Void
-    let onCancel: () -> Void
 
     var body: some View {
         VStack(spacing: DesignSystem.Spacing.xl2) {
@@ -59,7 +58,6 @@ struct TabChoiceDialog: View {
     TabChoiceDialog(
         fileName: "example-video-file.mp4",
         onChooseCurrentTab: {},
-        onChooseNewTab: {},
-        onCancel: {}
+        onChooseNewTab: {}
     )
 }

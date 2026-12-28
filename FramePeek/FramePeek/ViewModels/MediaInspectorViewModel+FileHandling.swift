@@ -4,100 +4,9 @@ import SwiftUI
 import FramePeekCore
 
 extension FramePeekViewModel {
-    enum TabChoiceAction {
-        case currentTab
-        case newTab
-    }
-
-    func handleIncomingFile(url: URL) {
-        // Reload settings from UserDefaults in case they changed
+    func load(_ url: URL) {
         loadSettingsFromUserDefaults()
 
-        // Check if a file is already loaded in this tab
-        if extendedInfo != nil {
-            // File is loaded, check user's preference for file opening behavior
-            let behaviorString = UserDefaults.standard.string(forKey: "fileOpeningBehavior") ?? "prompt"
-            let behavior = FileOpeningBehavior(rawValue: behaviorString) ?? .prompt
-
-            switch behavior {
-            case .prompt:
-                // Show dialog to let user choose
-                pendingURLForTabChoice = url
-                showTabChoiceDialog = true
-
-            case .newTab:
-                // Signal to open in new tab (FramePeek.swift will handle this)
-                // Clear any pending tab choice dialog state
-                pendingURLForTabChoice = nil
-                showTabChoiceDialog = false
-                shouldOpenInNewTab = url
-
-            case .currentTab:
-                // Load in current tab (replaces existing file)
-                pendingURL = url
-                confirmSamplingAndLoad()
-            }
-        } else {
-            // No file loaded, proceed directly
-            pendingURL = url
-            confirmSamplingAndLoad()
-        }
-    }
-
-    func handleTabChoice(action: TabChoiceAction) {
-        guard let url = pendingURLForTabChoice else {
-            showTabChoiceDialog = false
-            pendingURLForTabChoice = nil
-            return
-        }
-
-        showTabChoiceDialog = false
-        pendingURLForTabChoice = nil
-
-        switch action {
-        case .currentTab:
-            // Load in current tab (replaces existing file)
-            pendingURL = url
-            confirmSamplingAndLoad()
-
-        case .newTab:
-            // Signal to open in new tab (FramePeek.swift will handle this via onChange observer)
-            shouldOpenInNewTab = url
-        }
-    }
-
-    func cancelTabChoice() {
-        showTabChoiceDialog = false
-        pendingURLForTabChoice = nil
-    }
-
-    func pickFile() {
-        openFileDialog { [weak self] path in
-            guard let self, let path else { return }
-            // Ensure we're on MainActor for @Observable property updates
-            Task { @MainActor in
-                let url = URL(fileURLWithPath: path)
-                FileHistoryManager.shared.addFile(url)
-                self.handleIncomingFile(url: url)
-            }
-        }
-    }
-
-    func confirmSamplingAndLoad() {
-        guard let url = pendingURL else {
-            return
-        }
-        loadSettingsFromUserDefaults()
-        let urlToLoad = url
-        pendingURL = nil
-        loadAsset(url: urlToLoad)
-    }
-
-    private func loadAsset(url: URL) {
-        loadAssetInternal(url: url)
-    }
-
-    private func loadAssetInternal(url: URL) {
         // Create separate asset instances for each reader to avoid blocking
         // AVAsset can only have one active AVAssetReader at a time
         let assetForInfo = AVURLAsset(url: url)
@@ -198,9 +107,6 @@ extension FramePeekViewModel {
     func reset() {
         cancelAnalysis()
         resetCommonState()
-        // Additional properties only reset on full reset
-        hoveredKeyframeTime = nil
-        visibleTimeRange = nil
         durationSeconds = 0
     }
 
@@ -213,6 +119,8 @@ extension FramePeekViewModel {
         minInterval = nil
         maxInterval = nil
         hoveredSample = nil
+        hoveredKeyframeTime = nil
+        visibleTimeRange = nil
         keyframeThumbs = []
         isGeneratingThumbnails = false
         gopAnalysis = nil

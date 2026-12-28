@@ -33,3 +33,15 @@ extension View {
         background { Surface(material: DesignSystem.Materials.ultraThin, radius: radius, border: border) }
     }
 }
+
+extension View {
+    /// Lets content fade out under the toolbar on macOS 26 and later
+    @ViewBuilder
+    func softTopScrollEdge() -> some View {
+        if #available(macOS 26.0, *) {
+            scrollEdgeEffectStyle(.soft, for: .top)
+        } else {
+            self
+        }
+    }
+}

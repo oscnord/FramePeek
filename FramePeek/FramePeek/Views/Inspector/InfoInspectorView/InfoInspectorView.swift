@@ -182,7 +182,7 @@ struct InfoInspectorView: View {
                     .padding(.bottom, DesignSystem.Padding.md3)
                 }
                 .placeholder(viewModel.extendedInfo == nil)
-                .modifier(ScrollEdgeEffectModifier())
+                .softTopScrollEdge()
                 .overlay(alignment: .top) {
                     if let banner = copiedBannerText {
                         CopiedBanner(text: banner)
@@ -245,20 +245,6 @@ struct InfoInspectorView: View {
         }
     }
 
-}
-
-// MARK: - Scroll Edge Effect Modifier
-
-/// Applies native scroll edge effect on macOS 26+
-private struct ScrollEdgeEffectModifier: ViewModifier {
-    func body(content: Content) -> some View {
-        if #available(macOS 26.0, *) {
-            content
-                .scrollEdgeEffectStyle(.soft, for: .top)
-        } else {
-            content
-        }
-    }
 }
 
 #Preview {

@@ -3,333 +3,93 @@ import UniformTypeIdentifiers
 import AppKit
 import FramePeekCore
 
+/// The main window
 struct FramePeek: View {
-    @Environment(FramePeekViewModel.self) var appViewModel
-    @Environment(\.openWindow) private var openWindow
     @State private var tabManager = TabManager()
-    @State private var fileHistory = FileHistoryManager.shared
+    @State private var columnVisibility = ColumnLayout.sidebarVisibility
+    /// Read once, since the edge would move when the ideal width changes
+    @State private var inspectorIdealWidth = ColumnLayout.inspectorWidth
+    @State private var isDropTargeted = false
 
-    @State private var showTabChoiceDialog: Bool = false
-    @State private var tabChoiceURL: URL?
-    @State private var isProcessing: Bool = false
-    @State private var columnVisibility: NavigationSplitViewVisibility = ColumnLayout.sidebarVisibility
-    @State private var inspectorIdealWidth: CGFloat = ColumnLayout.inspectorWidth
-    @AppStorage("inspector.visible") private var isInspectorVisible: Bool = true
-    @State private var isTimelineVisible: Bool = true
-    @State private var floatingHeight: CGFloat = 0
-    @State private var showServerTab: Bool = false
-    @State private var showStreamingTab: Bool = false
-    @State private var showWelcomeSheet: Bool = false
-    @State private var isDropTargeted: Bool = false
-    
-    @AppStorage("hasSeenWelcomeV1") private var hasSeenWelcome: Bool = false
+    @AppStorage("inspector.visible") private var isInspectorVisible = true
+    @AppStorage("hasSeenWelcomeV1") private var hasSeenWelcome = false
 
-    private var currentViewModel: FramePeekViewModel? {
-        tabManager.currentViewModel
-    }
+    @Environment(\.controlActiveState) private var controlActiveState
+
+    private var viewModel: FramePeekViewModel { tabManager.currentTab.viewModel }
 
     var body: some View {
-        @Bindable var appViewModel = appViewModel
-        contentWithObservers
-            .sheet(isPresented: $showTabChoiceDialog) {
-                tabChoiceSheet
-            }
-            .sheet(isPresented: $appViewModel.showAboutView) {
-                AboutView()
-            }
-            .sheet(isPresented: $showWelcomeSheet) {
-                WelcomeSheetView()
-            }
-            .onAppear {
-                if !hasSeenWelcome {
-                    showWelcomeSheet = true
-                    hasSeenWelcome = true
-                }
-            }
-            .background {
-                WindowConfigurator()
-            }
-            .onChange(of: appViewModel.showSettingsView) { _, newValue in
-                if newValue {
-                    openWindow(id: "settings")
-                    // Reload settings for all tabs when settings window opens
-                    for tab in tabManager.tabs {
-                        tab.viewModel.loadSettingsFromUserDefaults()
-                    }
-                    // Reset the flag so it can be triggered again
-                    appViewModel.showSettingsView = false
-                }
-            }
-            .onReceive(NotificationCenter.default.publisher(for: .menuOpenFile)) { _ in
-                if let untitledTab = tabManager.findUntitledTab() {
-                    tabManager.switchToTab(id: untitledTab.id)
-                }
-                currentViewModel?.pickFile()
-            }
-            .onReceive(NotificationCenter.default.publisher(for: .menuOpenRecentFile)) { notification in
-                if let url = notification.object as? URL {
-                    openFileInAppropriateTab(url: url)
-                }
-            }
-            .onReceive(NotificationCenter.default.publisher(for: .menuShowWelcome)) { _ in
-                showWelcomeSheet = true
-            }
-    }
-
-    private var contentWithObservers: some View {
-        contentWithDialogObservers
-            .background {
-                // Hidden view that observes all tabs' viewModels for extendedInfo changes
-                ForEach(tabManager.tabs) { tab in
-                    TabNameObserver(tab: tab, tabManager: tabManager)
-                        .hidden()
-                }
-            }
-    }
-
-    private var contentWithFileObservers: some View {
-        contentWithProcessingObservers
-            .onChange(of: tabManager.tabs) {
-                // Update tab names for all tabs when tabs array changes
-                Task { @MainActor in
-                    updateAllTabNames()
-                }
-            }
-            .onChange(of: currentViewModel?.extendedInfo?.fileName) {
-                Task { @MainActor in
-                    handleExtendedInfoChange()
-                }
-            }
-            .onChange(of: currentViewModel?.pendingURL) {
-                Task { @MainActor in
-                    handlePendingURLChange()
-                }
-            }
-    }
-
-    private var contentWithDialogObservers: some View {
-        contentWithFileObservers
-            .onChange(of: currentViewModel?.showTabChoiceDialog) {
-                Task { @MainActor in
-                    handleTabChoiceDialogChange()
-                }
-            }
-            .onChange(of: currentViewModel?.pendingURLForTabChoice) {
-                Task { @MainActor in
-                    handlePendingURLForTabChoiceChange()
-                }
-            }
-            .onChange(of: currentViewModel?.shouldOpenInNewTab) {
-                Task { @MainActor in
-                    handleShouldOpenInNewTabChange()
-                }
-            }
-    }
-
-    private var contentWithProcessingObservers: some View {
-        mainContent
-            .toolbar { toolbarContent }
-            .animation(.spring(response: 0.7, dampingFraction: 0.8), value: isProcessing)
-            .onChange(of: currentViewModel?.isAnalyzing) {
-                Task { @MainActor in
-                    updateProcessingState()
-                }
-            }
-            .onChange(of: currentViewModel?.isGeneratingThumbnails) {
-                Task { @MainActor in
-                    updateProcessingState()
-                }
-            }
-            .onChange(of: tabManager.selectedTabId) {
-                Task { @MainActor in
-                    updateProcessingState()
-                    // Update player window if it's open
-                    if let currentViewModel = currentViewModel {
-                        PlayerViewModelManager.shared.setActiveViewModel(currentViewModel)
-                    }
-                }
-            }
-            .onAppear {
-                Task { @MainActor in
-                    updateProcessingState()
-                }
-            }
-    }
-
-    private var mainContent: some View {
         NavigationSplitView(columnVisibility: $columnVisibility) {
-            SidebarTabBarView(tabManager: tabManager, showServerTab: $showServerTab, showStreamingTab: $showStreamingTab)
-                .toolbar { newTabToolbarContent }
+            SidebarTabBarView(tabManager: tabManager)
+                .toolbar { newTabButton }
                 .navigationSplitViewColumnWidth(min: 200, ideal: 200)
         } detail: {
-            if showServerTab {
-                // Server Tab View
-                ServerTabView()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if showStreamingTab {
-                StreamingTabView()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-            // Main content area
-            ZStack {
-                if let viewModel = currentViewModel, viewModel.extendedInfo != nil || viewModel.isAnalyzing {
-                    if viewModel.extendedInfo != nil, viewModel.isFileUnanalyzable {
-                        // File loaded but cannot be analyzed
-                        UnanalyzableFileView(
-                            fileName: viewModel.extendedInfo?.fileName ?? "Unknown",
-                            hasVideoTrack: viewModel.extendedInfo?.resolution != "N/A" && viewModel.extendedInfo?.codec != "Unknown",
-                            hasValidDuration: viewModel.durationSeconds > 0 && viewModel.durationSeconds.isFinite
-                        )
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .onDrop(of: [UTType.fileURL], isTargeted: nil, perform: handleDrop(providers:))
-                        .transition(.opacity)
-                    } else {
-                        ScrollView(.vertical, showsIndicators: true) {
-                            VStack(spacing: DesignSystem.Spacing.sm) {
-                                // Bitrate chart
-                                BitrateChartView(viewModel: viewModel)
-                                    .frame(maxWidth: .infinity)
-                                    .layoutPriority(1)
-                                    .contentShape(Rectangle())
-
-                                // GOP Structure visualization
-                                GOPStructureView(viewModel: viewModel)
-                                    .frame(maxWidth: .infinity)
-                                    .layoutPriority(0)
-
-                                // Waveform container (if audio tracks exist)
-                                if let info = viewModel.extendedInfo, !info.audioTracks.isEmpty {
-                                    WaveformContainerView(viewModel: viewModel)
-                                        .frame(maxWidth: .infinity)
-                                        .layoutPriority(0)
-
-                                    // Loudness measurement (if audio tracks exist)
-                                    LoudnessCard(viewModel: viewModel)
-                                        .frame(maxWidth: .infinity)
-                                        .layoutPriority(0)
-
-                                    // Sync analysis (if audio tracks exist)
-                                    SyncAnalysisView(viewModel: viewModel)
-                                        .frame(maxWidth: .infinity)
-                                        .layoutPriority(0)
-                                }
-
-                                if viewModel.extendedInfo != nil {
-                                    ColorAnalysisView(viewModel: viewModel)
-                                        .frame(maxWidth: .infinity)
-                                        .layoutPriority(0)
-                                }
-                            }
-                            .frame(minWidth: 0, maxWidth: .infinity)
-                            .padding(.bottom, floatingHeight + DesignSystem.Padding.sm)
-                        }
-                        .modifier(ScrollEdgeEffectModifier())
-                        .onDrop(of: [UTType.fileURL], isTargeted: nil, perform: handleDrop(providers:))
-                        .id(tabManager.selectedTabId) // Force view recreation on tab switch to isolate state
-                        .transition(.opacity)
-                        .overlay(alignment: .bottom) {
-                            if let viewModel = currentViewModel, viewModel.extendedInfo != nil || viewModel.isAnalyzing {
-                                VStack(spacing: 0) {
-                                    if let problem = viewModel.videoProblem {
-                                        IncompleteFileNotice(problem: problem, readableSeconds: viewModel.readableSeconds, durationSeconds: viewModel.durationSeconds)
-                                            .shadow(color: .black.opacity(0.1), radius: 10, y: 2)
-                                            .transition(.opacity)
-                                    }
-                                    if isTimelineVisible {
-                                        // Floating timeline popup at bottom
-                                        TimelineView(
-                                            duration: viewModel.extendedInfo == nil ? 60 : viewModel.durationSeconds,
-                                            visibleTimeRange: Binding(
-                                                get: { viewModel.visibleTimeRange },
-                                                set: { viewModel.visibleTimeRange = $0 }
-                                            ),
-                                            frameRate: viewModel.effectiveFPS,
-                                            isVisible: $isTimelineVisible
-                                        )
-                                        .placeholder(viewModel.extendedInfo == nil)
-                                        .frame(maxWidth: .infinity)
-                                        .padding(.horizontal, DesignSystem.Padding.xl)
-                                        .padding(.bottom, DesignSystem.Padding.xl)
-                                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                                    } else {
-                                        // Show timeline button when hidden
-                                        Button {
-                                            withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
-                                                isTimelineVisible = true
-                                            }
-                                        } label: {
-                                            HStack(spacing: DesignSystem.Spacing.xs) {
-                                                Image(systemName: "timeline.selection")
-                                                    .font(.caption)
-                                                Text("Show Timeline")
-                                                    .font(.caption)
-                                            }
-                                            .foregroundStyle(DesignSystem.Colors.Semantic.secondary)
-                                            .padding(.horizontal, DesignSystem.Padding.md)
-                                            .padding(.vertical, DesignSystem.Padding.sm)
-                                            .card(radius: DesignSystem.CornerRadius.medium)
-                                        }
-                                        .buttonStyle(.plain)
-                                        .padding(.horizontal, DesignSystem.Padding.xl)
-                                        .padding(.bottom, DesignSystem.Padding.lg)
-                                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                                    }
-                                }
-                                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { floatingHeight = $0 }
-                            }
-                        }
-                    }
-                } else if let viewModel = currentViewModel, viewModel.pendingURL != nil || viewModel.isAnalyzing || viewModel.isGeneratingThumbnails {
-                    // Loading state - show loading view instead of empty state
-                    LoadingView(message: String(localized: "Loading file…"))
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .onDrop(of: [UTType.fileURL], isTargeted: nil, perform: handleDrop(providers:))
-                } else {
-                    // Empty state when no tabs or no file loaded
-                    EmptyMainState(
-                        onFileSelected: { url in
-                            openFileInAppropriateTab(url: url)
-                        },
-                        onOpenFile: {
-                            if let untitledTab = tabManager.findUntitledTab() {
-                                tabManager.switchToTab(id: untitledTab.id)
-                            }
-                            currentViewModel?.pickFile()
-                        },
-                        isDropTargeted: isDropTargeted
-                    )
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .onDrop(of: [UTType.fileURL], isTargeted: $isDropTargeted, perform: handleDrop(providers:))
-                        .transition(.opacity)
-                }
-            }
-            .animation(.easeInOut(duration: 0.15), value: currentViewModel?.extendedInfo != nil)
-            .animation(.easeInOut(duration: 0.12), value: tabManager.selectedTabId)
-            .inspector(isPresented: $isInspectorVisible) {
-                inspectorColumn
-            }
-            } // End of else (not showServerTab)
+            detail
         }
         .navigationSplitViewStyle(.balanced)
         .navigationTitle("")
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .onChange(of: columnVisibility) { _, visibility in
-            ColumnLayout.sidebarVisibility = visibility
+        .toolbar { toolbarContent }
+        .background { WindowConfigurator() }
+        .sheet(item: $tabManager.sheet, content: sheet)
+        .onChange(of: columnVisibility) { ColumnLayout.sidebarVisibility = columnVisibility }
+        .onChange(of: tabManager.currentTab.id) {
+            PlayerViewModelManager.shared.setActiveViewModel(viewModel)
+        }
+        .onChange(of: controlActiveState) {
+            if controlActiveState == .key { TabManager.active = tabManager }
+        }
+        .onAppear {
+            TabManager.active = tabManager
+            guard !hasSeenWelcome else { return }
+            tabManager.sheet = .welcome
+            hasSeenWelcome = true
         }
     }
 
     @ViewBuilder
-    private var inspectorContent: some View {
-        if let viewModel = currentViewModel {
-            InfoInspectorView(viewModel: viewModel)
-                .id(tabManager.selectedTabId) // Force view recreation on tab switch to isolate state
-        } else {
-            EmptyInspectorState()
+    private var detail: some View {
+        switch tabManager.selection {
+        case .server:
+            ServerTabView()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        case .streaming:
+            StreamingTabView()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        case .tab(let id):
+            tabContent(id)
+                .onDrop(of: [.fileURL], isTargeted: $isDropTargeted, perform: openDroppedFile)
+                .animation(.easeInOut(duration: 0.15), value: viewModel.extendedInfo != nil)
+                .animation(.easeInOut(duration: 0.12), value: id)
+                .inspector(isPresented: $isInspectorVisible) { inspector(id) }
         }
     }
 
-    private var inspectorColumn: some View {
-        inspectorContent
+    /// The tab's id makes SwiftUI build new views when the tab changes, so that no view state follows along
+    private func tabContent(_ id: UUID) -> some View {
+        ZStack {
+            if tabManager.currentTab.isEmpty {
+                EmptyMainState(onFileSelected: tabManager.open, onOpenFile: tabManager.pickFile, isDropTargeted: isDropTargeted)
+                    .transition(.opacity)
+            } else if viewModel.isFileUnanalyzable, let info = viewModel.extendedInfo {
+                UnanalyzableFileView(
+                    fileName: info.fileName,
+                    hasVideoTrack: info.resolution != "N/A" && info.codec != "Unknown",
+                    hasValidDuration: viewModel.durationSeconds > 0 && viewModel.durationSeconds.isFinite
+                )
+                .transition(.opacity)
+            } else {
+                FileAnalysisView(viewModel: viewModel)
+                    .id(id)
+                    .transition(.opacity)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func inspector(_ id: UUID) -> some View {
+        InfoInspectorView(viewModel: viewModel)
+            .id(id)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { ColumnLayout.inspectorWidth = $0 }
             .inspectorColumnWidth(
@@ -339,53 +99,36 @@ struct FramePeek: View {
             )
     }
 
+    @ViewBuilder
+    private func sheet(_ sheet: MainSheet) -> some View {
+        switch sheet {
+        case .about:
+            AboutView()
+        case .welcome:
+            WelcomeSheetView()
+        case .openIn(let url):
+            TabChoiceDialog(
+                fileName: url.lastPathComponent,
+                onChooseCurrentTab: {
+                    tabManager.sheet = nil
+                    tabManager.openInCurrentTab(url)
+                },
+                onChooseNewTab: {
+                    tabManager.sheet = nil
+                    tabManager.openInNewTab(url)
+                }
+            )
+        }
+    }
+
     @ToolbarContentBuilder
     private var toolbarContent: some ToolbarContent {
-
         ToolbarItem(placement: .confirmationAction) {
-            Button {
-                appViewModel.showSettingsView = true
-            } label: {
-                Label("Settings", systemImage: "gearshape")
-            }
-            .keyboardShortcut(",", modifiers: [.command])
-            .transition(.move(edge: .trailing).combined(with: .opacity))
+            SettingsButton()
         }
 
         ToolbarItem(placement: .confirmationAction) {
-            Menu {
-                Button {
-                    if let untitledTab = tabManager.findUntitledTab() {
-                        tabManager.switchToTab(id: untitledTab.id)
-                    }
-                    currentViewModel?.pickFile()
-                } label: {
-                    Label("Open…", systemImage: "folder")
-                }
-
-                if !fileHistory.validFiles.isEmpty {
-                    Divider()
-
-                    ForEach(fileHistory.validFiles, id: \.self) { url in
-                        Button {
-                            openFileFromHistory(url: url)
-                        } label: {
-                            Text(url.lastPathComponent)
-                        }
-                    }
-
-                    Divider()
-
-                    Button(role: .destructive) {
-                        fileHistory.clearHistory()
-                    } label: {
-                        Label("Clear History", systemImage: "trash")
-                    }
-                }
-            } label: {
-                Label("Open…", systemImage: "folder")
-            }
-            .transition(.move(edge: .trailing).combined(with: .opacity))
+            OpenMenu(tabManager: tabManager)
         }
 
         ToolbarItem(placement: .confirmationAction) {
@@ -394,20 +137,15 @@ struct FramePeek: View {
 
         ToolbarItem(placement: .confirmationAction) {
             Button {
-                withAnimation {
-                    isInspectorVisible.toggle()
-                }
+                withAnimation { isInspectorVisible.toggle() }
             } label: {
-                Label(isInspectorVisible ? "Hide Inspector" : "Show Inspector",
-                      systemImage: "sidebar.right")
+                Label(isInspectorVisible ? "Hide Inspector" : "Show Inspector", systemImage: "sidebar.right")
             }
             .keyboardShortcut("i", modifiers: [.command])
-            .transition(.move(edge: .trailing).combined(with: .opacity))
         }
     }
 
-    @ToolbarContentBuilder
-    private var newTabToolbarContent: some ToolbarContent {
+    private var newTabButton: some ToolbarContent {
         ToolbarItem(placement: .confirmationAction) {
             Button {
                 tabManager.addTab()
@@ -415,270 +153,62 @@ struct FramePeek: View {
                 Label("New Tab", systemImage: "plus.square.on.square")
             }
             .keyboardShortcut("t", modifiers: [.command])
-            .transition(.move(edge: .trailing).combined(with: .opacity))
         }
     }
 
-    @ViewBuilder
-    private var tabChoiceSheet: some View {
-        let url = tabChoiceURL ?? currentViewModel?.pendingURLForTabChoice
-
-        if let url = url {
-            TabChoiceDialog(
-                fileName: url.lastPathComponent,
-                onChooseCurrentTab: {
-                    handleChooseCurrentTab(url: url)
-                },
-                onChooseNewTab: {
-                    handleChooseNewTab(url: url)
-                },
-                onCancel: {
-                    handleCancelTabChoice()
-                }
-            )
-        }
-    }
-
-    private func updateAllTabNames() {
-        // Update display names for all tabs based on their viewModels
-        for tab in tabManager.tabs {
-            if let fileName = tab.viewModel.extendedInfo?.fileName {
-                tabManager.updateTabDisplayName(id: tab.id, name: fileName)
-            } else if let pendingURL = tab.viewModel.pendingURL {
-                tabManager.updateTabDisplayName(id: tab.id, name: pendingURL.lastPathComponent)
-            }
-        }
-    }
-
-    private func handleExtendedInfoChange() {
-        // Update tab display name when file loads (this ensures it's correct even if it changed)
-        if let fileName = currentViewModel?.extendedInfo?.fileName,
-           let currentTabId = tabManager.selectedTabId {
-            tabManager.updateTabDisplayName(id: currentTabId, name: fileName)
-        }
-    }
-
-    private func handlePendingURLChange() {
-        // Update tab name immediately when a file URL is set (before it loads)
-        if let url = currentViewModel?.pendingURL,
-           let currentTabId = tabManager.selectedTabId {
-            tabManager.updateTabDisplayName(id: currentTabId, name: url.lastPathComponent)
-        }
-    }
-
-    private func handleTabChoiceDialogChange() {
-        // Sync local state with viewModel state for immediate reactivity
-        let shouldShow = currentViewModel?.showTabChoiceDialog ?? false
-        showTabChoiceDialog = shouldShow
-
-        // Always sync the URL when dialog state changes
-        if shouldShow, let url = currentViewModel?.pendingURLForTabChoice {
-            tabChoiceURL = url
-        } else if !shouldShow {
-            // Clear URL when dialog is dismissed
-            tabChoiceURL = nil
-        }
-    }
-
-    private func handlePendingURLForTabChoiceChange() {
-        // Update URL when it changes (in case it's set before showTabChoiceDialog)
-        if let url = currentViewModel?.pendingURLForTabChoice {
-            tabChoiceURL = url
-        }
-    }
-
-    private func handleShouldOpenInNewTabChange() {
-        // Handle automatic new tab creation when setting is "newTab"
-        guard let url = currentViewModel?.shouldOpenInNewTab else { return }
-
-        // Clear the signal first to prevent re-triggering
-        currentViewModel?.shouldOpenInNewTab = nil
-
-        // First check if there's an untitled tab we can use
-        if let untitledTab = tabManager.findUntitledTab() {
-            // Switch to the untitled tab and load the file there
-            tabManager.switchToTab(id: untitledTab.id)
-            if let viewModel = tabManager.currentViewModel {
-                tabManager.updateTabDisplayName(id: untitledTab.id, name: url.lastPathComponent)
-                viewModel.pendingURL = url
-                viewModel.confirmSamplingAndLoad()
-            }
-        } else {
-            // No untitled tab, create new tab and load file there
-            tabManager.addTab()
-            if let newViewModel = tabManager.currentViewModel,
-               let newTabId = tabManager.selectedTabId {
-                // Update tab name immediately
-                tabManager.updateTabDisplayName(id: newTabId, name: url.lastPathComponent)
-                newViewModel.pendingURL = url
-                newViewModel.confirmSamplingAndLoad()
-            }
-        }
-    }
-
-    private func handleChooseCurrentTab(url: URL) {
-        // Update tab name immediately
-        if let currentTabId = tabManager.selectedTabId {
-            tabManager.updateTabDisplayName(id: currentTabId, name: url.lastPathComponent)
-        }
-        if let viewModel = currentViewModel {
-            viewModel.handleTabChoice(action: .currentTab)
-        }
-        showTabChoiceDialog = false
-        tabChoiceURL = nil
-    }
-
-    private func handleChooseNewTab(url: URL) {
-        if let viewModel = currentViewModel {
-            viewModel.cancelTabChoice()
-        }
-
-        // First check if there's an untitled tab we can use
-        if let untitledTab = tabManager.findUntitledTab() {
-            // Switch to the untitled tab and load the file there
-            tabManager.switchToTab(id: untitledTab.id)
-            if let viewModel = tabManager.currentViewModel {
-                tabManager.updateTabDisplayName(id: untitledTab.id, name: url.lastPathComponent)
-                viewModel.pendingURL = url
-                viewModel.confirmSamplingAndLoad()
-            }
-        } else {
-            // No untitled tab, create new tab and load file there
-            tabManager.addTab()
-            if let newViewModel = tabManager.currentViewModel,
-               let newTabId = tabManager.selectedTabId {
-                // Update tab name immediately
-                tabManager.updateTabDisplayName(id: newTabId, name: url.lastPathComponent)
-                newViewModel.pendingURL = url
-                newViewModel.confirmSamplingAndLoad()
-            }
-        }
-        showTabChoiceDialog = false
-        tabChoiceURL = nil
-    }
-
-    private func handleCancelTabChoice() {
-        if let viewModel = currentViewModel {
-            viewModel.cancelTabChoice()
-        }
-        showTabChoiceDialog = false
-        tabChoiceURL = nil
-    }
-
-    private func handleDrop(providers: [NSItemProvider]) -> Bool {
+    private func openDroppedFile(_ providers: [NSItemProvider]) -> Bool {
         guard let provider = providers.first else { return false }
 
-        // Process immediately on main thread for responsiveness
         provider.loadItem(forTypeIdentifier: UTType.fileURL.identifier, options: nil) { item, _ in
-            guard let data = item as? Data,
-                  let url = URL(dataRepresentation: data, relativeTo: nil)
-            else { return }
-
-            // All UI updates must happen on MainActor
-            Task { @MainActor in
-                openFileInAppropriateTab(url: url)
-            }
+            guard let data = item as? Data, let url = URL(dataRepresentation: data, relativeTo: nil) else { return }
+            Task { @MainActor in tabManager.open(url) }
         }
         return true
     }
-
-    /// Opens a file from history
-    private func openFileFromHistory(url: URL) {
-        // Check for untitled tab first, then open file picker
-        if let untitledTab = tabManager.findUntitledTab() {
-            tabManager.switchToTab(id: untitledTab.id)
-        }
-        openFileInAppropriateTab(url: url)
-    }
-
-    /// Opens a file in the appropriate tab - checks for untitled tabs first
-    private func openFileInAppropriateTab(url: URL) {
-        // Add to file history
-        fileHistory.addFile(url)
-
-        // First, check if there's an untitled tab we can use
-        if let untitledTab = tabManager.findUntitledTab() {
-            // Switch to the untitled tab and load the file there
-            tabManager.switchToTab(id: untitledTab.id)
-            if let viewModel = tabManager.currentViewModel {
-                tabManager.updateTabDisplayName(id: untitledTab.id, name: url.lastPathComponent)
-                viewModel.handleIncomingFile(url: url)
-
-                // Immediately sync the URL to local state if dialog is shown
-                if viewModel.showTabChoiceDialog, let pendingURL = viewModel.pendingURLForTabChoice {
-                    tabChoiceURL = pendingURL
-                    showTabChoiceDialog = true
-                }
-            }
-        } else if let viewModel = currentViewModel {
-            // No untitled tab, use current tab
-            // Update tab name immediately for feedback
-            if let currentTabId = tabManager.selectedTabId {
-                tabManager.updateTabDisplayName(id: currentTabId, name: url.lastPathComponent)
-            }
-
-            // Handle file - this will set showTabChoiceDialog if needed
-            viewModel.handleIncomingFile(url: url)
-
-            // Immediately sync the URL to local state if dialog is shown
-            if viewModel.showTabChoiceDialog, let pendingURL = viewModel.pendingURLForTabChoice {
-                tabChoiceURL = pendingURL
-                showTabChoiceDialog = true
-            }
-        }
-    }
-
-    private func updateProcessingState() {
-        guard let viewModel = currentViewModel else {
-            isProcessing = false
-            return
-        }
-        isProcessing = viewModel.isAnalyzing || viewModel.isGeneratingThumbnails
-    }
 }
 
-// Helper view to observe extendedInfo changes for each tab
-private struct TabNameObserver: View {
-    let tab: TabItem
-    var tabManager: TabManager
-    var viewModel: FramePeekViewModel
-
-    init(tab: TabItem, tabManager: TabManager) {
-        self.tab = tab
-        self.tabManager = tabManager
-        self.viewModel = tab.viewModel
-    }
+private struct SettingsButton: View {
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        Color.clear
-            .onChange(of: viewModel.extendedInfo?.fileName) {
-                if let fileName = viewModel.extendedInfo?.fileName {
-                    tabManager.updateTabDisplayName(id: tab.id, name: fileName)
-                }
-            }
-            .onChange(of: viewModel.pendingURL) {
-                if let url = viewModel.pendingURL {
-                    tabManager.updateTabDisplayName(id: tab.id, name: url.lastPathComponent)
-                }
-            }
-    }
-}
-
-// MARK: - Scroll Edge Effect Modifier
-
-/// Applies native scroll edge effect on macOS 26+
-private struct ScrollEdgeEffectModifier: ViewModifier {
-    func body(content: Content) -> some View {
-        if #available(macOS 26.0, *) {
-            content
-                .scrollEdgeEffectStyle(.soft, for: .top)
-        } else {
-            content
+        Button {
+            openWindow(id: "settings")
+        } label: {
+            Label("Settings", systemImage: "gearshape")
         }
     }
 }
 
-// MARK: - Column layout persistence
+private struct OpenMenu: View {
+    let tabManager: TabManager
+
+    @State private var fileHistory = FileHistoryManager.shared
+
+    var body: some View {
+        let recentFiles = fileHistory.validFiles
+        Menu {
+            Button(action: tabManager.pickFile) {
+                Label("Open…", systemImage: "folder")
+            }
+
+            if !recentFiles.isEmpty {
+                Divider()
+
+                ForEach(recentFiles, id: \.self) { url in
+                    Button(url.lastPathComponent) { tabManager.open(url) }
+                }
+
+                Divider()
+
+                Button(role: .destructive, action: fileHistory.clearHistory) {
+                    Label("Clear History", systemImage: "trash")
+                }
+            }
+        } label: {
+            Label("Open…", systemImage: "folder")
+        }
+    }
+}
 
 /// Sidebar and inspector geometry the user last set, restored on the next launch.
 private enum ColumnLayout {
@@ -709,7 +239,6 @@ private enum ColumnLayout {
     }
 }
 
-// Helper view to configure NSWindow for proper appearance
 private struct WindowConfigurator: NSViewRepresentable {
     func makeNSView(context: Context) -> NSView {
         let view = NSView()
@@ -728,5 +257,4 @@ private struct WindowConfigurator: NSViewRepresentable {
 
 #Preview {
     FramePeek()
-        .environment(FramePeekViewModel())
 }
