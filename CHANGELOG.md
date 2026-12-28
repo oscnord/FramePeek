@@ -1,5 +1,20 @@
 # Changelog
 
+## [2.2.0](https://github.com/oscnord/FramePeek/compare/v2.1.0...v2.2.0) (2026-12-28)
+
+
+### Features
+
+* **cli:** add --channels, --atmos, --audio-track and --atmos-time ([bf38655](https://github.com/oscnord/FramePeek/commit/bf3865512398a19ce88b26ba0d7e9eb88cf5afaa))
+* give the MCP server, CLI and HTTP server channel levels, Dolby Atmos and a spectrogram ([#65](https://github.com/oscnord/FramePeek/issues/65)) ([bf38655](https://github.com/oscnord/FramePeek/commit/bf3865512398a19ce88b26ba0d7e9eb88cf5afaa))
+* **mcp:** return a spectrogram of an audio track as a picture ([bf38655](https://github.com/oscnord/FramePeek/commit/bf3865512398a19ce88b26ba0d7e9eb88cf5afaa))
+
+
+### Bug Fixes
+
+* **cli:** give a result for WAV files with an infinite sample ([bf38655](https://github.com/oscnord/FramePeek/commit/bf3865512398a19ce88b26ba0d7e9eb88cf5afaa))
+* leave gaps in the audio blank in the spectrogram ([bf38655](https://github.com/oscnord/FramePeek/commit/bf3865512398a19ce88b26ba0d7e9eb88cf5afaa))
+
 ## [2.1.0](https://github.com/oscnord/FramePeek/compare/v2.0.0...v2.1.0) (2026-12-28)
 
 
