@@ -4,6 +4,7 @@ import Testing
 @testable import FramePeekCore
 
 /// `late-audio.mp4` is `golden-h264.mp4` with its audio track moved 0.25 s later.
+/// `cut-mid-frame.mov` is a trim whose first cut falls 2 ms into a 24 fps frame.
 struct AVSyncGoldenTests {
 
     private func analyze(_ name: String) async throws -> SyncAnalysisOutput {
@@ -15,11 +16,27 @@ struct AVSyncGoldenTests {
         return try #require(result.sync)
     }
 
-    @Test(arguments: [("golden-h264.mp4", 0.0), ("golden-fmp4.mp4", -67.0), ("golden.ts", -23.0), ("late-audio.mp4", 227.0)])
+    @Test(arguments: [("golden-h264.mp4", 0.0), ("golden-fmp4.mp4", -67.0), ("golden.ts", -23.0), ("late-audio.mp4", 227.0), ("cut-mid-frame.mov", 0.0)])
     func audioOffsetMatchesFFprobe(name: String, offsetMs: Double) async throws {
         let sync = try await analyze(name)
         let audio = try #require(sync.audio.first)
         #expect(abs(audio.syncOffsetMs - offsetMs) < 1)
+    }
+
+    @Test func aDelayedTrackIsNotALongerTrack() async throws {
+        let onTime = try #require(try await analyze("golden-h264.mp4").audio.first)
+        let late = try #require(try await analyze("late-audio.mp4").audio.first)
+        #expect(abs(late.duration - onTime.duration) < 0.03)
+    }
+
+    @Test func wholeMillisecondTimestampsAreAConstantFrameRate() throws {
+        let intervals = try #require(FrameIntervals(sortedTimes: (0..<600).map { (Double($0) * 1000 / 120).rounded() / 1000 }))
+        let result = SyncAnalysisResult(
+            videoFirstPTS: 0, videoDuration: 5, videoFrameCount: 600,
+            averageVideoFrameInterval: intervals.average, frameIntervalVariance: intervals.variance,
+            hasTimestampGaps: false, audioTracks: []
+        )
+        #expect(!result.isVariableFrameRate)
     }
 
     @Test func bFramesDoNotLookLikeAVariableFrameRate() async throws {

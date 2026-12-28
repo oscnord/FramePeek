@@ -346,7 +346,8 @@ public struct SyncAnalysisResult: Codable, Sendable {
 
     public var isVariableFrameRate: Bool {
         guard let variance = frameIntervalVariance, let avg = averageVideoFrameInterval else { return false }
-        return variance.squareRoot() > avg * 0.05
+        // Containers that store whole milliseconds round the interval of a constant rate
+        return variance.squareRoot() > max(avg * 0.05, 0.001)
     }
 
     public var primaryTrackSyncOffsetMs: Double {
