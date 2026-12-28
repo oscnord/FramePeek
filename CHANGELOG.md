@@ -1,5 +1,23 @@
 # Changelog
 
+## [2.1.0](https://github.com/oscnord/FramePeek/compare/v2.0.0...v2.1.0) (2026-12-28)
+
+
+### Features
+
+* add a page for audio files, Dolby Atmos in 3D, and CMAF and AVI support ([#63](https://github.com/oscnord/FramePeek/issues/63)) ([ab4c93e](https://github.com/oscnord/FramePeek/commit/ab4c93ece93669204a6a06ce0dcf0d0316958003))
+* analyze H.264 in AVI files in the CLI and server ([ab4c93e](https://github.com/oscnord/FramePeek/commit/ab4c93ece93669204a6a06ce0dcf0d0316958003))
+* open CMAF files (.cmfa, .cmfv and .m4s) ([ab4c93e](https://github.com/oscnord/FramePeek/commit/ab4c93ece93669204a6a06ce0dcf0d0316958003))
+* show where the objects of a Dolby Atmos track are in a 3D room ([ab4c93e](https://github.com/oscnord/FramePeek/commit/ab4c93ece93669204a6a06ce0dcf0d0316958003))
+
+
+### Bug Fixes
+
+* clear the playback position in the charts when the player closes ([ab4c93e](https://github.com/oscnord/FramePeek/commit/ab4c93ece93669204a6a06ce0dcf0d0316958003))
+* let the open dialog choose audio files ([ab4c93e](https://github.com/oscnord/FramePeek/commit/ab4c93ece93669204a6a06ce0dcf0d0316958003))
+* show the measured bitrate and exact frame rate of MPEG streams ([ab4c93e](https://github.com/oscnord/FramePeek/commit/ab4c93ece93669204a6a06ce0dcf0d0316958003))
+* show the right length, bitrate and frame rate for fragmented files ([ab4c93e](https://github.com/oscnord/FramePeek/commit/ab4c93ece93669204a6a06ce0dcf0d0316958003))
+
 ## [2.0.0](https://github.com/oscnord/FramePeek/compare/v1.5.0...v2.0.0) (2026-12-28)
 
 
