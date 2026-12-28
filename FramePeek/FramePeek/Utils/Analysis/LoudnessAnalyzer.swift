@@ -362,16 +362,24 @@ public final class LoudnessMeter {
 private let surroundChannelCount = 6
 
 /// Decoders order 5.1 channels each in their own way, so ask for the order that
-/// `LoudnessMeter` weighs: L R C LFE Ls Rs.
+/// `LoudnessMeter` weighs: L R C LFE and the two surrounds.
 func loudnessSettings(for track: AVAssetTrack) async -> [String: Any] {
     let format = await AVAssetLoader.firstFormatDescription(of: track)
-    guard format?.audioStreamBasicDescription?.mChannelsPerFrame == UInt32(surroundChannelCount) else {
+    guard let format, format.audioStreamBasicDescription?.mChannelsPerFrame == UInt32(surroundChannelCount) else {
         return interleavedFloatSettings
     }
     var layout = AudioChannelLayout()
-    layout.mChannelLayoutTag = kAudioChannelLayoutTag_MPEG_5_1_A
+    // Surrounds are silenced when they are asked for by the other name
+    layout.mChannelLayoutTag = hasRearSurrounds(format) ? kAudioChannelLayoutTag_WAVE_5_1_B : kAudioChannelLayoutTag_MPEG_5_1_A
     return interleavedFloatSettings.merging([
         AVNumberOfChannelsKey: surroundChannelCount,
         AVChannelLayoutKey: Data(bytes: &layout, count: MemoryLayout<AudioChannelLayout>.size)
     ]) { $1 }
+}
+
+/// WAV, FLAC and Opus call the surrounds rear left and right
+private func hasRearSurrounds(_ format: CMFormatDescription) -> Bool {
+    guard let layout = format.audioChannelLayout else { return false }
+    return [kAudioChannelLayoutTag_WAVE_5_1_B, kAudioChannelLayoutTag_Ogg_5_1].contains(layout.tag)
+        || layout.channelDescriptions.contains { $0.mChannelLabel == kAudioChannelLabel_RearSurroundLeft }
 }
