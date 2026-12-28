@@ -31,7 +31,7 @@ public func loadVideoFrameIndex(of asset: AVAsset) async -> [IndexedFrame] {
         return indexFrames(from: cursor, assetURL: (asset as? AVURLAsset)?.url, edits: edits).sorted { $0.pts < $1.pts }
     }
     let parser = await AVAssetLoader.firstFormatDescription(of: track).flatMap(FrameTypeParser.init)
-    return indexFramesByReading(track, of: asset, typeParser: parser).sorted { $0.pts < $1.pts }
+    return await indexFramesByReading(track, of: asset, typeParser: parser).sorted { $0.pts < $1.pts }
 }
 
 /// Maps media time to timeline time. MP4 edit lists shift a track, delay it or trim it.
@@ -85,18 +85,11 @@ private func indexFramesByReading(
     _ track: AVAssetTrack,
     of asset: AVAsset,
     typeParser: FrameTypeParser?
-) -> [IndexedFrame] {
-    guard let reader = try? AVAssetReader(asset: asset) else { return [] }
-    let output = AVAssetReaderTrackOutput(track: track, outputSettings: nil)
-    output.alwaysCopiesSampleData = false
-    guard reader.canAdd(output) else { return [] }
-    reader.add(output)
-    guard reader.startReading() else { return [] }
-
+) async -> [IndexedFrame] {
     var frames: [IndexedFrame] = []
-    while !Task.isCancelled, let sample = output.copyNextSampleBuffer() {
+    _ = await readSamples(of: track, in: asset) { sample in
         let pts = sample.outputPresentationTimeStamp.seconds
-        guard sample.numSamples > 0, pts.isFinite, pts >= 0 else { continue }
+        guard sample.numSamples > 0, pts.isFinite, pts >= 0 else { return }
         let duration = sample.outputDuration.seconds
         frames.append(IndexedFrame(
             pts: pts,
@@ -106,11 +99,6 @@ private func indexFramesByReading(
             type: typeParser.flatMap { frameType(of: sample, parser: $0) }
         ))
     }
-
-    if reader.status == .failed {
-        Log.analysis.error("Reading stopped after \(frames.count) frames: \(reader.error?.localizedDescription ?? "unknown error")")
-    }
-    reader.cancelReading()
     return Task.isCancelled ? [] : frames
 }
 

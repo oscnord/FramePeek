@@ -384,110 +384,35 @@ public final class LoudnessMeter {
 // MARK: - Asset Extraction
 
 /// Measures loudness of one audio track, yielding progressive short-term
-/// samples and the final gated result
-public func analyzeLoudness(
-    asset: AVAsset,
-    audioTrack: AVAssetTrack
-) -> AsyncStream<LoudnessUpdate> {
+/// samples. The gated result comes last, and only when the whole track was read.
+public func analyzeLoudness(asset: AVAsset, audioTrack: AVAssetTrack) -> AsyncStream<LoudnessUpdate> {
     AsyncStream { continuation in
         let task = Task.detached(priority: .userInitiated) {
-            let finish = LoudnessUpdate(appendedShortTermSamples: [], result: nil)
-
-            guard let reader = try? AVAssetReader(asset: asset) else {
-                continuation.yield(finish)
-                continuation.finish()
-                return
-            }
-
-            let outputSettings: [String: Any] = [
-                AVFormatIDKey: kAudioFormatLinearPCM,
-                AVLinearPCMBitDepthKey: 32,
-                AVLinearPCMIsFloatKey: true,
-                AVLinearPCMIsBigEndianKey: false,
-                AVLinearPCMIsNonInterleaved: false,
-            ]
-
-            let output = AVAssetReaderTrackOutput(track: audioTrack, outputSettings: outputSettings)
-            output.alwaysCopiesSampleData = false
-
-            guard reader.canAdd(output) else {
-                continuation.yield(finish)
-                continuation.finish()
-                return
-            }
-            reader.add(output)
-
-            guard reader.startReading() else {
-                continuation.yield(finish)
-                continuation.finish()
-                return
-            }
-
             var meter: LoudnessMeter?
-            var lastYield = Date.now
+            var lastUpdate = Date.now
 
-            while !Task.isCancelled {
-                guard let sampleBuffer = output.copyNextSampleBuffer() else {
-                    if reader.status != .reading { break }
-                    continue
-                }
-
-                guard let blockBuffer = CMSampleBufferGetDataBuffer(sampleBuffer),
-                      let format = CMSampleBufferGetFormatDescription(sampleBuffer),
-                      let asbd = CMAudioFormatDescriptionGetStreamBasicDescription(format)?.pointee
-                else { continue }
-
-                if meter == nil {
-                    meter = LoudnessMeter(
-                        sampleRate: asbd.mSampleRate,
-                        channelCount: Int(asbd.mChannelsPerFrame)
+            let isComplete = await readSamples(of: audioTrack, in: asset, settings: interleavedFloatSettings) { sample in
+                sample.withInterleavedFloats { floats, format in
+                    let current = meter ?? LoudnessMeter(
+                        sampleRate: format.mSampleRate,
+                        channelCount: Int(format.mChannelsPerFrame)
                     )
+                    meter = current
+                    current.process(interleaved: floats, frameCount: floats.count / current.channelCount)
                 }
-                guard let meter else { continue }
-
-                var length = 0
-                var dataPointer: UnsafeMutablePointer<Int8>?
-                let status = CMBlockBufferGetDataPointer(
-                    blockBuffer, atOffset: 0,
-                    lengthAtOffsetOut: nil, totalLengthOut: &length,
-                    dataPointerOut: &dataPointer
-                )
-                guard status == noErr, let data = dataPointer, length > 0 else { continue }
-
-                let floatCount = length / MemoryLayout<Float>.size
-                let frameCount = floatCount / meter.channelCount
-                guard frameCount > 0 else { continue }
-
-                data.withMemoryRebound(to: Float.self, capacity: floatCount) { floats in
-                    meter.process(
-                        interleaved: UnsafeBufferPointer(start: floats, count: floatCount),
-                        frameCount: frameCount
-                    )
-                }
-
-                let now = Date.now
-                if now.timeIntervalSince(lastYield) >= 0.25 {
-                    let fresh = meter.drainNewShortTermSamples()
-                    if !fresh.isEmpty {
-                        continuation.yield(LoudnessUpdate(appendedShortTermSamples: fresh, result: nil))
-                    }
-                    lastYield = now
-                }
+                guard let meter, Date.now.timeIntervalSince(lastUpdate) >= 0.25 else { return }
+                continuation.yield(LoudnessUpdate(appendedShortTermSamples: meter.drainNewShortTermSamples(), result: nil))
+                lastUpdate = .now
             }
 
-            if reader.status == .reading {
-                reader.cancelReading()
-            }
-
-            if let meter, !Task.isCancelled {
-                let fresh = meter.drainNewShortTermSamples()
-                continuation.yield(LoudnessUpdate(appendedShortTermSamples: fresh, result: meter.finish()))
-            } else {
-                continuation.yield(finish)
+            if let meter {
+                continuation.yield(LoudnessUpdate(
+                    appendedShortTermSamples: meter.drainNewShortTermSamples(),
+                    result: isComplete ? meter.finish() : nil
+                ))
             }
             continuation.finish()
         }
-
         continuation.onTermination = { _ in task.cancel() }
     }
 }
