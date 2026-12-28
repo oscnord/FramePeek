@@ -64,7 +64,7 @@ struct ServerSettingsSheet: View {
             .formStyle(.grouped)
 
             if viewModel.isRunning {
-                Text("Changes require server restart to take effect.")
+                Text("A new port or remote access setting applies after the server restarts.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
