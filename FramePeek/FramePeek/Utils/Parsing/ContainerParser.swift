@@ -105,8 +105,9 @@ public enum ContainerParser {
             let size32 = headerData.withUnsafeBytes { $0.load(as: UInt32.self).bigEndian }
             let typeData = headerData.subdata(in: 4..<8)
 
-            guard let fourCC = String(data: typeData, encoding: .ascii),
-                  fourCC.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == " " || $0 == "-" || $0 == "_") }) else {
+            // Tags such as ©nam start with the byte 0xA9
+            guard let fourCC = String(data: typeData, encoding: .isoLatin1),
+                  fourCC.allSatisfy({ $0 == "©" || $0.isASCII && ($0.isLetter || $0.isNumber || " -_".contains($0)) }) else {
                 return nil
             }
 
@@ -137,11 +138,10 @@ public enum ContainerParser {
             var children: [ContainerAtom] = []
 
             if containerAtoms.contains(fourCC) {
-                // Special case: meta atom may have a 4-byte version/flags before children
                 var childrenStart = offset + UInt64(headerSize)
 
-                if fourCC == "meta" {
-                    // Skip version (1 byte) and flags (3 bytes)
+                // In MP4 a version and flags come first. In QuickTime the children, led by hdlr, start right away.
+                if fourCC == "meta", try fileHandle.read(upToCount: 8)?.suffix(4) != Data("hdlr".utf8) {
                     childrenStart += 4
                 }
 
