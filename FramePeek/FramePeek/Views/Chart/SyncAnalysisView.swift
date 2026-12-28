@@ -124,8 +124,7 @@ struct SyncAnalysisView: View {
         VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
             Text("Sync Metrics")
                 .unredacted()
-                .font(.subheadline)
-                .fontWeight(.semibold)
+                .font(.sectionTitle)
                 .foregroundStyle(.primary)
 
             if result.audioTracks.isEmpty {
@@ -256,8 +255,7 @@ struct SyncAnalysisView: View {
         VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
             Text("Track Information")
                 .unredacted()
-                .font(.subheadline)
-                .fontWeight(.semibold)
+                .font(.sectionTitle)
                 .foregroundStyle(.primary)
 
             LazyVGrid(columns: [
@@ -327,8 +325,7 @@ struct SyncAnalysisView: View {
             HStack(spacing: 4) {
                 Text("Frame Intervals")
                     .unredacted()
-                    .font(.subheadline)
-                    .fontWeight(.semibold)
+                    .font(.sectionTitle)
 
                 InfoButton {
                     InfoText(title: "Frame Intervals") {

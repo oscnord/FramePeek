@@ -32,8 +32,7 @@ struct CollapsibleSection<Content: View>: View {
                         .foregroundStyle(.secondary)
 
                     Text(title).unredacted()
-                        .font(.subheadline)
-                        .fontWeight(.semibold)
+                        .font(.sectionTitle)
                         .foregroundStyle(.primary)
 
                     if isLoading {

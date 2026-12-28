@@ -45,8 +45,7 @@ struct ColorTemperatureChartView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
             Text("Color Temperature")
-                .font(.subheadline)
-                .fontWeight(.semibold)
+                .font(.sectionTitle)
 
             if validSamples.isEmpty {
                 Text("No color temperature data available")

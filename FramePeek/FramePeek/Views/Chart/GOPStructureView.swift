@@ -213,21 +213,13 @@ struct GOPStructureView: View {
 
     private var emptySection: some View {
         VStack(spacing: DesignSystem.Spacing.lg) {
-            Image(systemName: "rectangle.split.3x1")
-                .font(.largeTitle)
-                .foregroundStyle(.tertiary)
-
-            Text("No GOP data available")
-                .font(.subheadline)
-                .foregroundStyle(DesignSystem.Colors.Semantic.secondary)
-
-            Text("Select a range to analyze or use a quick preset")
-                .font(.caption)
-                .foregroundStyle(.tertiary)
-
+            EmptyState(
+                icon: "rectangle.split.3x1",
+                title: "No GOP data available",
+                hint: "Select a range to analyze or use a quick preset"
+            )
             quickActionsBar
         }
-        .frame(maxWidth: .infinity)
         .padding(.vertical, DesignSystem.Padding.xl)
     }
 

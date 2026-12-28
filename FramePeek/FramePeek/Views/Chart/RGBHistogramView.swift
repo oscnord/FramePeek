@@ -34,8 +34,7 @@ struct RGBHistogramView: View {
         VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
             HStack {
                 Text("RGB Histogram")
-                    .font(.subheadline)
-                    .fontWeight(.semibold)
+                    .font(.sectionTitle)
 
                 InfoButton {
                     InfoText(title: "RGB Histogram") {

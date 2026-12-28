@@ -54,8 +54,7 @@ struct GOPDetailsPanel: View {
                 .padding(.vertical, DesignSystem.Padding.xs)
 
             Text(String(localized: "Frames"))
-                .font(.subheadline)
-                .fontWeight(.semibold)
+                .font(.sectionTitle)
                 .padding(.bottom, DesignSystem.Padding.xs)
             
             // Loading state

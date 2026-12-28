@@ -181,6 +181,11 @@ struct DesignSystem {
 
 // MARK: - Convenience Extensions
 
+extension Font {
+    /// Heading of a part inside a card
+    static let sectionTitle = Font.subheadline.weight(.semibold)
+}
+
 extension View {
     /// Applies liquid glass effect on macOS 26+, falls back to regular material on earlier versions
     @ViewBuilder

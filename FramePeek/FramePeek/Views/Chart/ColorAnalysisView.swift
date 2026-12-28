@@ -187,22 +187,11 @@ struct ColorAnalysisView: View {
     }
 
     private var emptySection: some View {
-        VStack(spacing: DesignSystem.Spacing.md) {
-            Image(systemName: "waveform.and.magnifyingglass")
-                .font(.largeTitle)
-                .foregroundStyle(DesignSystem.Colors.Semantic.secondary.opacity(0.5))
-            
-            Text("Click Analyze to start color analysis")
-                .font(.subheadline)
-                .foregroundStyle(DesignSystem.Colors.Semantic.secondary)
-            
-            if generateWaveformData || generateVectorscopeData {
-                Text("Includes waveform, vectorscope, and color metrics")
-                    .font(.caption)
-                    .foregroundStyle(DesignSystem.Colors.Semantic.secondary.opacity(0.7))
-            }
-        }
-        .frame(maxWidth: .infinity)
+        EmptyState(
+            icon: "waveform.and.magnifyingglass",
+            title: "Click Analyze to start color analysis",
+            hint: generateWaveformData || generateVectorscopeData ? "Includes waveform, vectorscope, and color metrics" : nil
+        )
         .padding(.vertical, DesignSystem.Padding.xxl)
     }
 
@@ -243,8 +232,7 @@ struct ColorAnalysisView: View {
     private func colorMetricsSection(stats: AggregatedColorStats) -> some View {
         VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
             Text("Color Metrics")
-                .font(.subheadline)
-                .fontWeight(.semibold)
+                .font(.sectionTitle)
                 .foregroundStyle(.primary)
 
             LazyVGrid(columns: [
@@ -317,8 +305,7 @@ struct ColorAnalysisView: View {
     private var chartsSection: some View {
         VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
             Text("Timeline")
-                .font(.subheadline)
-                .fontWeight(.semibold)
+                .font(.sectionTitle)
             
             VStack(spacing: DesignSystem.Spacing.md) {
                 BrightnessChartView(samples: displaySamples)
@@ -343,8 +330,7 @@ struct ColorAnalysisView: View {
                 .foregroundStyle(.orange)
             VStack(alignment: .leading, spacing: 2) {
                 Text(isDolbyVision ? String(localized: "Dolby Vision Content") : String(localized: "HDR Content"))
-                    .font(.subheadline)
-                    .fontWeight(.semibold)
+                    .font(.sectionTitle)
                 Text(String(localized: "Some analysis features are limited. Color temperature is unavailable. Scopes show tone-mapped representation."))
                     .font(.caption)
                     .foregroundStyle(DesignSystem.Colors.Semantic.secondary)
@@ -429,8 +415,7 @@ private struct ScopesSectionView: View {
             // Header with time indicator
             HStack(alignment: .firstTextBaseline, spacing: DesignSystem.Spacing.md) {
                 Text("Scopes")
-                    .font(.subheadline)
-                    .fontWeight(.semibold)
+                    .font(.sectionTitle)
 
                 if let time = currentFrameAnalysis?.time {
                     Text("Frame at \(formatTimeForChart(time, frameRate: viewModel.effectiveFPS))")
@@ -452,8 +437,8 @@ private struct ScopesSectionView: View {
                         )
                         .frame(maxWidth: .infinity)
                     } else {
-                        scopeNoDataView(type: "Waveform")
-                            .frame(maxWidth: .infinity)
+                        EmptyState(icon: "waveform.slash", title: "No waveform data available")
+                            .frame(height: 200)
                     }
                 }
 
@@ -466,7 +451,7 @@ private struct ScopesSectionView: View {
                             size: 200
                         )
                     } else {
-                        scopeNoDataView(type: "Vectorscope")
+                        EmptyState(icon: "waveform.slash", title: "No vectorscope data available")
                             .frame(width: 200, height: 200)
                     }
                 }
@@ -477,18 +462,5 @@ private struct ScopesSectionView: View {
                 RGBHistogramView(histogram: histogram, isHDRContent: isHDRContent, isDolbyVision: isDolbyVision)
             }
         }
-    }
-
-    private func scopeNoDataView(type: String) -> some View {
-        VStack(spacing: DesignSystem.Spacing.sm) {
-            Image(systemName: "waveform.slash")
-                .font(.title2)
-                .foregroundStyle(DesignSystem.Colors.Semantic.secondary.opacity(0.5))
-            Text("No \(type.lowercased()) data available")
-                .font(.caption)
-                .foregroundStyle(DesignSystem.Colors.Semantic.secondary)
-        }
-        .frame(maxWidth: .infinity)
-        .frame(height: 150)
     }
 }

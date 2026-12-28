@@ -37,16 +37,7 @@ struct PlaybackDisplaySettingsView: View {
 
                     Divider()
 
-                    HStack {
-                        Text("Maximum Count")
-                            .frame(width: 140, alignment: .leading)
-                        Spacer()
-                        Stepper(value: $maxThumbnails, in: 50...500, step: 50) {
-                            Text("\(maxThumbnails)")
-                                .monospacedDigit()
-                                .frame(minWidth: 80, alignment: .trailing)
-                        }
-                    }
+                    StepperRow(title: "Maximum Count", value: $maxThumbnails, range: 50...500, step: 50, text: maxThumbnails.formatted())
 
                     Divider()
 

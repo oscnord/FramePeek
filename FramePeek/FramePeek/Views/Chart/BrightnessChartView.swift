@@ -26,8 +26,7 @@ struct BrightnessChartView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
             Text("Brightness")
-                .font(.subheadline)
-                .fontWeight(.semibold)
+                .font(.sectionTitle)
 
             GeometryReader { geometry in
                 let calculatedHeight = max(geometry.size.width * 0.15, 150) // 15% of width, min 150

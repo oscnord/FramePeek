@@ -82,8 +82,7 @@ struct GOPStatsPanel: View {
     private func frameDistributionView(stats: (iCount: Int, pCount: Int, bCount: Int, unknownCount: Int, total: Int)) -> some View {
         VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
             Text("Frame Distribution")
-                .font(.subheadline)
-                .fontWeight(.semibold)
+                .font(.sectionTitle)
 
             // Visual bar
             GeometryReader { geo in

@@ -4,36 +4,20 @@ import FramePeekCore
 /// Vectorscope view showing color distribution
 /// Displays UV/CbCr color space with reference markers
 struct VectorscopeView: View {
-    let vectorscopeData: VectorscopeData?
+    let vectorscopeData: VectorscopeData
     let showReferenceBoxes: Bool
     let size: CGFloat
 
-
-    init(
-        vectorscopeData: VectorscopeData?,
-        showSkinToneLine: Bool = true,  // Deprecated, kept for compatibility
-        showReferenceBoxes: Bool = true,
-        size: CGFloat = 200
-    ) {
-        self.vectorscopeData = vectorscopeData
-        self.showReferenceBoxes = showReferenceBoxes
-        self.size = size
-    }
-    
     var body: some View {
         VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
             headerView
                 .frame(width: size)
             
-            if let data = vectorscopeData {
-                ZStack {
-                    VectorscopeScopeLayer(data: data, showReferenceBoxes: showReferenceBoxes)
-                    VectorscopeHoverOverlay(size: size)
-                }
-                .frame(width: size, height: size)
-            } else {
-                emptyStateView
+            ZStack {
+                VectorscopeScopeLayer(data: vectorscopeData, showReferenceBoxes: showReferenceBoxes)
+                VectorscopeHoverOverlay(size: size)
             }
+            .frame(width: size, height: size)
         }
         .padding(DesignSystem.Padding.md)
         .tile(radius: DesignSystem.CornerRadius.large, border: .separator.opacity(0.3))
@@ -57,19 +41,6 @@ struct VectorscopeView: View {
             Spacer()
         }
     }
-
-    private var emptyStateView: some View {
-        VStack {
-            Image(systemName: "target")
-                .font(.largeTitle)
-                .foregroundStyle(DesignSystem.Colors.Semantic.secondary.opacity(0.5))
-            Text("No vectorscope data")
-                .font(.caption)
-                .foregroundStyle(DesignSystem.Colors.Semantic.secondary)
-        }
-        .frame(width: size, height: size)
-    }
-    
 }
 
 // MARK: - Static Scope Layer
@@ -244,18 +215,4 @@ private struct VectorscopeHoverOverlay: View {
                     }
             )
     }
-}
-
-// MARK: - Preview
-
-#Preview {
-    VStack {
-        VectorscopeView(
-            vectorscopeData: nil,
-            showReferenceBoxes: true,
-            size: 250
-        )
-    }
-    .padding()
-    .frame(width: 300, height: 300)
 }

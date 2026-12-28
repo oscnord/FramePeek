@@ -16,13 +16,7 @@ struct AnalysisSettingsView: View {
         VStack(alignment: .leading, spacing: DesignSystem.Spacing.xxl) {
             SettingsSection(title: "Bitrate Chart") {
                 VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
-                    HStack {
-                        Text("Maximum Points")
-                        Spacer()
-                        Stepper(value: $maxPointsTarget, in: 500...50_000, step: 500) {
-                            Text("\(maxPointsTarget)").monospacedDigit()
-                        }
-                    }
+                    StepperRow(title: "Maximum Points", value: $maxPointsTarget, range: 500...50_000, step: 500, text: maxPointsTarget.formatted())
                     Text("One point per second until the limit is reached.")
                         .font(.system(size: DesignSystem.Typography.footnote))
                         .foregroundStyle(.secondary)
@@ -31,29 +25,11 @@ struct AnalysisSettingsView: View {
 
             SettingsSection(title: "Color Analysis") {
                 VStack(alignment: .leading, spacing: DesignSystem.Spacing.lg3) {
-                    HStack {
-                        Text("Sample Interval")
-                            .frame(width: 140, alignment: .leading)
-                        Spacer()
-                        Stepper(value: $colorAnalysisSampleInterval, in: 0.1...10.0, step: 0.1) {
-                            Text("\(colorAnalysisSampleInterval, specifier: "%.1f") s")
-                                .monospacedDigit()
-                                .frame(minWidth: 80, alignment: .trailing)
-                        }
-                    }
+                    StepperRow(title: "Sample Interval", value: $colorAnalysisSampleInterval, range: 0.1...10.0, step: 0.1, text: "\(colorAnalysisSampleInterval.formatted(.number.precision(.fractionLength(1)))) s")
 
                     Divider()
 
-                    HStack {
-                        Text("Maximum Samples")
-                            .frame(width: 140, alignment: .leading)
-                        Spacer()
-                        Stepper(value: $colorAnalysisMaxSamples, in: 100...10_000, step: 100) {
-                            Text("\(colorAnalysisMaxSamples)")
-                                .monospacedDigit()
-                                .frame(minWidth: 80, alignment: .trailing)
-                        }
-                    }
+                    StepperRow(title: "Maximum Samples", value: $colorAnalysisMaxSamples, range: 100...10_000, step: 100, text: colorAnalysisMaxSamples.formatted())
                     
                     Divider()
                     

@@ -4,37 +4,20 @@ import FramePeekCore
 /// Traditional broadcast-style waveform scope view
 /// Shows luminance distribution across horizontal position
 struct WaveformScopeView: View {
-    let waveformData: WaveformData?
+    let waveformData: WaveformData
     let scale: WaveformScale
     let isHDR: Bool
     let height: CGFloat
 
-    
-    init(
-        waveformData: WaveformData?,
-        scale: WaveformScale = .percentage,
-        isHDR: Bool = false,
-        height: CGFloat = 200
-    ) {
-        self.waveformData = waveformData
-        self.scale = scale
-        self.isHDR = isHDR
-        self.height = height
-    }
-    
     var body: some View {
         VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
             headerView
             
-            if let data = waveformData {
-                ZStack {
-                    WaveformScopeLayer(data: data, scale: scale, isHDR: isHDR)
-                    WaveformHoverOverlay(data: data, scale: scale, isHDR: isHDR)
-                }
-                .frame(height: height)
-            } else {
-                emptyStateView
+            ZStack {
+                WaveformScopeLayer(data: waveformData, scale: scale, isHDR: isHDR)
+                WaveformHoverOverlay(data: waveformData, scale: scale, isHDR: isHDR)
             }
+            .frame(height: height)
         }
         .padding(DesignSystem.Padding.md)
         .tile(radius: DesignSystem.CornerRadius.large, border: .separator.opacity(0.3))
@@ -72,19 +55,6 @@ struct WaveformScopeView: View {
                     .fill(Color.secondary.opacity(0.1))
             )
     }
-    
-    private var emptyStateView: some View {
-        VStack {
-            Image(systemName: "waveform.path")
-                .font(.largeTitle)
-                .foregroundStyle(DesignSystem.Colors.Semantic.secondary.opacity(0.5))
-            Text("No waveform data")
-                .font(.caption)
-                .foregroundStyle(DesignSystem.Colors.Semantic.secondary)
-        }
-        .frame(maxWidth: .infinity, minHeight: height)
-    }
-    
 }
 
 // MARK: - Static Scope Layer
@@ -293,19 +263,4 @@ private struct WaveformHoverOverlay: View {
             return String(format: "%.2f", level * 4)
         }
     }
-}
-
-// MARK: - Preview
-
-#Preview {
-    VStack {
-        WaveformScopeView(
-            waveformData: nil,
-            scale: .percentage,
-            isHDR: false,
-            height: 200
-        )
-    }
-    .padding()
-    .frame(width: 400, height: 300)
 }

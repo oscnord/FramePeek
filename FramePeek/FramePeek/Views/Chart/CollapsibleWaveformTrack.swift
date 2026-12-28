@@ -48,8 +48,7 @@ struct CollapsibleWaveformTrack: View {
                     // Track info
                     VStack(alignment: .leading, spacing: DesignSystem.Spacing.xs) {
                         Text("Track \(trackInfo.index)")
-                            .font(.subheadline)
-                            .fontWeight(.semibold)
+                            .font(.sectionTitle)
 
                         Text(trackInfo.displayString)
                             .font(.caption)
@@ -76,7 +75,7 @@ struct CollapsibleWaveformTrack: View {
                 VStack(spacing: 0) {
                     if isExtracting {
                         // Loading state
-                        WaveformSkeletonView()
+                        SkeletonView(height: 80, cornerRadius: DesignSystem.CornerRadius.large)
                             .padding(.horizontal, DesignSystem.Padding.lg)
                             .padding(.vertical, DesignSystem.Padding.md)
                     } else if let samples = viewModel.waveformData[trackInfo.index] {
@@ -101,13 +100,5 @@ struct CollapsibleWaveformTrack: View {
                 .tile()
             }
         }
-    }
-}
-
-// MARK: - Skeleton View
-
-private struct WaveformSkeletonView: View {
-    var body: some View {
-        SkeletonChart(height: 80)
     }
 }

@@ -43,8 +43,7 @@ struct ChartHeaderRow: View {
         HStack {
             HStack(spacing: DesignSystem.Spacing.md) {
                 Text("Bitrate")
-                    .font(.subheadline)
-                    .fontWeight(.semibold)
+                    .font(.sectionTitle)
                 
                 InfoButton(arrowEdge: .bottom) { TooltipLegendPopover() }
                     .padding(-DesignSystem.Padding.xs)
