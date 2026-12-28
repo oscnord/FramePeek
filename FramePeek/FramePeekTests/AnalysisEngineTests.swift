@@ -45,6 +45,15 @@ struct AnalysisEngineTests {
         }
     }
 
+    /// macOS gives the natural size of an MP4 with the pixel shape already applied
+    @Test func widePixelsAreCountedOnce() async throws {
+        let file = source.deletingLastPathComponent().appendingPathComponent("anamorphic-pal.mp4")
+        let metadata = try #require(try await AnalysisEngine().analyze(url: file, options: .metadataOnly).metadata)
+
+        #expect(metadata.resolution == "720x576")
+        #expect(metadata.displayAspectRatio == "16:9")
+    }
+
     @Test func aSmallColorSampleStillCoversTheWholeFile() async throws {
         var samples: [FrameColorAnalysis] = []
         for await update in analyzeColor(asset: AVURLAsset(url: source), maxSamples: 2) {

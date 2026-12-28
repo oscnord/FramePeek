@@ -42,8 +42,10 @@ public func extractVideoTrackInfo(videoTrack: AVAssetTrack, formatDescription: C
         let (naturalSize, loadedFrameRate) = try await videoTrack.load(.naturalSize, .nominalFrameRate)
         let optional = try? await videoTrack.load(.preferredTransform, .estimatedDataRate)
 
-        let w = Int(naturalSize.width)
-        let h = Int(naturalSize.height)
+        // The natural size of an MP4 or MOV already has the pixel shape applied
+        let coded = formatDescription.map(CMVideoFormatDescriptionGetDimensions)
+        let w = coded.map { Int($0.width) } ?? Int(naturalSize.width)
+        let h = coded.map { Int($0.height) } ?? Int(naturalSize.height)
         let resolution = "\(w)x\(h)"
         let frameRate = String(format: "%.3f FPS", loadedFrameRate)
 
