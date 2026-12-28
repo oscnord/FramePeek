@@ -122,4 +122,14 @@ struct MalformedFileParsingTests {
             Issue.record("File without valid TS packet grid should not be detected as MPEG-TS")
         }
     }
+
+    @Test func keyframeTimestamps_zeroSampleNumber_isSkipped() {
+        let result = SyncSampleParser.SyncSampleResult(
+            syncSampleIndices: [0, 1, 31],
+            timeToSampleEntries: [(sampleCount: 60, sampleDuration: 1)],
+            totalSampleCount: 60,
+            timescale: 30
+        )
+        #expect(SyncSampleParser.keyframeTimestamps(from: result).map(\.timestamp) == [0, 1])
+    }
 }

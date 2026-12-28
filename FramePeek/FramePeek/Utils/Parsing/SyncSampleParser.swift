@@ -160,7 +160,8 @@ public enum SyncSampleParser {
         var entryStartSample: UInt64 = 1
         var entryStartTime: UInt64 = 0
 
-        for syncIndex in result.syncSampleIndices {
+        // Sample numbers are 1-based; a 0 only appears in malformed files
+        for syncIndex in result.syncSampleIndices where syncIndex > 0 {
             let target = UInt64(syncIndex)
 
             if target < entryStartSample {
