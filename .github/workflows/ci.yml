@@ -81,3 +81,30 @@ jobs:
           name: framepeek-cli
           path: ${{ runner.temp }}/smoke/framepeek-cli
           retention-days: 14
+
+  app:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: sudo xcode-select -s /Applications/Xcode.app
+
+      # Library validation needs a real team ID, so the ad-hoc build goes without
+      - name: Build release app
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project "$PROJECT" -scheme FramePeek -configuration Release \
+            -destination 'generic/platform=macOS' \
+            -derivedDataPath "$RUNNER_TEMP/dd" \
+            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= \
+            ENABLE_HARDENED_RUNTIME=NO \
+            | xcbeautify --renderer github-actions
+
+      - name: Check the app starts
+        run: |
+          open "$RUNNER_TEMP/dd/Build/Products/Release/FramePeek.app"
+          sleep 15
+          pgrep -x FramePeek
