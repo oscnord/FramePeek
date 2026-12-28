@@ -5,6 +5,9 @@ struct JobResultSheet: View {
     let jobId: String
     @Environment(\.dismiss) private var dismiss
 
+    @State private var json: String?
+    @State private var isLoading = true
+
     var body: some View {
         VStack(spacing: DesignSystem.Spacing.lg3) {
             HStack {
@@ -21,7 +24,7 @@ struct JobResultSheet: View {
                 .foregroundStyle(.secondary)
             }
 
-            if let json = viewModel.getResultJSON(for: jobId) {
+            if let json {
                 ScrollView {
                     Text(json)
                         .font(.system(.body, design: .monospaced))
@@ -46,12 +49,16 @@ struct JobResultSheet: View {
                         .keyboardShortcut(.escape)
                 }
             } else {
-                Text("No result available")
+                Text(isLoading ? "Loading..." : "No result available")
                     .foregroundStyle(.secondary)
             }
         }
         .padding(DesignSystem.Padding.lg3)
         .frame(width: 700, height: 500)
+        .task {
+            json = await viewModel.resultJSON(ofJob: jobId)
+            isLoading = false
+        }
     }
 
     private func saveJSON(_ json: String) {

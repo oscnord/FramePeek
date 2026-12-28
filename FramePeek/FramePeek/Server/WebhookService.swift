@@ -1,142 +1,90 @@
-//
-//  WebhookService.swift
-//  FramePeek
-//
-//  Created for FramePeek Server API
-//
-
 import Foundation
 import FramePeekCore
 
 // MARK: - Webhook Configuration
 
 /// Configuration for webhook callbacks
-public struct WebhookConfig: Codable, Sendable {
-    public let url: String
-    public let headers: [String: String]?
-    
-    public init(url: String, headers: [String: String]? = nil) {
-        self.url = url
-        self.headers = headers
-    }
+struct WebhookConfig: Codable, Sendable {
+    let url: String
+    var headers: [String: String]?
 }
 
 // MARK: - Webhook Payload
 
 /// Payload sent to webhook endpoints
-public struct WebhookPayload: Codable, Sendable {
-    public let event: String              // "job.completed" or "job.failed"
-    public let jobId: String
-    public let status: JobStatus
-    public let duration: TimeInterval
-    public let result: TruncatedAnalysisResult?
-    public let truncated: [String]?       // Fields that were truncated
-    public let resultUrl: String          // Full result endpoint
-    public let error: String?
-    
-    public init(
-        event: String,
-        jobId: String,
-        status: JobStatus,
-        duration: TimeInterval,
-        result: TruncatedAnalysisResult?,
-        truncated: [String]?,
-        resultUrl: String,
-        error: String?
-    ) {
-        self.event = event
-        self.jobId = jobId
-        self.status = status
-        self.duration = duration
-        self.result = result
-        self.truncated = truncated
-        self.resultUrl = resultUrl
-        self.error = error
-    }
+struct WebhookPayload: Codable, Sendable {
+    let event: String              // "job.completed" or "job.failed"
+    let jobId: String
+    let status: JobStatus
+    let duration: TimeInterval
+    let result: TruncatedAnalysisResult?
+    let truncated: [String]?       // Fields that were truncated
+    let resultUrl: String          // Full result endpoint
+    let error: String?
 }
 
 // MARK: - Truncated Analysis Result
 
 /// Analysis result with potentially truncated large arrays
-public struct TruncatedAnalysisResult: Codable, Sendable {
-    public let metadata: ExtendedVideoInfo?
-    public let bitrate: TruncatedBitrateResult?
-    public let gop: GOPAnalysisOutput?
-    public let waveforms: [String: [WaveformSampleOutput]]?
-    public let sync: SyncAnalysisOutput?
-    public let keyframes: [KeyframeOutput]?
-    public let color: ColorAnalysisSummary?
-    public let loudness: LoudnessResult?
-    public let warnings: [String]?
+struct TruncatedAnalysisResult: Codable, Sendable {
+    let metadata: ExtendedVideoInfo?
+    let bitrate: TruncatedBitrateResult?
+    let gop: GOPAnalysisOutput?
+    let waveforms: [String: [WaveformSampleOutput]]?
+    let sync: SyncAnalysisOutput?
+    let keyframes: [KeyframeOutput]?
+    let color: ColorAnalysisSummary?
+    let loudness: LoudnessResult?
+    let warnings: [String]?
 }
 
 /// Bitrate result with potentially truncated samples
-public struct TruncatedBitrateResult: Codable, Sendable {
-    public let mode: String
-    public let samples: [BitrateSampleOutput]?  // nil if truncated
-    public let sampleCount: Int
-    public let statistics: BitrateStatistics?
-    
-    public init(mode: String, samples: [BitrateSampleOutput]?, sampleCount: Int, statistics: BitrateStatistics?) {
-        self.mode = mode
-        self.samples = samples
-        self.sampleCount = sampleCount
-        self.statistics = statistics
-    }
+struct TruncatedBitrateResult: Codable, Sendable {
+    let mode: String
+    let samples: [BitrateSampleOutput]?  // nil if truncated
+    let sampleCount: Int
+    let statistics: BitrateStatistics?
 }
 
 /// Basic bitrate statistics
-public struct BitrateStatistics: Codable, Sendable {
-    public let average: Double
-    public let max: Double
-    public let min: Double
-    
-    public init(average: Double, max: Double, min: Double) {
-        self.average = average
-        self.max = max
-        self.min = min
-    }
+struct BitrateStatistics: Codable, Sendable {
+    let average: Double
+    let max: Double
+    let min: Double
 }
 
 // MARK: - Delivery Result
 
 /// Result of a webhook delivery attempt
-public struct WebhookDeliveryResult: Sendable {
-    public let success: Bool
-    public let attempts: Int
-    public let statusCode: Int?
-    public let error: String?
-    
-    public init(success: Bool, attempts: Int, statusCode: Int?, error: String?) {
-        self.success = success
-        self.attempts = attempts
-        self.statusCode = statusCode
-        self.error = error
-    }
+struct WebhookDeliveryResult: Sendable {
+    let success: Bool
+    let attempts: Int
+    let statusCode: Int?
+    let error: String?
 }
 
 // MARK: - Webhook Service
 
 /// Actor handling webhook delivery with retry logic
-public actor WebhookService {
+actor WebhookService {
     
     // MARK: - Singleton
     
-    public static let shared = WebhookService()
+    static let shared = WebhookService()
     
     // MARK: - Configuration
     
-    public let maxRetries = 3
-    public let timeout: TimeInterval = 30
-    public let initialDelay: TimeInterval = 1.0
-    public let backoffFactor: Double = 2.0
-    public let maxPayloadSize = 1_048_576  // 1MB
+    let maxRetries = 3
+    let timeout: TimeInterval = 30
+    let initialDelay: TimeInterval = 1.0
+    let backoffFactor: Double = 2.0
+    let maxPayloadSize = 1_048_576  // 1MB
     
     // Truncation thresholds
-    public let maxBitrateSamples = 1000
-    public let maxWaveformSamples = 1000
-    public let maxKeyframes = 500
-    public let maxGOPFrames = 5000
+    let maxBitrateSamples = 1000
+    let maxWaveformSamples = 1000
+    let maxKeyframes = 500
+    let maxGOPFrames = 5000
     
     // MARK: - Initialization
     
@@ -145,7 +93,7 @@ public actor WebhookService {
     // MARK: - Public Methods
     
     /// Send a webhook with retry logic
-    public func send(config: WebhookConfig, payload: WebhookPayload) async -> WebhookDeliveryResult {
+    func send(config: WebhookConfig, payload: WebhookPayload) async -> WebhookDeliveryResult {
         guard let url = URL(string: config.url),
               let scheme = url.scheme?.lowercased(),
               scheme == "http" || scheme == "https" else {
@@ -170,70 +118,40 @@ public actor WebhookService {
             )
         }
         
-        // Attempt delivery with retries
-        var lastError: String?
-        var lastStatusCode: Int?
-        
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.httpBody = payloadData
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("FramePeek/1.0", forHTTPHeaderField: "User-Agent")
+        request.timeoutInterval = timeout
+        config.headers?.forEach { request.setValue($1, forHTTPHeaderField: $0) }
+
+        var failure = WebhookDeliveryResult(success: false, attempts: 0, statusCode: nil, error: nil)
         for attempt in 1...(maxRetries + 1) {
-            // Wait before retry (not on first attempt)
             if attempt > 1 {
-                let delay = initialDelay * pow(backoffFactor, Double(attempt - 2))
-                try? await Task.sleep(for: .seconds(delay))
+                try? await Task.sleep(for: .seconds(initialDelay * pow(backoffFactor, Double(attempt - 2))))
             }
-            
-            // Build request
-            var request = URLRequest(url: url)
-            request.httpMethod = "POST"
-            request.httpBody = payloadData
-            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            request.setValue("FramePeek/1.0", forHTTPHeaderField: "User-Agent")
-            request.timeoutInterval = timeout
-            
-            // Add custom headers
-            if let headers = config.headers {
-                for (key, value) in headers {
-                    request.setValue(value, forHTTPHeaderField: key)
-                }
-            }
-            
-            // Send request
+
             do {
                 let (_, response) = try await URLSession.shared.data(for: request)
-                
-                if let httpResponse = response as? HTTPURLResponse {
-                    lastStatusCode = httpResponse.statusCode
-                    
-                    // Success if 2xx status code
-                    if (200..<300).contains(httpResponse.statusCode) {
-                        return WebhookDeliveryResult(
-                            success: true,
-                            attempts: attempt,
-                            statusCode: httpResponse.statusCode,
-                            error: nil
-                        )
-                    } else {
-                        lastError = "HTTP \(httpResponse.statusCode)"
-                    }
+                let statusCode = (response as? HTTPURLResponse)?.statusCode ?? 0
+                if (200..<300).contains(statusCode) {
+                    return WebhookDeliveryResult(success: true, attempts: attempt, statusCode: statusCode, error: nil)
                 }
+                failure = WebhookDeliveryResult(success: false, attempts: attempt, statusCode: statusCode, error: "HTTP \(statusCode)")
+                guard isTemporaryFailure(statusCode: statusCode) else { return failure }
             } catch {
-                lastError = error.localizedDescription
+                failure = WebhookDeliveryResult(success: false, attempts: attempt, statusCode: failure.statusCode, error: error.localizedDescription)
             }
         }
-        
-        // All retries exhausted
-        return WebhookDeliveryResult(
-            success: false,
-            attempts: maxRetries + 1,
-            statusCode: lastStatusCode,
-            error: lastError
-        )
+        return failure
     }
     
     /// Prepare a truncated payload from an analysis result
-    public func preparePayload(
+    func preparePayload(
         from job: AnalysisJob,
         result: AnalysisResult?
-    ) -> (payload: WebhookPayload, truncatedFields: [String]) {
+    ) -> WebhookPayload {
         var truncatedFields: [String] = []
         var truncatedResult: TruncatedAnalysisResult? = nil
         
@@ -311,7 +229,7 @@ public actor WebhookService {
         
         let event = job.status == .complete ? "job.completed" : "job.failed"
         
-        let payload = WebhookPayload(
+        return WebhookPayload(
             event: event,
             jobId: job.id,
             status: job.status,
@@ -321,7 +239,10 @@ public actor WebhookService {
             resultUrl: "/jobs/\(job.id)",
             error: job.error
         )
-        
-        return (payload, truncatedFields)
     }
+}
+
+/// Whether the receiver may accept the same request later. Other refusals are final.
+func isTemporaryFailure(statusCode: Int) -> Bool {
+    statusCode >= 500 || statusCode == 408 || statusCode == 429
 }

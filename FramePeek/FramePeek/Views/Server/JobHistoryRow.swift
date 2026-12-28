@@ -39,8 +39,7 @@ struct JobHistoryRow: View {
                     .controlSize(.small)
                 } else if job.status == .failed {
                     Button("Error") {
-                        viewModel.errorMessage = job.error ?? "Unknown error"
-                        viewModel.showError = true
+                        viewModel.show(job.error ?? "Unknown error")
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)

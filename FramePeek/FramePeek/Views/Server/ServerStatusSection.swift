@@ -3,9 +3,6 @@ import SwiftUI
 struct ServerStatusSection: View {
     var viewModel: ServerViewModel
 
-    @State private var uptimeRefreshTrigger = false
-    let uptimeTimer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
-
     var body: some View {
         ServerSection(title: "Server Status") {
             VStack(alignment: .leading, spacing: DesignSystem.Spacing.lg) {
@@ -41,15 +38,16 @@ struct ServerStatusSection: View {
                         HStack(spacing: DesignSystem.Spacing.sm) {
                             Text("Uptime:")
                                 .foregroundStyle(.secondary)
-                            let _ = uptimeRefreshTrigger
-                            Text(viewModel.uptime)
-                                .monospacedDigit()
+                            SwiftUI.TimelineView(.periodic(from: .now, by: 1)) { _ in
+                                Text(viewModel.uptime)
+                                    .monospacedDigit()
+                            }
                         }
                     } else {
                         HStack(spacing: DesignSystem.Spacing.sm) {
                             Text("Port:")
                                 .foregroundStyle(.secondary)
-                            Text("\(viewModel.configuration.port)")
+                            Text(verbatim: "\(viewModel.configuration.port)")
                         }
 
                         HStack(spacing: DesignSystem.Spacing.sm) {
@@ -85,11 +83,6 @@ struct ServerStatusSection: View {
                     }
                     .font(.callout)
                 }
-            }
-        }
-        .onReceive(uptimeTimer) { _ in
-            if viewModel.isRunning {
-                uptimeRefreshTrigger.toggle()
             }
         }
     }

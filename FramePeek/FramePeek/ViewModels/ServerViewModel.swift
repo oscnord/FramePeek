@@ -1,10 +1,3 @@
-//
-//  ServerViewModel.swift
-//  FramePeek
-//
-//  Created for FramePeek Server API
-//
-
 import Foundation
 import SwiftUI
 import FramePeekCore
@@ -12,151 +5,125 @@ import FramePeekCore
 /// ViewModel for the Server tab UI
 @MainActor
 @Observable
-public final class ServerViewModel {
+final class ServerViewModel {
 
     // MARK: - Properties
 
     /// Reference to the server manager
-    public let serverManager: ServerManager
+    let serverManager: ServerManager
 
     /// Whether the settings sheet is shown
-    public var showSettings: Bool = false
+    var showSettings: Bool = false
 
     /// Whether the JSON result sheet is shown
-    public var showResultSheet: Bool = false
+    var showResultSheet: Bool = false
 
     /// Selected job for viewing results
-    public var selectedJobId: String?
+    var selectedJobId: String?
 
     /// Error alert message
-    public var errorMessage: String?
-    public var showError: Bool = false
+    var errorMessage: String?
+    var showError: Bool = false
 
     // MARK: - Computed Properties (pass-through via @Observable)
 
-    public var isRunning: Bool {
+    var isRunning: Bool {
         serverManager.isRunning
     }
 
-    public var serverURL: String {
+    var serverURL: String {
         serverManager.serverURL
     }
 
-    public var uptime: String {
+    var uptime: String {
         serverManager.uptimeFormatted
     }
 
-    public var configuration: ServerConfiguration {
+    var configuration: ServerConfiguration {
         serverManager.configuration
     }
 
-    public var activeJobs: [AnalysisJob] {
+    var activeJobs: [AnalysisJob] {
         serverManager.jobQueue.activeJobs
     }
 
-    public var completedJobs: [CompletedJob] {
+    var completedJobs: [CompletedJob] {
         serverManager.jobQueue.completedJobs
     }
 
-    public var activeJobCount: Int {
+    var activeJobCount: Int {
         serverManager.jobQueue.activeJobs.count
     }
 
-    public var apiKey: String {
+    var apiKey: String {
         serverManager.configuration.apiKey
     }
 
-    public var requestLog: [RequestLogEntry] {
+    var requestLog: [RequestLogEntry] {
         serverManager.requestLogger.entries
     }
 
     // MARK: - Initialization
 
-    public init() {
+    init() {
         self.serverManager = ServerManager.shared
     }
     
-    // MARK: - Request Log
-    
-    public func clearRequestLog() {
+    func clearRequestLog() {
         serverManager.requestLogger.clear()
     }
-    
+
     // MARK: - Server Control
-    
-    
-    
-    public func toggleServer() async {
-        await serverManager.toggle()
-    }
-    
-    // MARK: - Configuration
-    
-    public func updatePort(_ port: Int) {
-        var config = serverManager.configuration
-        config.port = port
-        serverManager.updateConfiguration(config)
-    }
-    
-    public func updateAllowRemote(_ allow: Bool) {
-        var config = serverManager.configuration
-        config.allowRemoteConnections = allow
-        // Enable auth if allowing remote
-        if allow {
-            config.enableAuth = true
+
+    func toggleServer() async {
+        guard !isRunning else { return serverManager.stop() }
+        do {
+            try await serverManager.start()
+        } catch {
+            show(error.localizedDescription)
         }
-        serverManager.updateConfiguration(config)
     }
-    
-    public func updateEnableAuth(_ enable: Bool) {
-        var config = serverManager.configuration
-        config.enableAuth = enable
-        serverManager.updateConfiguration(config)
+
+    func updateConfiguration(port: Int, enableAuth: Bool, allowRemote: Bool) {
+        var configuration = serverManager.configuration
+        configuration.port = port
+        configuration.enableAuth = enableAuth || allowRemote
+        configuration.allowRemoteConnections = allowRemote
+        serverManager.updateConfiguration(configuration)
     }
-    
-    public func regenerateAPIKey() {
+
+    func regenerateAPIKey() {
         serverManager.regenerateAPIKey()
     }
-    
-    // MARK: - Job Management
-    
-    public func cancelJob(_ jobId: String) {
+
+    // MARK: - Jobs
+
+    func cancelJob(_ jobId: String) {
         _ = serverManager.jobQueue.cancel(jobId: jobId)
     }
-    
-    public func clearHistory() {
+
+    func clearHistory() {
         serverManager.jobQueue.clearHistory()
     }
-    
-    public func viewResult(jobId: String) {
+
+    func viewResult(jobId: String) {
         selectedJobId = jobId
         showResultSheet = true
     }
-    
-    public func getResultJSON(for jobId: String) -> String? {
-        if let job = serverManager.jobQueue.job(withId: jobId),
-           let result = job.result {
-            return formatJSON(result)
-        }
-        
-        if let completed = serverManager.jobQueue.completedJob(withId: jobId),
-           let result = completed.decodeResult() {
-            return formatJSON(result)
-        }
-        
-        return nil
+
+    func resultJSON(ofJob id: String) async -> String? {
+        await serverManager.jobQueue.result(ofJob: id).flatMap(formattedJSON)
     }
-    
-    private func formatJSON(_ result: AnalysisResult) -> String {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        encoder.dateEncodingStrategy = .iso8601
-        
-        guard let data = try? encoder.encode(result),
-              let json = String(data: data, encoding: .utf8) else {
-            return "{}"
-        }
-        
-        return json
+
+    func show(_ message: String) {
+        errorMessage = message
+        showError = true
     }
+}
+
+private func formattedJSON(_ result: AnalysisResult) -> String? {
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+    encoder.dateEncodingStrategy = .iso8601
+    return (try? encoder.encode(result)).map { String(decoding: $0, as: UTF8.self) }
 }

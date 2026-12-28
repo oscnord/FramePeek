@@ -1,240 +1,139 @@
-//
-//  JobQueue.swift
-//  FramePeek
-//
-//  Created for FramePeek Server API
-//
-
 import Foundation
-import Observation
 import FramePeekCore
+import Observation
 
-/// Actor managing the analysis job queue
+/// Runs analysis jobs, a few at a time, and remembers the finished ones
 @MainActor
 @Observable
-public final class JobQueue {
+final class JobQueue {
+    private(set) var activeJobs: [AnalysisJob] = []
+    private(set) var completedJobs: [CompletedJob] = []
 
-    // MARK: - Properties
+    private let maxConcurrentJobs = 2
+    private let maxPendingJobs: Int
+    private let maxHistoryCount = 100
 
-    public private(set) var activeJobs: [AnalysisJob] = []
-    public private(set) var completedJobs: [CompletedJob] = []
-    public private(set) var isProcessing: Bool = false
-    
-    // MARK: - Configuration
-    
-    /// Maximum number of concurrent jobs
-    public var maxConcurrentJobs: Int = 2
-    
-    /// Maximum number of completed jobs to keep in history
-    public var maxHistoryCount: Int = 100
-    
-    // MARK: - Private Properties
-    
-    @ObservationIgnored private var processingTasks: [String: Task<Void, Never>] = [:]
-    @ObservationIgnored private let historyStore: JobHistoryStore
-    
-    // MARK: - Initialization
-    
-    public init() {
-        self.historyStore = JobHistoryStore()
-        
-        // Load history from disk
-        Task {
-            await loadHistory()
-        }
+    @ObservationIgnored private var tasks: [String: Task<Void, Never>] = [:]
+    @ObservationIgnored private let history: JobHistoryStore
+
+    var pendingCount: Int {
+        activeJobs.count { $0.status == .pending }
     }
-    
-    // MARK: - Public Methods
-    
-    /// Add a new job to the queue
-    public func enqueue(_ job: AnalysisJob) -> AnalysisJob {
-        var newJob = job
-        newJob.status = .pending
-        activeJobs.append(newJob)
-        
-        // Start processing if we have capacity
-        processNextJobIfNeeded()
-        
-        return newJob
+
+    init(history: JobHistoryStore = JobHistoryStore(), maxPendingJobs: Int = 100) {
+        self.history = history
+        self.maxPendingJobs = maxPendingJobs
+        Task { completedJobs += await history.load() }
     }
-    
-    /// Get a job by ID (active or completed)
-    public func job(withId id: String) -> AnalysisJob? {
-        return activeJobs.first { $0.id == id }
+
+    /// Returns false when too many jobs are waiting already
+    func enqueue(_ job: AnalysisJob) -> Bool {
+        guard pendingCount < maxPendingJobs else { return false }
+        activeJobs.append(job)
+        startNextJob()
+        return true
     }
-    
-    /// Get a completed job by ID
-    public func completedJob(withId id: String) -> CompletedJob? {
-        return completedJobs.first { $0.id == id }
+
+    func cancel(jobId: String) -> Bool {
+        tasks.removeValue(forKey: jobId)?.cancel()
+        let cancelled = finish(jobId, status: .cancelled) != nil
+        startNextJob()
+        return cancelled
     }
-    
-    /// Cancel a job
-    public func cancel(jobId: String) -> Bool {
-        // Cancel processing task if running
-        if let task = processingTasks[jobId] {
-            task.cancel()
-            processingTasks.removeValue(forKey: jobId)
-        }
-        
-        // Update job status
-        if let index = activeJobs.firstIndex(where: { $0.id == jobId }) {
-            activeJobs[index].status = .cancelled
-            activeJobs[index].completedAt = Date.now
-            
-            // Move to completed
-            let job = activeJobs.remove(at: index)
-            let completed = CompletedJob(from: job)
-            addToHistory(completed)
-            
-            return true
-        }
-        
-        return false
-    }
-    
-    /// Clear job history
-    public func clearHistory() {
+
+    func clearHistory() {
         completedJobs.removeAll()
-        Task {
-            await historyStore.clear()
-        }
+        Task { await history.clear() }
     }
-    
-    /// Get count of currently processing jobs
-    public var processingCount: Int {
-        activeJobs.filter { $0.status == .processing }.count
+
+    // MARK: - Lookups
+
+    func list() -> JobListResponse {
+        JobListResponse(
+            activeJobs: activeJobs.map(JobListResponse.JobSummary.init),
+            recentJobs: completedJobs.prefix(20).map(JobListResponse.JobSummary.init)
+        )
     }
-    
-    /// Get count of pending jobs
-    public var pendingCount: Int {
-        activeJobs.filter { $0.status == .pending }.count
+
+    func status(ofJob id: String) async -> JobStatusResponse? {
+        if let job = activeJobs.first(where: { $0.id == id }) { return JobStatusResponse(from: job) }
+        guard let job = completedJobs.first(where: { $0.id == id }) else { return nil }
+        return JobStatusResponse(from: job, result: await result(ofJob: id))
     }
-    
-    // MARK: - Private Methods
-    
-    private func processNextJobIfNeeded() {
-        // Check if we have capacity
-        guard processingCount < maxConcurrentJobs else { return }
-        
-        // Find next pending job
-        guard let index = activeJobs.firstIndex(where: { $0.status == .pending }) else {
-            isProcessing = !activeJobs.isEmpty
-            return
-        }
-        
-        isProcessing = true
-        
-        // Start processing
-        let job = activeJobs[index]
+
+    func result(ofJob id: String) async -> AnalysisResult? {
+        await history.result(ofJob: id)
+    }
+
+    // MARK: - Running
+
+    private func startNextJob() {
+        guard tasks.count < maxConcurrentJobs,
+              let index = activeJobs.firstIndex(where: { $0.status == .pending }) else { return }
+
         activeJobs[index].status = .processing
-        activeJobs[index].startedAt = Date.now
-        
-        let task = Task {
-            await processJob(job)
-        }
-        
-        processingTasks[job.id] = task
+        activeJobs[index].startedAt = .now
+        let job = activeJobs[index]
+        tasks[job.id] = Task { await run(job) }
     }
-    
-    private func processJob(_ job: AnalysisJob) async {
-        let engine = AnalysisEngine()
-        let jobId = job.id
 
+    private func run(_ job: AnalysisJob) async {
+        var result: AnalysisResult?
+        var failure: Error?
         do {
-            // Run analysis with phase progress forwarded into the job record
-            let result = try await engine.analyze(url: job.fileURL, options: job.options) { [weak self] event in
-                Task { @MainActor [weak self] in
-                    self?.applyProgress(event, jobId: jobId)
-                }
+            result = try await AnalysisEngine().analyze(url: job.fileURL, options: job.options) { [weak self] event in
+                Task { @MainActor [weak self] in self?.applyProgress(event, jobId: job.id) }
             }
-
-            // Update job with result (already on MainActor)
-            var completedJob: AnalysisJob?
-            if let index = activeJobs.firstIndex(where: { $0.id == job.id }) {
-                activeJobs[index].status = .complete
-                activeJobs[index].progress = 1.0
-                activeJobs[index].completedAt = Date.now
-                activeJobs[index].result = result
-
-                // Move to completed
-                let finished = activeJobs.remove(at: index)
-                addToHistory(CompletedJob(from: finished))
-                completedJob = finished
-            }
-
-            processingTasks.removeValue(forKey: job.id)
-            processNextJobIfNeeded()
-
-            // Trigger webhook if configured
-            if let completedJob, let webhookConfig = completedJob.webhook {
-                await sendWebhook(for: completedJob, config: webhookConfig)
-            }
-
         } catch {
-            var failedJob: AnalysisJob?
-            if let index = activeJobs.firstIndex(where: { $0.id == job.id }) {
-                activeJobs[index].status = .failed
-                activeJobs[index].completedAt = Date.now
-                activeJobs[index].error = error.localizedDescription
-
-                // Move to completed
-                let failed = activeJobs.remove(at: index)
-                addToHistory(CompletedJob(from: failed))
-                failedJob = failed
-            }
-
-            processingTasks.removeValue(forKey: job.id)
-            processNextJobIfNeeded()
-
-            // Trigger webhook if configured
-            if let failedJob, let webhookConfig = failedJob.webhook {
-                await sendWebhook(for: failedJob, config: webhookConfig)
-            }
+            failure = error
         }
+
+        // Saved before the job counts as complete, since a client may ask for the result right away
+        if let result, !Task.isCancelled { await history.save(result, ofJob: job.id) }
+        guard !Task.isCancelled else { return await history.removeResults(ofJobs: [job.id]) }
+
+        tasks[job.id] = nil
+        let finished = finish(job.id, status: failure == nil ? .complete : .failed, error: failure?.localizedDescription)
+        startNextJob()
+
+        guard let finished, let webhook = job.webhook else { return }
+        await sendWebhook(webhook, for: finished, result: result)
     }
-    
-    /// Send webhook notification for completed/failed job
-    private func sendWebhook(for job: AnalysisJob, config: WebhookConfig) async {
-        // Prepare payload with truncation
-        let (payload, _) = await WebhookService.shared.preparePayload(from: job, result: job.result)
-        
-        // Send webhook
-        let deliveryResult = await WebhookService.shared.send(config: config, payload: payload)
-        
-        // Log the webhook attempt
-        await MainActor.run {
-            ServerManager.shared.requestLogger.logWebhook(
-                url: config.url,
-                success: deliveryResult.success,
-                attempts: deliveryResult.attempts,
-                statusCode: deliveryResult.statusCode,
-                error: deliveryResult.error
-            )
-        }
-    }
-    
-    private func addToHistory(_ job: CompletedJob) {
-        completedJobs.insert(job, at: 0)
-        
-        // Trim history if needed
-        if completedJobs.count > maxHistoryCount {
-            completedJobs = Array(completedJobs.prefix(maxHistoryCount))
-        }
-        
-        // Persist to disk
+
+    /// Moves a job from the active ones to the history
+    @discardableResult
+    private func finish(_ jobId: String, status: JobStatus, error: String? = nil) -> AnalysisJob? {
+        guard let index = activeJobs.firstIndex(where: { $0.id == jobId }) else { return nil }
+
+        var job = activeJobs.remove(at: index)
+        job.status = status
+        job.completedAt = .now
+        job.error = error
+        // The last progress events may still be on their way
+        if status == .complete { job.phaseStatuses = job.phaseStatuses.mapValues { $0 == .skipped ? .skipped : .complete } }
+
+        completedJobs.insert(CompletedJob(from: job), at: 0)
+        let dropped = completedJobs.dropFirst(maxHistoryCount).map(\.id)
+        completedJobs = Array(completedJobs.prefix(maxHistoryCount))
         Task {
-            await historyStore.save(completedJobs)
+            await history.save(completedJobs)
+            await history.removeResults(ofJobs: dropped)
         }
+        return job
     }
-    
-    private func loadHistory() async {
-        let history = await historyStore.load()
-        await MainActor.run {
-            self.completedJobs = history
-        }
+
+    private func sendWebhook(_ webhook: WebhookConfig, for job: AnalysisJob, result: AnalysisResult?) async {
+        let payload = await WebhookService.shared.preparePayload(from: job, result: result)
+        let delivery = await WebhookService.shared.send(config: webhook, payload: payload)
+        ServerManager.shared.requestLogger.logWebhook(
+            url: webhook.url,
+            success: delivery.success,
+            attempts: delivery.attempts,
+            statusCode: delivery.statusCode,
+            error: delivery.error
+        )
     }
-    
-    /// Applies a phase progress event from the analysis engine to the job record
+
     private func applyProgress(_ event: AnalysisProgress, jobId: String) {
         guard let index = activeJobs.firstIndex(where: { $0.id == jobId }) else { return }
 
@@ -246,61 +145,13 @@ public final class JobQueue {
         case .phaseComplete(let phase):
             activeJobs[index].phaseStatuses[phase] = .complete
             let statuses = activeJobs[index].phaseStatuses.values
-            let enabled = statuses.filter { $0 != .skipped }.count
-            let done = statuses.filter { $0 == .complete }.count
-            // Progress events hop through independent tasks; keep it monotonic
-            let progress = Double(done) / Double(max(enabled, 1))
-            activeJobs[index].progress = max(activeJobs[index].progress, progress)
+            let enabled = statuses.count { $0 != .skipped }
+            let done = statuses.count { $0 == .complete }
+            // Events arrive in independent tasks, so an older one may come last
+            activeJobs[index].progress = max(activeJobs[index].progress, Double(done) / Double(max(enabled, 1)))
 
         case .progress, .complete, .failed:
             break
         }
-    }
-}
-
-// MARK: - Job History Store
-
-/// Persists job history to disk
-actor JobHistoryStore {
-    
-    private let fileURL: URL
-    
-    init() {
-        let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-            ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support")
-        let appDir = appSupport.appendingPathComponent("FramePeek", isDirectory: true)
-
-        try? FileManager.default.createDirectory(at: appDir, withIntermediateDirectories: true)
-
-        self.fileURL = appDir.appendingPathComponent("job_history.json")
-    }
-    
-    func save(_ jobs: [CompletedJob]) {
-        do {
-            let encoder = JSONEncoder()
-            encoder.dateEncodingStrategy = .iso8601
-            let data = try encoder.encode(jobs)
-            try data.write(to: fileURL, options: .atomic)
-        } catch {
-            Log.server.error("Failed to save job history: \(error.localizedDescription)")
-        }
-    }
-    
-    func load() -> [CompletedJob] {
-        do {
-            let data = try Data(contentsOf: fileURL)
-            let decoder = JSONDecoder()
-            decoder.dateDecodingStrategy = .iso8601
-            return try decoder.decode([CompletedJob].self, from: data)
-        } catch {
-            if (error as NSError).code != NSFileReadNoSuchFileError {
-                Log.server.error("Failed to load job history: \(error.localizedDescription)")
-            }
-            return []
-        }
-    }
-
-    func clear() {
-        try? FileManager.default.removeItem(at: fileURL)
     }
 }

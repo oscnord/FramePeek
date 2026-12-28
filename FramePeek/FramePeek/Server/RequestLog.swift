@@ -1,32 +1,23 @@
-//
-//  RequestLog.swift
-//  FramePeek
-//
-//  Created for FramePeek Server API
-//
-
 import Foundation
 import Observation
 
 /// A single logged API request
-public struct RequestLogEntry: Identifiable, Sendable {
-    public let id: UUID
-    public let timestamp: Date
-    public let method: String
-    public let path: String
-    public let statusCode: Int
-    public let duration: TimeInterval
-    public let clientIP: String?
-    public let isWebhook: Bool
-    public let webhookAttempts: Int?
-    public let webhookError: String?
+struct RequestLogEntry: Identifiable, Sendable {
+    let id: UUID
+    let timestamp: Date
+    let method: String
+    let path: String
+    let statusCode: Int
+    let duration: TimeInterval
+    let isWebhook: Bool
+    let webhookAttempts: Int?
+    let webhookError: String?
     
-    public init(
+    init(
         method: String,
         path: String,
         statusCode: Int,
         duration: TimeInterval,
-        clientIP: String? = nil,
         isWebhook: Bool = false,
         webhookAttempts: Int? = nil,
         webhookError: String? = nil
@@ -37,14 +28,13 @@ public struct RequestLogEntry: Identifiable, Sendable {
         self.path = path
         self.statusCode = statusCode
         self.duration = duration
-        self.clientIP = clientIP
         self.isWebhook = isWebhook
         self.webhookAttempts = webhookAttempts
         self.webhookError = webhookError
     }
     
     /// Formatted timestamp
-    public var timeString: String {
+    var timeString: String {
         Self.timeFormatter.string(from: timestamp)
     }
 
@@ -55,7 +45,7 @@ public struct RequestLogEntry: Identifiable, Sendable {
     }()
     
     /// Formatted duration
-    public var durationString: String {
+    var durationString: String {
         if duration < 0.001 {
             return "<1ms"
         } else if duration < 1 {
@@ -66,7 +56,7 @@ public struct RequestLogEntry: Identifiable, Sendable {
     }
     
     /// Status code category
-    public var statusCategory: StatusCategory {
+    var statusCategory: StatusCategory {
         switch statusCode {
         case 200..<300: return .success
         case 400..<500: return .clientError
@@ -75,7 +65,7 @@ public struct RequestLogEntry: Identifiable, Sendable {
         }
     }
     
-    public enum StatusCategory {
+    enum StatusCategory {
         case success
         case clientError
         case serverError
@@ -86,17 +76,17 @@ public struct RequestLogEntry: Identifiable, Sendable {
 /// Manages the request log with a fixed capacity
 @MainActor
 @Observable
-public final class RequestLogger {
-    public private(set) var entries: [RequestLogEntry] = []
+final class RequestLogger {
+    private(set) var entries: [RequestLogEntry] = []
     
-    public let maxEntries: Int
+    let maxEntries: Int
     
-    public init(maxEntries: Int = 20) {
+    init(maxEntries: Int = 20) {
         self.maxEntries = maxEntries
     }
     
     /// Log a new request
-    public func log(_ entry: RequestLogEntry) {
+    func log(_ entry: RequestLogEntry) {
         entries.insert(entry, at: 0)
         
         // Trim to max entries
@@ -106,30 +96,28 @@ public final class RequestLogger {
     }
     
     /// Log a request with parameters
-    public func log(
+    func log(
         method: String,
         path: String,
         statusCode: Int,
-        duration: TimeInterval,
-        clientIP: String? = nil
+        duration: TimeInterval
     ) {
         let entry = RequestLogEntry(
             method: method,
             path: path,
             statusCode: statusCode,
-            duration: duration,
-            clientIP: clientIP
+            duration: duration
         )
         log(entry)
     }
     
     /// Clear all entries
-    public func clear() {
+    func clear() {
         entries.removeAll()
     }
     
     /// Log a webhook delivery attempt
-    public func logWebhook(
+    func logWebhook(
         url: String,
         success: Bool,
         attempts: Int,
@@ -141,7 +129,6 @@ public final class RequestLogger {
             path: url,
             statusCode: statusCode ?? (success ? 200 : 0),
             duration: 0,
-            clientIP: nil,
             isWebhook: true,
             webhookAttempts: attempts,
             webhookError: error
