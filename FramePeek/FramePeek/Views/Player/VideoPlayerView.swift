@@ -1,8 +1,5 @@
 import SwiftUI
 import AVFoundation
-import AVKit
-import AppKit
-import QuartzCore
 import FramePeekCore
 
 struct VideoPlayerView: View {
@@ -15,44 +12,22 @@ struct VideoPlayerView: View {
     @AppStorage("playerShowControls") private var playerShowControls: Bool = true
     @AppStorage("playerShowStatistics") private var playerShowStatistics: Bool = true
     @AppStorage("playerMuted") private var playerMuted: Bool = false
-    @AppStorage("statisticsOverlayOffsetX") private var savedOffsetX: Double = 0
-    @AppStorage("statisticsOverlayOffsetY") private var savedOffsetY: Double = 0
     @AppStorage("playerSafeAreaGuides") private var safeAreaGuidesRaw: String = ""
-
-    // Section visibility settings (all expanded by default)
-    @AppStorage("overlayShowVideo") private var showVideoSection: Bool = true
-    @AppStorage("overlayShowPlayback") private var showPlaybackSection: Bool = true
-    @AppStorage("overlayShowAudio") private var showAudioSection: Bool = true
-    @AppStorage("overlayShowAnalysis") private var showAnalysisSection: Bool = true
 
     @State private var player: AVPlayer?
     @State private var playerURL: URL?
     @State private var timeObserver: Any?
     @State private var duration: Double = 0
-    @State private var overlaySize: CGSize = .zero
-    @State private var showSafeAreaGuidesMenu: Bool = false
-
-    // Section expansion state
-    @State private var videoSectionExpanded: Bool = true
-    @State private var playbackSectionExpanded: Bool = true
-    @State private var audioSectionExpanded: Bool = true
-    @State private var analysisSectionExpanded: Bool = true
-
-    // Overlay interaction state
-    @State private var isOverlayHovered: Bool = false
-    @GestureState private var overlayDrag: CGSize?
 
     // Selected audio track (0-based index, updated when player selection changes)
     @State private var selectedAudioTrackIndex: Int = 0
     // Throttle audio track detection (avoid expensive AVFoundation calls every 0.1s)
     @State private var lastAudioTrackCheckTime: Double = 0
-    
-    // Safe area guides
+
     private var activeSafeAreaGuides: Set<SafeAreaGuideType> {
-        get { Set(storageString: safeAreaGuidesRaw) }
-        nonmutating set { safeAreaGuidesRaw = newValue.storageString }
+        Set(storageString: safeAreaGuidesRaw)
     }
-    
+
     // Video aspect ratio for safe area guides
     private var videoAspectRatio: CGFloat {
         guard let resolution = viewModel?.extendedInfo?.resolution else {
@@ -66,37 +41,6 @@ struct VideoPlayerView: View {
             return CGFloat(width / height)
         }
         return 16.0 / 9.0
-    }
-    
-    // Formatted aspect ratio string for display
-    private var formattedAspectRatio: String {
-        let ratio = videoAspectRatio
-        
-        // Check for common aspect ratios with tolerance
-        let tolerance: CGFloat = 0.02
-        
-        if abs(ratio - 2.39) < tolerance {
-            return "2.39:1 (Cinemascope)"
-        } else if abs(ratio - 2.35) < tolerance {
-            return "2.35:1 (Anamorphic)"
-        } else if abs(ratio - 2.00) < tolerance {
-            return "2:1 (Univisium)"
-        } else if abs(ratio - 1.85) < tolerance {
-            return "1.85:1 (Flat)"
-        } else if abs(ratio - (16.0/9.0)) < tolerance {
-            return "16:9 (1.78:1)"
-        } else if abs(ratio - (4.0/3.0)) < tolerance {
-            return "4:3 (1.33:1)"
-        } else if abs(ratio - 1.0) < tolerance {
-            return "1:1 (Square)"
-        } else if abs(ratio - (9.0/16.0)) < tolerance {
-            return "9:16 (Vertical)"
-        } else if abs(ratio - (4.0/5.0)) < tolerance {
-            return "4:5 (Portrait)"
-        } else {
-            // Display as decimal ratio
-            return String(format: "%.2f:1", ratio)
-        }
     }
 
     var body: some View {
@@ -151,33 +95,6 @@ struct VideoPlayerView: View {
                         videoAspectRatio: videoAspectRatio
                     )
                 }
-                
-                // Statistics overlay
-                if playerShowStatistics {
-                    GeometryReader { geometry in
-                        let offset = overlayOffset(movedBy: overlayDrag ?? .zero, in: geometry.size)
-                        statisticsOverlay
-                            .fixedSize()
-                            .onGeometryChange(for: CGSize.self) { $0.size } action: { overlaySize = $0 }
-                            .contentShape(Rectangle())
-                            .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .bottomLeading)
-                            .padding(.leading, DesignSystem.Padding.lg)
-                            .padding(.bottom, DesignSystem.Padding.xl3)
-                            .offset(offset)
-                            .onHover { hovering in
-                                isOverlayHovered = hovering
-                            }
-                            .highPriorityGesture(
-                                DragGesture(minimumDistance: 3)
-                                    .updating($overlayDrag) { value, drag, _ in drag = value.translation }
-                                    .onEnded { value in
-                                        let offset = overlayOffset(movedBy: value.translation, in: geometry.size)
-                                        savedOffsetX = offset.width
-                                        savedOffsetY = offset.height
-                                    }
-                            )
-                    }
-                }
             } else {
                 // Empty state
                 VStack(spacing: DesignSystem.Spacing.lg) {
@@ -189,6 +106,13 @@ struct VideoPlayerView: View {
                         .foregroundStyle(.secondary)
                 }
             }
+
+            StatisticsOverlay(
+                isVisible: playerShowStatistics && viewModel?.currentVideoURL != nil,
+                viewModel: viewModel,
+                duration: duration,
+                selectedAudioTrackIndex: selectedAudioTrackIndex
+            )
         }
         .focusable()
         .onKeyPress(.leftArrow) {
@@ -200,8 +124,7 @@ struct VideoPlayerView: View {
             return .handled
         }
         .onKeyPress(characters: .init(charactersIn: "gG")) { _ in
-            toggleSafeAreaGuidesMenu()
-            return .handled
+            .handled
         }
         .frame(minWidth: 400, minHeight: 300)
         .background(.black)
@@ -209,427 +132,16 @@ struct VideoPlayerView: View {
         .toolbarBackground(.black.opacity(0.5), for: .windowToolbar)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                safeAreaGuidesMenuButton
+                SafeAreaGuidesMenu(videoAspectRatio: videoAspectRatio)
             }
         }
     }
-    
+
     // MARK: - Frame Stepping
-    
+
     private func step(by frames: Int) {
         player?.pause()
         player?.currentItem?.step(byCount: frames)
-    }
-    
-    private func toggleSafeAreaGuidesMenu() {
-        showSafeAreaGuidesMenu.toggle()
-    }
-    
-    private func toggleGuide(_ guide: SafeAreaGuideType) {
-        var guides = activeSafeAreaGuides
-        if guides.contains(guide) {
-            guides.remove(guide)
-        } else {
-            guides.insert(guide)
-        }
-        safeAreaGuidesRaw = guides.storageString
-    }
-    
-    private func clearAllGuides() {
-        safeAreaGuidesRaw = ""
-    }
-    
-    // MARK: - Safe Area Guides Menu
-    
-    private var safeAreaGuidesMenuButton: some View {
-        Menu {
-            // Current video aspect ratio indicator
-            Section {
-                Label("Current: \(formattedAspectRatio)", systemImage: "aspectratio")
-                    .foregroundStyle(.secondary)
-            }
-            
-            ForEach(SafeAreaGuideType.groupedByCategory, id: \.category) { group in
-                Section(group.category.displayName) {
-                    ForEach(group.guides) { guide in
-                        Toggle(guide.displayName, isOn: Binding(
-                            get: { activeSafeAreaGuides.contains(guide) },
-                            set: { _ in toggleGuide(guide) }
-                        ))
-                    }
-                }
-            }
-            
-            Divider()
-            
-            Button("Clear All", role: .destructive) {
-                clearAllGuides()
-            }
-            .disabled(activeSafeAreaGuides.isEmpty)
-        } label: {
-            Label("Safe Area Guides", systemImage: activeSafeAreaGuides.isEmpty ? "viewfinder" : "viewfinder.rectangular")
-        }
-        .help(String(localized: "Show safe area guides (G)"))
-    }
-
-    // MARK: - Statistics Overlay
-
-    private var statisticsOverlay: some View {
-        VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
-            // Drag handle indicator
-            dragHandleIndicator
-            
-            // Video Section
-            if showVideoSection {
-                videoSection
-            }
-
-            // Playback Section
-            if showPlaybackSection {
-                playbackSection
-            }
-
-            // Audio Section
-            if showAudioSection {
-                audioSection
-            }
-
-            // Analysis Section
-            if showAnalysisSection {
-                analysisSection
-            }
-        }
-        .padding(DesignSystem.Padding.md)
-        .liquidGlassBackground(in: .rect(cornerRadius: DesignSystem.CornerRadius.medium))
-        .clipShape(RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.medium, style: .continuous))
-        .contextMenu {
-            sectionToggleMenu
-        }
-    }
-    
-    private var dragHandleIndicator: some View {
-        HStack {
-            Spacer()
-            RoundedRectangle(cornerRadius: 2)
-                .fill(Color.primary.opacity(isOverlayHovered || overlayDrag != nil ? 0.4 : 0.15))
-                .frame(width: 36, height: 4)
-                .animation(.easeInOut(duration: 0.15), value: isOverlayHovered)
-                .animation(.easeInOut(duration: 0.15), value: overlayDrag != nil)
-            Spacer()
-        }
-    }
-
-    // MARK: - Video Section
-
-    @ViewBuilder
-    private var videoSection: some View {
-        OverlaySectionView(
-            title: String(localized: "Video"),
-            systemImage: "film",
-            isExpanded: $videoSectionExpanded
-        ) {
-            if let info = viewModel?.extendedInfo {
-                VideoMetadataSectionView(
-                    resolution: info.resolution,
-                    codec: info.codec,
-                    codecProfile: info.codecProfile,
-                    frameRate: info.frameRate,
-                    frameRateMode: info.frameRateMode,
-                    bitDepth: info.bitDepth,
-                    chromaSubsampling: info.chromaSubsampling,
-                    hdrFormat: info.hdrFormat,
-                    isWideGamut: info.isWideGamut,
-                    colorPrimaries: info.colorPrimaries
-                )
-                .equatable()
-            }
-        }
-    }
-
-    // MARK: - Playback Section
-
-    @ViewBuilder
-    private var playbackSection: some View {
-        OverlaySectionView(
-            title: String(localized: "Playback"),
-            systemImage: "play.circle",
-            isExpanded: $playbackSectionExpanded
-        ) { PlaybackTimeReader { currentTime in
-            // Current time / Duration / Remaining
-            HStack(spacing: DesignSystem.Spacing.sm) {
-                Text(formatClock(currentTime))
-                    .font(.caption)
-                    .monospacedDigit()
-                if duration > 0 {
-                    Text("/")
-                        .foregroundStyle(.tertiary)
-                    Text(formatClock(duration))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .monospacedDigit()
-                    Text("(-\(formatClock(duration - currentTime)))")
-                        .font(.caption2)
-                        .foregroundStyle(.tertiary)
-                        .monospacedDigit()
-                }
-            }
-
-            // Frame number + SMPTE timecode
-            if let info = viewModel?.extendedInfo, let fps = info.nominalFrameRate, fps > 0 {
-                HStack(spacing: DesignSystem.Spacing.sm) {
-                    // Frame number
-                    let currentFrame = frameNumber(at: currentTime, fps: fps)
-                    let totalFrames = frameNumber(at: duration, fps: fps)
-                    Text(String(localized: "Frame"))
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                    Text("\(currentFrame.formatted())")
-                        .font(.caption)
-                        .monospacedDigit()
-                    if totalFrames > 0 {
-                        Text("/")
-                            .foregroundStyle(.tertiary)
-                        Text("\(totalFrames.formatted())")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                            .monospacedDigit()
-                    }
-                }
-
-                // SMPTE Timecode
-                HStack(spacing: DesignSystem.Spacing.sm) {
-                    Text("TC:")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                    Text(formatTimecode(frame: frameNumber(at: currentTime, fps: fps), fps: fps))
-                        .font(.system(size: 10, design: .monospaced))
-                }
-            }
-
-            // Bitrate sparkline + current value
-            if let viewModel = viewModel, !viewModel.samples.isEmpty {
-                HStack(spacing: DesignSystem.Spacing.sm) {
-                    BitrateSparklineView(
-                        samples: viewModel.samples,
-                        currentTime: currentTime,
-                        windowSeconds: 15,
-                        width: 70,
-                        height: 18
-                    )
-
-                    if let bitrate = getBitrateAtTime(currentTime, samples: viewModel.samples) {
-                        Text(formatBitrate(bitrate))
-                            .font(.caption)
-                            .monospacedDigit()
-                    }
-                }
-            }
-        } }
-    }
-
-    // MARK: - Audio Section
-
-    @ViewBuilder
-    private var audioSection: some View {
-        OverlaySectionView(
-            title: String(localized: "Audio"),
-            systemImage: "speaker.wave.2",
-            isExpanded: $audioSectionExpanded
-        ) { PlaybackTimeReader { currentTime in
-            if let info = viewModel?.extendedInfo, !info.audioTracks.isEmpty {
-                // Get the currently selected audio track (fallback to first if index out of bounds)
-                let trackIndex = min(selectedAudioTrackIndex, info.audioTracks.count - 1)
-                let audioTrack = info.audioTracks[trackIndex]
-
-                AudioTrackMetadataView(
-                    trackIndex: trackIndex,
-                    trackCount: info.audioTracks.count,
-                    codecDisplayName: audioTrack.codecDisplayName,
-                    channelLayout: audioTrack.channelLayout,
-                    sampleRateHz: audioTrack.sampleRateHz,
-                    bitrateKbps: audioTrack.bitrateKbps,
-                    languageCode: audioTrack.languageCode
-                )
-                .equatable()
-
-                // Audio level meter (if waveform data available for this track)
-                // Note: waveformData is keyed by audioTrack.index, not array position
-                if let viewModel = viewModel,
-                   let waveformSamples = viewModel.waveformData[audioTrack.index],
-                   let amplitude = getAmplitudeAtTime(currentTime, samples: waveformSamples) {
-                    AudioLevelMeterView(
-                        amplitude: amplitude,
-                        width: 70,
-                        height: 6,
-                        showDecibels: true
-                    )
-                }
-            } else {
-                Text(String(localized: "No audio"))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-        } }
-    }
-
-    // MARK: - Analysis Section
-
-    @ViewBuilder
-    private var analysisSection: some View {
-        OverlaySectionView(
-            title: String(localized: "Analysis"),
-            systemImage: "waveform.badge.magnifyingglass",
-            isExpanded: $analysisSectionExpanded
-        ) { PlaybackTimeReader { currentTime in
-            // GOP info + frame type timeline
-            if let viewModel = viewModel, let gopAnalysis = viewModel.gopAnalysis, !gopAnalysis.segments.isEmpty {
-                if let index = getGOPAtTime(currentTime, analysis: gopAnalysis)?.0 {
-                    CurrentGOPView(
-                        viewModel: viewModel,
-                        index: index,
-                        segment: gopAnalysis.segments[index],
-                        count: gopAnalysis.segments.count,
-                        time: currentTime
-                    )
-                }
-            }
-
-            // A/V Sync status
-            if let viewModel = viewModel, let syncResult = viewModel.syncAnalysisResult {
-                HStack(spacing: DesignSystem.Spacing.sm) {
-                    Text(String(localized: "Sync:"))
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                    SyncStatusIndicator(
-                        status: syncResult.overallSyncStatus,
-                        offsetMs: syncResult.primaryTrackSyncOffsetMs,
-                        showLabel: true
-                    )
-
-                    // VFR warning
-                    if syncResult.isVariableFrameRate {
-                        OverlayBadgeRow(text: "VFR", color: .orange)
-                    }
-                }
-            }
-
-            // Luminance and color temperature display
-            if let viewModel = viewModel,
-               let analysis = viewModel.frameAnalysisAtTime(currentTime) {
-                HStack(spacing: DesignSystem.Spacing.md) {
-                    // Luminance percentage
-                    HStack(spacing: DesignSystem.Spacing.xs) {
-                        Image(systemName: "sun.max")
-                            .font(.system(size: 9))
-                            .foregroundStyle(.secondary)
-                        Text(String(format: "%.0f%%", analysis.luminance.average * 100))
-                            .font(.caption)
-                            .monospacedDigit()
-                    }
-                    
-                    // CCT if available
-                    if let cct = analysis.colorTemperature?.cct {
-                        HStack(spacing: DesignSystem.Spacing.xs) {
-                            Image(systemName: "thermometer.medium")
-                                .font(.system(size: 9))
-                                .foregroundStyle(.secondary)
-                            Text(String(format: "%.0fK", cct))
-                                .font(.caption)
-                                .monospacedDigit()
-                        }
-                    }
-                }
-            } else if let viewModel = viewModel, let colorSample = getColorSampleAtTime(currentTime, samples: viewModel.colorSamples) {
-                // Fallback to legacy brightness/temperature if no color analysis
-                HStack(spacing: DesignSystem.Spacing.md) {
-                    HStack(spacing: DesignSystem.Spacing.xs) {
-                        Image(systemName: "sun.max")
-                            .font(.system(size: 9))
-                            .foregroundStyle(.secondary)
-                        Text(String(format: "%.0f%%", colorSample.brightness * 100))
-                            .font(.caption)
-                            .monospacedDigit()
-                    }
-
-                    if let temperature = colorSample.colorTemperature {
-                        HStack(spacing: DesignSystem.Spacing.xs) {
-                            Image(systemName: "thermometer.medium")
-                                .font(.system(size: 9))
-                                .foregroundStyle(.secondary)
-                            Text(String(format: "%.0fK", temperature))
-                                .font(.caption)
-                                .monospacedDigit()
-                        }
-                    }
-                }
-            }
-
-            // Keyframe distance
-            if let viewModel = viewModel, !viewModel.keyframeTimes.isEmpty {
-                if let (prevDistance, nextDistance) = getKeyframeDistances(currentTime, keyframes: viewModel.keyframeTimes) {
-                    HStack(spacing: DesignSystem.Spacing.sm) {
-                        if let prev = prevDistance {
-                            Text("◀ \(String(format: "%.1fs", prev))")
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                        }
-                        Image(systemName: "key")
-                            .font(.system(size: 9))
-                            .foregroundStyle(.orange)
-                        if let next = nextDistance {
-                            Text("\(String(format: "%.1fs", next)) ▶")
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                }
-            }
-        } }
-    }
-
-    // MARK: - Section Toggle Menu
-
-    private var sectionToggleMenu: some View {
-        Group {
-            Toggle(String(localized: "Video"), isOn: $showVideoSection)
-            Toggle(String(localized: "Playback"), isOn: $showPlaybackSection)
-            Toggle(String(localized: "Audio"), isOn: $showAudioSection)
-            Toggle(String(localized: "Analysis"), isOn: $showAnalysisSection)
-            Divider()
-            Button(String(localized: "Show All")) {
-                showVideoSection = true
-                showPlaybackSection = true
-                showAudioSection = true
-                showAnalysisSection = true
-            }
-            Button(String(localized: "Collapse All")) {
-                videoSectionExpanded = false
-                playbackSectionExpanded = false
-                audioSectionExpanded = false
-                analysisSectionExpanded = false
-            }
-            Button(String(localized: "Expand All")) {
-                videoSectionExpanded = true
-                playbackSectionExpanded = true
-                audioSectionExpanded = true
-                analysisSectionExpanded = true
-            }
-        }
-    }
-
-    // MARK: - Overlay Position
-
-    /// Distance from the bottom left corner, limited so that the panel stays inside the window.
-    /// If the panel is larger than the window, its top left corner stays visible.
-    private func overlayOffset(movedBy drag: CGSize, in window: CGSize) -> CGSize {
-        let left = -DesignSystem.Padding.lg
-        let right = window.width - overlaySize.width + left
-        let bottom = DesignSystem.Padding.xl3
-        let top = overlaySize.height - window.height + bottom
-        return CGSize(
-            width: max(left, min(right, savedOffsetX + drag.width)),
-            height: max(top, min(bottom, savedOffsetY + drag.height))
-        )
     }
 
     // MARK: - Player Setup
@@ -695,26 +207,13 @@ struct VideoPlayerView: View {
 
     /// Updates the selected audio track index based on the player's current media selection
     private func updateSelectedAudioTrack() async {
-        guard let playerItem = player?.currentItem else { return }
-
-        do {
-            let asset = playerItem.asset
-
-            // Get the audible characteristic group
-            if let group = try await asset.loadMediaSelectionGroup(for: .audible) {
-                let currentSelection = playerItem.currentMediaSelection
-                if let selectedOption = currentSelection.selectedMediaOption(in: group) {
-                    // Find the index of the selected option
-                    if let index = group.options.firstIndex(of: selectedOption) {
-                        if selectedAudioTrackIndex != index {
-                            selectedAudioTrackIndex = index
-                        }
-                    }
-                }
-            }
-        } catch {
-            // Silently ignore - some assets don't support media selection
-        }
+        // Some assets don't support media selection
+        guard let playerItem = player?.currentItem,
+              let group = try? await playerItem.asset.loadMediaSelectionGroup(for: .audible),
+              let selectedOption = playerItem.currentMediaSelection.selectedMediaOption(in: group),
+              let index = group.options.firstIndex(of: selectedOption),
+              selectedAudioTrackIndex != index else { return }
+        selectedAudioTrackIndex = index
     }
 
     private func cleanupPlayer() {
@@ -727,313 +226,5 @@ struct VideoPlayerView: View {
         playerURL = nil
         manager.precisePlaybackTime = 0
         duration = 0
-    }
-
-    // MARK: - Helper Functions
-
-    /// Gets the amplitude at the current time from waveform samples
-    private func getAmplitudeAtTime(_ time: Double, samples: [WaveformSample]) -> Double? {
-        guard let idx = binarySearchClosest(in: samples, targetTime: time, timeKeyPath: \.time) else {
-            return nil
-        }
-        return samples[idx].amplitude
-    }
-
-    /// Gets the current GOP index and total GOPs
-    private func getGOPAtTime(_ time: Double, analysis: GOPAnalysisResult) -> (index: Int, total: Int)? {
-        guard !analysis.segments.isEmpty else { return nil }
-
-        let idx = lowerBound(in: analysis.segments, targetTime: time, timeKeyPath: \.startTime)
-        let checkIndex = idx > 0 ? idx - 1 : 0
-
-        for i in checkIndex...min(idx, analysis.segments.count - 1) {
-            let segment = analysis.segments[i]
-            if time >= segment.startTime && time < segment.endTime {
-                return (i, analysis.segments.count)
-            }
-        }
-
-        if time >= (analysis.segments.last?.endTime ?? 0) {
-            return (analysis.segments.count - 1, analysis.segments.count)
-        }
-
-        return nil
-    }
-
-    /// Gets distances to previous and next keyframes
-    private func getKeyframeDistances(_ time: Double, keyframes: [Double]) -> (prev: Double?, next: Double?)? {
-        guard !keyframes.isEmpty else { return nil }
-
-        let idx = lowerBound(in: keyframes, targetTime: time, timeKeyPath: \.self)
-
-        let prevDistance: Double? = idx > 0 ? time - keyframes[idx - 1] : nil
-        let nextDistance: Double? = idx < keyframes.count ? keyframes[idx] - time : nil
-
-        // Edge case: if idx points to exact match or element before time
-        if idx < keyframes.count && keyframes[idx] <= time {
-            let adjustedPrev = time - keyframes[idx]
-            let adjustedNext: Double? = idx + 1 < keyframes.count ? keyframes[idx + 1] - time : nil
-            return (adjustedPrev, adjustedNext)
-        }
-
-        return (prevDistance, nextDistance)
-    }
-
-    /// Finds the bitrate at a given time by finding the nearest sample or interpolating
-    private func getBitrateAtTime(_ time: Double, samples: [BitrateSample]) -> Double? {
-        guard !samples.isEmpty else { return nil }
-
-        if let idx = binarySearchClosest(in: samples, targetTime: time, timeKeyPath: \.time) {
-            let sample = samples[idx]
-            let windowStart = sample.time - sample.duration
-            let windowEnd = sample.time
-            if time >= windowStart && time <= windowEnd {
-                return sample.bitrate
-            }
-        }
-
-        guard let (s1, s2, t) = binarySearchInterpolationPair(
-            in: samples,
-            targetTime: time,
-            timeKeyPath: \.time
-        ) else {
-            if let idx = binarySearchClosest(in: samples, targetTime: time, timeKeyPath: \.time) {
-                return samples[idx].bitrate
-            }
-            return nil
-        }
-
-        return s1.bitrate + (s2.bitrate - s1.bitrate) * t
-    }
-
-    /// Finds the color sample at a given time by finding the nearest sample or interpolating
-    private func getColorSampleAtTime(_ time: Double, samples: [ColorSample]) -> ColorSample? {
-        guard !samples.isEmpty else { return nil }
-
-        guard let idx = binarySearchClosest(in: samples, targetTime: time, timeKeyPath: \.time) else {
-            return nil
-        }
-
-        let closest = samples[idx]
-        if abs(closest.time - time) < 0.5 {
-            return closest
-        }
-
-        guard let (sample1, sample2, t) = binarySearchInterpolationPair(
-            in: samples,
-            targetTime: time,
-            timeKeyPath: \.time
-        ) else {
-            return closest
-        }
-
-        let interpolatedBrightness = sample1.brightness + (sample2.brightness - sample1.brightness) * t
-
-        let interpolatedTemperature: Double?
-        if let temp1 = sample1.colorTemperature, let temp2 = sample2.colorTemperature {
-            interpolatedTemperature = temp1 + (temp2 - temp1) * t
-        } else {
-            interpolatedTemperature = sample1.colorTemperature ?? sample2.colorTemperature
-        }
-
-        return ColorSample(
-            time: time,
-            brightness: interpolatedBrightness,
-            colorTemperature: interpolatedTemperature,
-            histogram: nil
-        )
-    }
-}
-
-// MARK: - Video Metadata Section (Static)
-
-private struct VideoMetadataSectionView: View, Equatable {
-    let resolution: String
-    let codec: String
-    let codecProfile: String?
-    let frameRate: String
-    let frameRateMode: String?
-    let bitDepth: String?
-    let chromaSubsampling: String?
-    let hdrFormat: String?
-    let isWideGamut: Bool
-    let colorPrimaries: String?
-
-    @ViewBuilder
-    var body: some View {
-        // Resolution + Codec line
-        HStack(spacing: DesignSystem.Spacing.sm) {
-            Text(resolution)
-                .font(.caption)
-                .monospacedDigit()
-            Text("·")
-                .foregroundStyle(.tertiary)
-            Text(codec)
-                .font(.caption)
-            if let codecProfile {
-                Text(codecProfile)
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-            }
-        }
-
-        // Frame rate + mode
-        if !frameRate.isEmpty {
-            HStack(spacing: DesignSystem.Spacing.sm) {
-                Text(frameRate)
-                    .font(.caption)
-                    .monospacedDigit()
-                if let frameRateMode {
-                    Text("(\(frameRateMode))")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                }
-            }
-        }
-
-        // Bit depth + chroma
-        HStack(spacing: DesignSystem.Spacing.sm) {
-            if let bitDepth {
-                Text(bitDepth)
-                    .font(.caption)
-            }
-            if let chromaSubsampling {
-                Text("·")
-                    .foregroundStyle(.tertiary)
-                Text(chromaSubsampling)
-                    .font(.caption)
-            }
-        }
-
-        // HDR + Color info badges
-        HStack(spacing: DesignSystem.Spacing.sm) {
-            if let hdrFormat, !hdrFormat.isEmpty {
-                OverlayBadgeRow(text: hdrFormat, color: .purple)
-            }
-            if isWideGamut, let colorPrimaries {
-                OverlayBadgeRow(text: colorPrimaries, color: .cyan)
-            }
-        }
-    }
-}
-
-// MARK: - Audio Track Metadata (Static)
-
-private struct AudioTrackMetadataView: View, Equatable {
-    let trackIndex: Int
-    let trackCount: Int
-    let codecDisplayName: String
-    let channelLayout: String
-    let sampleRateHz: Double
-    let bitrateKbps: Float?
-    let languageCode: String?
-
-    @ViewBuilder
-    var body: some View {
-        // Track indicator (if multiple tracks)
-        if trackCount > 1 {
-            HStack(spacing: DesignSystem.Spacing.xs) {
-                Text(String(localized: "Track"))
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                Text("\(trackIndex + 1)/\(trackCount)")
-                    .font(.caption)
-                    .monospacedDigit()
-            }
-        }
-
-        // Audio track info
-        HStack(spacing: DesignSystem.Spacing.sm) {
-            Text(codecDisplayName)
-                .font(.caption)
-            Text("·")
-                .foregroundStyle(.tertiary)
-            Text(channelLayout)
-                .font(.caption)
-            Text("·")
-                .foregroundStyle(.tertiary)
-            Text(formatSampleRate(sampleRateHz))
-                .font(.caption)
-                .monospacedDigit()
-        }
-
-        // Bitrate + language
-        HStack(spacing: DesignSystem.Spacing.sm) {
-            if let bitrateKbps {
-                Text("\(Int(bitrateKbps)) kbps")
-                    .font(.caption)
-                    .monospacedDigit()
-            }
-            if let languageCode, languageCode != "und" {
-                Text("·")
-                    .foregroundStyle(.tertiary)
-                Text(formatLanguage(languageCode))
-                    .font(.caption)
-            }
-        }
-    }
-
-    private func formatSampleRate(_ hz: Double) -> String {
-        if hz >= 1000 {
-            return String(format: "%.1f kHz", hz / 1000.0)
-        }
-        return String(format: "%.0f Hz", hz)
-    }
-
-    private func formatLanguage(_ code: String) -> String {
-        let locale = Locale.current
-        return locale.localizedString(forLanguageCode: code) ?? code.uppercased()
-    }
-}
-
-/// Hands the position to readouts that change with it. Read it here and not in
-/// `VideoPlayerView`, which would then be rebuilt with its toolbar on every tick.
-private struct PlaybackTimeReader<Content: View>: View {
-    @ViewBuilder let content: (Double) -> Content
-
-    var body: some View {
-        content(PlayerViewModelManager.shared.precisePlaybackTime)
-    }
-}
-
-// MARK: - AVPlayerView Wrapper (using Apple's default controls)
-
-struct AVPlayerViewRepresentable: NSViewRepresentable {
-    let player: AVPlayer?
-    let showsControls: Bool
-
-    func makeNSView(context: Context) -> AVPlayerView {
-        let playerView = AVPlayerView()
-        playerView.controlsStyle = showsControls ? .inline : .none
-        playerView.videoGravity = .resizeAspect
-
-        // Set player after view is laid out to avoid constraint warnings
-        // AVPlayerView has internal constraints that need the view to have bounds first
-        Task { @MainActor in
-            playerView.player = player
-        }
-
-        return playerView
-    }
-
-    func updateNSView(_ nsView: AVPlayerView, context: Context) {
-        // Update controls style synchronously (safe, doesn't trigger layout)
-        let newControlsStyle: AVPlayerViewControlsStyle = showsControls ? .inline : .none
-        if nsView.controlsStyle != newControlsStyle {
-            nsView.controlsStyle = newControlsStyle
-        }
-
-        // Update player asynchronously to avoid constraint conflicts during layout
-        // Only update if player actually changed
-        if nsView.player !== player {
-            Task { @MainActor in
-                nsView.player = player
-            }
-        }
-    }
-
-    static func dismantleNSView(_ nsView: AVPlayerView, coordinator: ()) {
-        // Clean up player when view is removed
-        nsView.player = nil
     }
 }
