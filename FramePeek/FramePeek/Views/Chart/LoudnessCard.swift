@@ -8,35 +8,30 @@ struct LoudnessCard: View {
     var viewModel: FramePeekViewModel
 
     @State private var cachedDisplaySamples: [LoudnessSample] = []
-    @State private var lastDisplaySamplesCount: Int = 0
 
     private let maxDisplayPoints = 500
+    /// What EBU R128 leaves out of the loudness. Lower values would only flatten the curve
+    private let silenceLUFS = -70.0
+    private var shortTermLoudness: [LoudnessSample] { viewModel.measurement?.shortTermLoudness ?? [] }
+
+    private var emptyMessage: LocalizedStringKey? {
+        if viewModel.isMeasuringAudio { return nil }
+        return viewModel.measurement?.isUnreadable == true ? "The audio could not be decoded" : "Too quiet or too short to measure"
+    }
 
     private func recomputeDisplaySamples() {
-        let count = viewModel.shortTermLoudness.count
-        guard count != lastDisplaySamplesCount else { return }
-        lastDisplaySamplesCount = count
+        let domain = viewModel.audioTimeDomain
         cachedDisplaySamples = downsampleLTTB(
-            viewModel.shortTermLoudness,
+            shortTermLoudness.filter { domain.contains($0.time) && $0.lufs.isFinite },
             targetCount: maxDisplayPoints,
             x: { $0.time },
-            y: { $0.lufs }
-        )
+            y: { max($0.lufs, silenceLUFS) }
+        ).map { LoudnessSample(id: $0.id, time: $0.time, lufs: max($0.lufs, silenceLUFS)) }
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: DesignSystem.Spacing.md) {
-            HStack {
-                Text("Loudness (EBU R128)")
-                    .font(.headline)
-
-                if viewModel.isAnalyzingLoudness {
-                    ProgressView()
-                        .controlSize(.small)
-                }
-
-                Spacer()
-            }
+            AudioCardHeader(title: "Loudness (EBU R128)", viewModel: viewModel)
 
             ViewThatFits(in: .horizontal) {
                 metrics(spacing: DesignSystem.Spacing.xl)
@@ -47,15 +42,20 @@ struct LoudnessCard: View {
 
             if !cachedDisplaySamples.isEmpty {
                 chart
-            } else if viewModel.isAnalyzingLoudness {
-                ChartPlaceholder(height: 120)
+            } else {
+                plot {
+                    ChartPlaceholder(height: 100)
+                        .chartMessage(emptyMessage)
+                }
             }
         }
         .padding(DesignSystem.Padding.lg)
-        .card(radius: DesignSystem.CornerRadius.large, border: .clear)
+        .card()
         .padding(.horizontal, DesignSystem.Padding.lg)
         .onAppear { recomputeDisplaySamples() }
-        .onChange(of: viewModel.shortTermLoudness.count) { _, _ in recomputeDisplaySamples() }
+        .onChange(of: viewModel.measuredTrack) { recomputeDisplaySamples() }
+        .onChange(of: shortTermLoudness.count) { recomputeDisplaySamples() }
+        .onChange(of: viewModel.visibleTimeRange) { recomputeDisplaySamples() }
     }
 
     @ViewBuilder
@@ -65,11 +65,11 @@ struct LoudnessCard: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
             HStack(spacing: DesignSystem.Spacing.xs) {
-                Text(value.map { String(format: "%.1f", $0) } ?? (viewModel.isAnalyzingLoudness ? "-00.0" : "—"))
+                Text(value.map { String(format: "%.1f", $0) } ?? (viewModel.isMeasuringAudio ? "-00.0" : "—"))
                     .font(.title3)
                     .fontWeight(.semibold)
                     .monospacedDigit()
-                    .placeholder(value == nil && viewModel.isAnalyzingLoudness)
+                    .placeholder(value == nil && viewModel.isMeasuringAudio)
                 Text(unit)
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -93,26 +93,26 @@ struct LoudnessCard: View {
         HStack(spacing: spacing) {
             metric(
                 title: String(localized: "Integrated"),
-                value: viewModel.loudnessResult?.integratedLUFS,
+                value: viewModel.measurement?.loudness?.integratedLUFS,
                 unit: "LUFS",
                 hasLimit: true,
-                compliant: viewModel.loudnessResult?.isR128Compliant
+                compliant: viewModel.measurement?.loudness?.isR128Compliant
             )
             metric(
                 title: String(localized: "True Peak"),
-                value: viewModel.loudnessResult?.truePeakDBTP,
+                value: viewModel.measurement?.loudness?.truePeakDBTP,
                 unit: "dBTP",
                 hasLimit: true,
-                compliant: viewModel.loudnessResult?.isTruePeakCompliant
+                compliant: viewModel.measurement?.loudness?.isTruePeakCompliant
             )
             metric(
                 title: String(localized: "Range"),
-                value: viewModel.loudnessResult?.loudnessRangeLU,
+                value: viewModel.measurement?.loudness?.loudnessRangeLU,
                 unit: "LU"
             )
             metric(
                 title: String(localized: "Max Short-term"),
-                value: viewModel.loudnessResult?.maxShortTermLUFS,
+                value: viewModel.measurement?.loudness?.maxShortTermLUFS,
                 unit: "LUFS"
             )
             Spacer()
@@ -120,23 +120,37 @@ struct LoudnessCard: View {
     }
 
     private var chart: some View {
-        Chart(cachedDisplaySamples) { sample in
-            LineMark(
-                x: .value("Time (s)", sample.time),
-                y: .value("LUFS", sample.lufs)
-            )
-            .foregroundStyle(DesignSystem.Colors.Chart.primary)
-            .lineStyle(StrokeStyle(lineWidth: 1.5))
-
-            RuleMark(y: .value("Target", -23.0))
-                .foregroundStyle(.green.opacity(0.4))
-                .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
+        plot {
+                Chart {
+                    ForEach(cachedDisplaySamples) { sample in
+                        LineMark(x: .value("Time (s)", sample.time), y: .value("LUFS", sample.lufs))
+                            .foregroundStyle(DesignSystem.Colors.Chart.primary)
+                            .lineStyle(StrokeStyle(lineWidth: 1.5))
+                    }
+                    RuleMark(y: .value("Target", -23.0))
+                        .foregroundStyle(.green.opacity(0.4))
+                        .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
+                }
+                .chartXScale(domain: viewModel.audioTimeDomain)
+                .chartYScale(domain: chartDomain)
+                .chartXAxis(.hidden)
+                .chartYAxis(.hidden)
         }
-        .chartXScale(domain: 0...max(1, cachedDisplaySamples.last?.time ?? 1))
-        .chartXAxis { timeAxisMarks(duration: cachedDisplaySamples.last?.time ?? 1) }
-        .chartYScale(domain: chartDomain)
-        .chartYAxisLabel(String(localized: "Short-term LUFS"))
-        .frame(height: 120)
+    }
+
+    private func plot(@ViewBuilder _ content: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
+            Text("Short-term LUFS").font(.caption).foregroundStyle(.secondary)
+            AudioPlot(viewModel: viewModel, height: 100, marks: cachedDisplaySamples.isEmpty ? [] : marks, content: content)
+        }
+    }
+
+    private var marks: [AudioPlotMark] {
+        let range = chartDomain, height = range.upperBound - range.lowerBound
+        let step: Double = height > 30 ? 20 : 5
+        return stride(from: (range.lowerBound / step).rounded(.up) * step, through: range.upperBound, by: step).map {
+            AudioPlotMark(label: String(format: "%.0f", $0), position: ($0 - range.lowerBound) / height)
+        }
     }
 
     private var chartDomain: ClosedRange<Double> {

@@ -36,8 +36,9 @@ extension FramePeekViewModel {
     func showBitrateInInfo() {
         guard let bitrateStats else { return }
         if extendedInfo?.trackBitrate == nil {
+            let seconds = durationSeconds
             if let measuredFrameRate { extendedInfo?.correctFrameRate(measured: measuredFrameRate) }
-            extendedInfo?.setVideoBitrate(bitrateStats.average, seconds: durationSeconds)
+            extendedInfo?.setVideoBitrate(bitrateStats.average, seconds: seconds)
         }
         extendedInfo?.maxBitrate = String(format: "%.0f kb/s", bitrateStats.max / 1000)
         extendedInfo?.minBitrate = String(format: "%.0f kb/s", bitrateStats.min / 1000)

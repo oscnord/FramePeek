@@ -17,23 +17,22 @@ extension FramePeekViewModel {
         fileAccess = FileAccess(url)
         currentVideoURL = url
         isAnalyzing = true
+        if isAudioOnly { expandedWaveformTracks = [1] }
 
         // Start all tasks in parallel with detached tasks for true background processing
         infoTask = Task.detached(priority: .userInitiated) { [weak self] in
             guard let self else { return }
             let info = await getExtendedInfo(url: url, asset: assetForInfo)
-            let duration = info.durationSeconds ?? 0
             await MainActor.run {
                 guard !Task.isCancelled else { return }
                 self.extendedInfo = info
-                self.durationSeconds = duration
                 self.showBitrateInInfo()
 
                 if !info.audioTracks.isEmpty {
                     self.expandedWaveformTracks = Set(info.audioTracks.prefix(3).map(\.index))
                     self.startAudioAnalysis()
                     // Start sync analysis automatically when audio tracks are detected
-                    self.startSyncAnalysis(audioTracks: info.audioTracks)
+                    if !info.isAudioOnly { self.startSyncAnalysis(audioTracks: info.audioTracks) }
                 }
             }
         }
@@ -60,10 +59,11 @@ extension FramePeekViewModel {
     func close() {
         let tasks = [
             infoTask, framesTask, thumbnailTask, gopTask, frameDetailPreloadTask,
-            syncTask, loudnessTask, colorAnalysisTask, containerTask
+            syncTask, colorAnalysisTask, containerTask
         ]
         tasks.forEach { $0?.cancel() }
         waveformTasks.values.forEach { $0.cancel() }
+        measurementTasks.values.forEach { $0.cancel() }
         frameIndexTask?.cancel()
         isAnalyzing = false
     }

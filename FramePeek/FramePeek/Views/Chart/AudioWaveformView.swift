@@ -1,206 +1,72 @@
 import SwiftUI
 import FramePeekCore
 
+/// Quietest level in the audio charts
+private let quietestDB = -60.0
+
+/// Height of a level in the audio charts: 0 at -60 dB and below, 1 at full scale
+func levelHeight(_ level: Double) -> Double {
+    min(max(1 - level / quietestDB, 0), 1)
+}
+
+/// Peak level over time. The scale is the same for every track, so that a quiet one looks quiet
 struct AudioWaveformView: View {
-    let trackIndex: Int
-    let trackInfo: AudioTrackInfo
-    let samples: [WaveformSample]
-    let duration: Double
-    var viewModel: FramePeekViewModel
+    let track: AudioTrackInfo
+    let viewModel: FramePeekViewModel
+    let height: CGFloat
 
-    // MARK: - Cached Display Samples
+    @State private var displaySamples: [WaveformSample] = []
 
-    @State private var cachedDisplaySamples: [WaveformSample] = []
-    @State private var lastDisplaySamplesInputHash: Int = 0
-
-    /// Maximum points to render for performance (LTTB downsampling)
     private let maxDisplayPoints = 1_000
+    private var samples: [WaveformSample]? { viewModel.waveformData[track.index] }
+    private var marks: [AudioPlotMark] {
+        [0, -20, -40, quietestDB].map { AudioPlotMark(label: $0 == 0 ? "0 dB" : String(format: "%.0f", $0), position: levelHeight($0)) }
+    }
 
-    private func recomputeDisplaySamples() {
-        let inputHash = combineHashValues(samples.count, viewModel.visibleTimeRange?.hashValue ?? 0)
-        guard inputHash != lastDisplaySamplesInputHash else { return }
-        lastDisplaySamplesInputHash = inputHash
-
-        let filtered: [WaveformSample]
-        if let range = viewModel.visibleTimeRange {
-            filtered = samples.filter { range.contains($0.time) }
-        } else {
-            filtered = samples
+    var body: some View {
+        AudioPlot(viewModel: viewModel, height: height, marks: marks) {
+            Canvas { context, size in
+                context.fill(waveform(in: size), with: .linearGradient(
+                    Gradient(colors: [DesignSystem.Colors.Chart.primary.opacity(0.5), DesignSystem.Colors.Chart.primary.opacity(0.9)]),
+                    startPoint: .zero, endPoint: CGPoint(x: 0, y: size.height)
+                ))
+            }
+            .chartMessage(!viewModel.isExtractingWaveforms && samples?.isEmpty == true ? "The audio could not be decoded" : nil)
         }
-        cachedDisplaySamples = downsampleLTTB(
-            filtered,
+        .accessibilityElement()
+        .accessibilityLabel("Waveform, track \(track.index)")
+        .onChange(of: samples?.count, initial: true) { updateDisplaySamples() }
+        .onChange(of: viewModel.visibleTimeRange) { updateDisplaySamples() }
+    }
+
+    private func updateDisplaySamples() {
+        let domain = viewModel.audioTimeDomain
+        displaySamples = downsampleLTTB(
+            (samples ?? []).filter { domain.contains($0.time) },
             targetCount: maxDisplayPoints,
             x: { $0.time },
-            y: { max($0.amplitude, $0.maxAmplitude) }
+            y: { $0.peakLevel }
         )
     }
 
-    private func combineHashValues(_ a: Int, _ b: Int) -> Int {
-        var hasher = Hasher()
-        hasher.combine(a)
-        hasher.combine(b)
-        return hasher.finalize()
-    }
-    
-    /// Time domain for the current view
-    private var timeDomain: (start: Double, end: Double) {
-        if let range = viewModel.visibleTimeRange {
-            return (range.lowerBound, range.upperBound)
-        }
-        let minTime = samples.first?.time ?? 0
-        let maxTime = samples.last?.time ?? duration
-        return (minTime, maxTime)
-    }
+    private func waveform(in size: CGSize) -> Path {
+        guard let first = displaySamples.first, let last = displaySamples.last else { return Path() }
+        let domain = viewModel.audioTimeDomain
+        let widthOfSecond = size.width / (domain.upperBound - domain.lowerBound)
+        func x(_ sample: WaveformSample) -> CGFloat { (sample.time - domain.lowerBound) * widthOfSecond }
 
-    var body: some View {
-        GeometryReader { geometry in
-            let calculatedHeight = max(geometry.size.width * 0.08, 80) // 8% of width, min 80
-
-            ZStack(alignment: .center) {
-                // Background with subtle grid
-                RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.medium, style: .continuous)
-                    .fill(DesignSystem.Materials.ultraThin)
-                    .overlay(
-                        WaveformGrid(rect: geometry.frame(in: .local))
-                            .stroke(DesignSystem.Colors.Chart.grid.opacity(0.3), lineWidth: 0.5)
-                    )
-
-                if cachedDisplaySamples.isEmpty {
-                    // Empty state
-                    Text("No waveform data")
-                        .font(.caption)
-                        .foregroundStyle(DesignSystem.Colors.Semantic.secondary)
-                } else {
-                    // Waveform path - gradient from bottom (darker) to top (lighter)
-                    WaveformShape(samples: cachedDisplaySamples, height: calculatedHeight)
-                        .fill(
-                            LinearGradient(
-                                colors: [
-                                    DesignSystem.Colors.Chart.primary.opacity(0.9),
-                                    DesignSystem.Colors.Chart.primary.opacity(0.5)
-                                ],
-                                startPoint: .bottom,
-                                endPoint: .top
-                            )
-                        )
-                }
-                
-                // Cross-chart sync indicator line
-                WaveformSyncIndicator(viewModel: viewModel, timeDomain: timeDomain, width: geometry.size.width, height: calculatedHeight)
-            }
-            .frame(height: calculatedHeight)
-        }
-        .frame(height: 80) // Minimum height fallback
-        .onAppear { recomputeDisplaySamples() }
-        .onChange(of: samples.count) { _, _ in recomputeDisplaySamples() }
-        .onChange(of: viewModel.visibleTimeRange) { _, _ in recomputeDisplaySamples() }
-    }
-}
-
-// MARK: - Cross-Chart Sync Indicator
-
-private struct WaveformSyncIndicator: View {
-    var viewModel: FramePeekViewModel
-    let timeDomain: (start: Double, end: Double)
-    let width: CGFloat
-    let height: CGFloat
-
-    var body: some View {
-        if let time = viewModel.hoveredTimestamp,
-           time >= timeDomain.start && time <= timeDomain.end {
-            let domainDuration = max(0.001, timeDomain.end - timeDomain.start)
-            let ratio = (time - timeDomain.start) / domainDuration
-            let x = CGFloat(ratio) * width
-
-            Rectangle()
-                .fill(DesignSystem.Colors.Chart.hoveredLine)
-                .frame(width: 2, height: height)
-                .position(x: x, y: height / 2)
-                .allowsHitTesting(false)
-        }
-    }
-}
-
-struct WaveformShape: Shape {
-    let samples: [WaveformSample]
-    let height: CGFloat
-
-    func path(in rect: CGRect) -> Path {
         var path = Path()
-
-        guard !samples.isEmpty, rect.width > 0, rect.height > 0 else {
-            return path
+        path.move(to: CGPoint(x: x(first), y: size.height))
+        for sample in displaySamples {
+            // Silence is a thin line, which sets it apart from what hasn't been read
+            path.addLine(to: CGPoint(x: x(sample), y: size.height - max(levelHeight(sample.peakLevel) * size.height, 1)))
         }
-
-        // Get all amplitude values for scaling
-        let amplitudes = samples.map { max($0.amplitude, $0.maxAmplitude) }
-        guard let maxAmp = amplitudes.max(), maxAmp > 0 else {
-            return path
-        }
-        
-        // Use a small padding from edges
-        let padding: CGFloat = 4
-        let drawHeight = rect.height - (padding * 2)
-        
-        // Scale factor: map amplitude (0-1) to available height
-        // Waveform goes from bottom (0) to top (max amplitude)
-        let scale = drawHeight / maxAmp
-
-        // Find time range
-        let minTime = samples.first?.time ?? 0
-        let maxTime = samples.last?.time ?? 1
-        let timeRange = max(maxTime - minTime, 0.001)
-
-        // Start at bottom-left
-        let baselineY = rect.maxY - padding
-        path.move(to: CGPoint(x: rect.minX, y: baselineY))
-
-        // Draw line along bottom to first sample
-        let firstX = rect.minX + CGFloat((samples[0].time - minTime) / timeRange) * rect.width
-        path.addLine(to: CGPoint(x: firstX, y: baselineY))
-
-        // Draw waveform as filled area from baseline
-        for sample in samples {
-            let x = rect.minX + CGFloat((sample.time - minTime) / timeRange) * rect.width
-            let amplitude = max(sample.amplitude, sample.maxAmplitude)
-            let scaledHeight = CGFloat(amplitude * scale)
-            let y = baselineY - scaledHeight
-            path.addLine(to: CGPoint(x: x, y: y))
-        }
-
-        // Close path back to baseline (samples is guaranteed non-empty by guard above)
-        let lastX = rect.minX + CGFloat(((samples.last?.time ?? maxTime) - minTime) / timeRange) * rect.width
-        path.addLine(to: CGPoint(x: lastX, y: baselineY))
-        path.addLine(to: CGPoint(x: rect.minX, y: baselineY))
+        path.addLine(to: CGPoint(x: x(last), y: size.height))
         path.closeSubpath()
-
         return path
     }
 }
 
-// MARK: - Waveform Grid
-
-struct WaveformGrid: Shape {
-    let rect: CGRect
-
-    func path(in rect: CGRect) -> Path {
-        var path = Path()
-
-        let padding: CGFloat = 4
-        let baselineY = rect.maxY - padding
-
-        // Draw baseline
-        path.move(to: CGPoint(x: rect.minX, y: baselineY))
-        path.addLine(to: CGPoint(x: rect.maxX, y: baselineY))
-
-        // Draw horizontal reference lines at 25%, 50%, 75%
-        let drawHeight = rect.height - (padding * 2)
-        for level in [0.25, 0.5, 0.75] {
-            let y = baselineY - (drawHeight * CGFloat(level))
-            path.move(to: CGPoint(x: rect.minX, y: y))
-            path.addLine(to: CGPoint(x: rect.maxX, y: y))
-        }
-
-        return path
-    }
+private extension WaveformSample {
+    var peakLevel: Double { 20 * log10(max(amplitude, maxAmplitude, 1e-6)) }
 }

@@ -14,7 +14,7 @@ extension InfoInspectorView {
                 .frame(maxWidth: .infinity, alignment: .leading)
 
             HStack(spacing: 6) {
-                Text("\(info.resolution) • \(info.codec)")
+                Text(info.subtitle)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -26,6 +26,15 @@ extension InfoInspectorView {
 
     func actionBar(info: ExtendedVideoInfo) -> some View {
         HStack(spacing: 8) {
+            if info.isAudioOnly {
+                Button("Open Player", systemImage: "play.fill") {
+                    PlayerViewModelManager.shared.setActiveViewModel(viewModel)
+                    openWindow(id: "videoPlayer")
+                }
+                .buttonStyle(.accessoryBar)
+                .controlSize(.small)
+            }
+
             Button {
                 copyAll(info: info)
             } label: {

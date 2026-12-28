@@ -7,30 +7,44 @@ struct FileAnalysisView: View {
     @Binding var isTimelineVisible: Bool
 
     @State private var floatingHeight: CGFloat = 0
+    /// Kept apart from the choice made for videos
+    @State private var isAudioTimelineVisible = false
 
     var body: some View {
         ScrollView(.vertical, showsIndicators: true) {
             VStack(spacing: DesignSystem.Spacing.sm) {
-                BitrateChartView(viewModel: viewModel)
-                    .contentShape(Rectangle())
-                GOPStructureView(viewModel: viewModel)
+                if !viewModel.isAudioOnly {
+                    BitrateChartView(viewModel: viewModel)
+                        .contentShape(Rectangle())
+                    GOPStructureView(viewModel: viewModel)
+                }
 
-                if viewModel.extendedInfo?.audioTracks.isEmpty == false {
-                    WaveformContainerView(viewModel: viewModel)
-                    LoudnessCard(viewModel: viewModel)
+                if viewModel.isAudioOnly || viewModel.extendedInfo?.audioTracks.isEmpty == false {
+                    VStack(spacing: DesignSystem.Spacing.lg) {
+                        WaveformContainerView(viewModel: viewModel)
+                        LoudnessCard(viewModel: viewModel)
+                        if viewModel.hasAtmosObjects { AtmosCard(viewModel: viewModel) }
+                        SpectrogramCard(viewModel: viewModel)
+                        ChannelsCard(viewModel: viewModel)
+                    }
+                    .padding(.vertical, DesignSystem.Padding.lg)
+                }
+
+                if !viewModel.isAudioOnly, viewModel.extendedInfo?.audioTracks.isEmpty == false {
                     SyncAnalysisView(viewModel: viewModel)
                 }
 
-                if viewModel.extendedInfo != nil {
+                if !viewModel.isAudioOnly, viewModel.extendedInfo != nil {
                     ColorAnalysisView(viewModel: viewModel)
                 }
             }
             .frame(minWidth: 0, maxWidth: .infinity)
-            .padding(.bottom, floatingHeight + DesignSystem.Padding.sm)
+            .padding(.bottom, viewModel.isAudioOnly ? 0 : floatingHeight + DesignSystem.Padding.sm)
         }
         .softTopScrollEdge()
+        .padding(.bottom, viewModel.isAudioOnly ? floatingHeight : 0)
         .overlay(alignment: .bottom) {
-            FloatingTimeline(viewModel: viewModel, isTimelineVisible: $isTimelineVisible)
+            FloatingTimeline(viewModel: viewModel, isTimelineVisible: viewModel.isAudioOnly ? $isAudioTimelineVisible : $isTimelineVisible)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { floatingHeight = $0 }
         }
     }

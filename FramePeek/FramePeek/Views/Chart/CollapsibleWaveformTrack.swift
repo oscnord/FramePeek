@@ -2,103 +2,49 @@ import SwiftUI
 import FramePeekCore
 
 struct CollapsibleWaveformTrack: View {
-    let trackInfo: AudioTrackInfo
-    let duration: Double
-    var viewModel: FramePeekViewModel
-    @Binding var expandedTracks: Set<Int>
+    let track: AudioTrackInfo
+    let viewModel: FramePeekViewModel
 
-    private var isExpanded: Bool {
-        expandedTracks.contains(trackInfo.index)
-    }
-
-    private var hasWaveformData: Bool {
-        viewModel.waveformData[trackInfo.index] != nil
-    }
-
-    private var isExtracting: Bool {
-        viewModel.waveformTasks[trackInfo.index] != nil && !hasWaveformData
-    }
+    private var isExpanded: Bool { viewModel.expandedWaveformTracks.contains(track.index) }
 
     var body: some View {
-        VStack(spacing: 0) {
-            // Track header
-            Button {
-                withAnimation(.snappy(duration: 0.2)) {
-                    if isExpanded {
-                        expandedTracks.remove(trackInfo.index)
-                    } else {
-                        expandedTracks.insert(trackInfo.index)
-                        // Trigger extraction if needed
-                        if !hasWaveformData && !isExtracting {
-                            viewModel.extractWaveform(trackIndex: trackInfo.index)
-                        }
-                    }
-                }
-            } label: {
-                HStack(spacing: DesignSystem.Spacing.md) {
-                    // Chevron - use rotation to prevent layout shift
-                    Image(systemName: "chevron.right")
-                        .font(.caption)
-                        .fontWeight(.semibold)
-                        .foregroundStyle(DesignSystem.Colors.Semantic.secondary)
-                        .rotationEffect(.degrees(isExpanded ? 90 : 0))
-                        .frame(width: 12, height: 12)
-                        .animation(nil, value: isExpanded) // Prevent animation on rotation
-
-                    // Track info
-                    VStack(alignment: .leading, spacing: DesignSystem.Spacing.xs) {
-                        Text("Track \(trackInfo.index)")
-                            .font(.sectionTitle)
-
-                        Text(trackInfo.displayString)
-                            .font(.caption)
-                            .foregroundStyle(DesignSystem.Colors.Semantic.secondary)
-                            .lineLimit(1)
-                    }
-
-                    Spacer()
-                }
-                .padding(.horizontal, DesignSystem.Padding.lg)
-                .padding(.vertical, DesignSystem.Padding.md)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .background {
-                if isExpanded {
-                    RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.medium, style: .continuous)
-                        .fill(DesignSystem.Materials.thin)
-                }
-            }
-
-            // Waveform content (when expanded)
+        VStack(alignment: .leading, spacing: DesignSystem.Spacing.md) {
+            Button(action: toggle) { header }
+                .buttonStyle(.plain)
+                .accessibilityValue(isExpanded ? Text("Expanded") : Text("Collapsed"))
             if isExpanded {
-                VStack(spacing: 0) {
-                    if isExtracting {
-                        // Loading state
-                        SkeletonView(height: 80, cornerRadius: DesignSystem.CornerRadius.large)
-                            .padding(.horizontal, DesignSystem.Padding.lg)
-                            .padding(.vertical, DesignSystem.Padding.md)
-                    } else if let samples = viewModel.waveformData[trackInfo.index] {
-                        // Waveform view
-                        AudioWaveformView(
-                            trackIndex: trackInfo.index,
-                            trackInfo: trackInfo,
-                            samples: samples,
-                            duration: duration,
-                            viewModel: viewModel
-                        )
-                        .padding(.horizontal, DesignSystem.Padding.lg)
-                        .padding(.vertical, DesignSystem.Padding.md)
-                    } else {
-                        // No data state
-                        Text("No waveform data available")
-                            .font(.caption)
-                            .foregroundStyle(DesignSystem.Colors.Semantic.secondary)
-                            .padding(.vertical, DesignSystem.Padding.xl)
-                    }
-                }
-                .tile()
+                AudioWaveformView(track: track, viewModel: viewModel, height: 80)
             }
         }
+    }
+
+    private func toggle() {
+        withAnimation(.snappy(duration: 0.2)) {
+            guard !isExpanded else { return _ = viewModel.expandedWaveformTracks.remove(track.index) }
+            viewModel.expandedWaveformTracks.insert(track.index)
+        }
+        viewModel.extractWaveform(trackIndex: track.index)
+    }
+
+    private var header: some View {
+        HStack(spacing: DesignSystem.Spacing.md) {
+            Image(systemName: "chevron.right")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .rotationEffect(.degrees(isExpanded ? 90 : 0))
+                .frame(width: 12, height: 12)
+                .animation(nil, value: isExpanded)
+
+            VStack(alignment: .leading, spacing: DesignSystem.Spacing.xs) {
+                Text("Track \(track.index)")
+                    .font(.sectionTitle)
+                Text(track.displayString)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+            }
+            Spacer()
+        }
+        .contentShape(Rectangle())
     }
 }

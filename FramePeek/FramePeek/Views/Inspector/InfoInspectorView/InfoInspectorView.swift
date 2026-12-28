@@ -20,6 +20,8 @@ struct InfoInspectorView: View {
 
     // Track if we've auto-expanded for this video
     @State private var lastLoadedFileName: String?
+    @State private var audioOnlyExpanded = true
+    @Environment(\.openWindow) var openWindow
 
     var body: some View {
         Group {
@@ -36,9 +38,11 @@ struct InfoInspectorView: View {
                         QuickSummaryCard(info: info)
 
                         // Video Preview (thumbnail)
-                        VideoPreviewView(viewModel: viewModel)
-                            .frame(maxHeight: 300)
-                            .frame(maxWidth: .infinity)
+                        if !info.isAudioOnly {
+                            VideoPreviewView(viewModel: viewModel)
+                                .frame(maxHeight: 300)
+                                .frame(maxWidth: .infinity)
+                        }
 
                         actionBar(info: info)
 
@@ -72,6 +76,7 @@ struct InfoInspectorView: View {
                                 }
                             }
 
+                            if !info.isAudioOnly {
                             CollapsibleSection(
                                 title: "Video",
                                 systemImage: "film.fill",
@@ -114,15 +119,24 @@ struct InfoInspectorView: View {
                                 if let v = info.av1ChromaSubsampling { KVRow("AV1 Chroma", v) }
                                 if let v = info.av1FullRange { KVRow("AV1 Range", v) }
                             }
+                            }
 
                             if !info.audioTracks.isEmpty {
                                 CollapsibleSection(
-                                    title: "Audio (\(info.audioTracks.count))",
+                                    title: info.isAudioOnly && info.audioTracks.count == 1 ? "Audio" : "Audio (\(info.audioTracks.count))",
                                     systemImage: "speaker.wave.2.fill",
-                                    isExpanded: $audioExpanded
+                                    isExpanded: info.isAudioOnly ? $audioOnlyExpanded : $audioExpanded
                                 ) {
-                                    ForEach(info.audioTracks, id: \.index) { track in
-                                        KVRow("Track \(track.index)", track.displayString, monospace: true)
+                                    if info.isAudioOnly, info.audioTracks.count == 1, let track = info.audioTracks.first {
+                                        KVRow("Codec", track.codecDisplayName)
+                                        KVRow("Channels", track.channelLayout)
+                                        if !track.sampleRate.isEmpty { KVRow("Sample Rate", track.sampleRate) }
+                                        if !track.bitrate.isEmpty { KVRow("Bitrate", track.bitrate) }
+                                        if !track.language.isEmpty { KVRow("Language", track.language) }
+                                    } else {
+                                        ForEach(info.audioTracks, id: \.index) { track in
+                                            KVRow("Track \(track.index)", track.displayString, monospace: !info.isAudioOnly)
+                                        }
                                     }
                                 }
                             }
@@ -156,7 +170,7 @@ struct InfoInspectorView: View {
                             }
 
                             // Analysis section
-                            if viewModel.effectiveFPS != nil || viewModel.minInterval != nil || viewModel.isAnalyzing {
+                            if !info.isAudioOnly, viewModel.effectiveFPS != nil || viewModel.minInterval != nil || viewModel.isAnalyzing {
                                 CollapsibleSection(
                                     title: "Frame Analysis",
                                     systemImage: "waveform.badge.magnifyingglass",
@@ -217,11 +231,11 @@ struct InfoInspectorView: View {
 
     /// Stands in for the facts of a file that is still being opened
     private var placeholderInfo: ExtendedVideoInfo? {
-        guard viewModel.isAnalyzing, let name = viewModel.currentVideoURL?.lastPathComponent else { return nil }
+        guard let name = viewModel.currentVideoURL?.lastPathComponent else { return nil }
         return ExtendedVideoInfo(
             fileName: name, fileSize: "00.00 MiB", fileSizeBytes: nil, overallBitrate: "0000 kb/s",
             duration: "0", durationFormatted: "0m 00s", containerFormat: "MPEG-4", containerFormatProfile: nil,
-            codecIdRaw: "avc1", resolution: "1920x1080", displayAspectRatio: "16:9", frameRate: "25.000 FPS",
+            codecIdRaw: "avc1", resolution: viewModel.isAudioOnly ? "N/A" : "1920x1080", displayAspectRatio: "16:9", frameRate: "25.000 FPS",
             codec: "H.264", codecProfile: "High@L4.0", codecIdInfo: nil, orientationDegrees: nil,
             trackBitrate: "0000 kb/s", maxBitrate: "0000 kb/s", minBitrate: "0000 kb/s", pixelAspectRatio: "1:1",
             cleanAperture: nil, scanType: "Progressive", frameRateMode: nil, colorSpace: nil,
@@ -229,7 +243,7 @@ struct InfoInspectorView: View {
             colorPrimaries: nil, transferFunction: nil, matrixCoefficients: nil, colorRange: nil,
             bitDepth: nil, hdrFormat: nil, av1CSize: nil, av1Profile: nil, av1Level: nil,
             av1ChromaSubsampling: nil, av1FullRange: nil, creationDate: nil, metadataTitle: nil,
-            metadataArtist: nil, metadataEncoder: nil, metadataDescription: nil, audioTracks: []
+            metadataArtist: nil, metadataEncoder: nil, metadataDescription: nil, audioTracks: viewModel.isAudioOnly ? [.placeholder] : []
         )
     }
 
