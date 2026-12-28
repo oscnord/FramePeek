@@ -210,25 +210,6 @@ public enum BitrateVisualizationMode: String, CaseIterable, Identifiable, Codabl
     }
 }
 
-// MARK: - Format Accuracy Mode
-
-/// Format-specific accuracy modes for bitrate extraction
-public enum FormatAccuracyMode: String, CaseIterable, Identifiable, Codable, Sendable {
-    case performance  // Use AVFoundation data as-is (fastest)
-    case balanced    // Format-specific optimizations without deep parsing
-    case accuracy    // Full format parsing (TS packets, fragment analysis)
-
-    public var id: String { rawValue }
-
-    public var displayName: String {
-        switch self {
-        case .performance: return "Performance"
-        case .balanced: return "Balanced"
-        case .accuracy: return "Accuracy"
-        }
-    }
-}
-
 // MARK: - AV1 Config Summary
 
 /// Summary of AV1 codec configuration

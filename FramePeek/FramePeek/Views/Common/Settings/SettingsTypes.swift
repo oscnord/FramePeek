@@ -24,22 +24,6 @@ enum AppearanceMode: String, CaseIterable, Identifiable, Codable {
     }
 }
 
-enum SamplingModeSetting: String, CaseIterable, Identifiable, Codable {
-    case auto
-    case interval
-    case everyFrame
-
-    var id: String { rawValue }
-
-    var displayName: String {
-        switch self {
-        case .auto: return String(localized: "Automatic")
-        case .interval: return String(localized: "Fixed Interval")
-        case .everyFrame: return String(localized: "Every Frame")
-        }
-    }
-}
-
 enum FileOpeningBehavior: String, CaseIterable, Identifiable, Codable {
     case prompt
     case newTab
