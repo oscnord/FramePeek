@@ -70,7 +70,7 @@ struct ChartHeaderRow: View {
                 UnifiedTooltip(data: data)
                     .transition(.opacity.combined(with: .scale(scale: 0.95)))
             } else {
-                Text("Hover chart for details")
+                Text(viewModel.samples.isEmpty ? " " : "Hover chart for details")
                     .font(.caption)
                     .foregroundStyle(DesignSystem.Colors.Semantic.secondary)
                     .padding(.vertical, DesignSystem.Padding.sm2)
@@ -213,9 +213,7 @@ struct TooltipLegendPopover: View {
 }
 
 struct KeyframeLoadingView: View {
-    let message: String
-    let isExtracting: Bool
-    var onCancel: (() -> Void)?
+    let onCancel: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
@@ -226,48 +224,43 @@ struct KeyframeLoadingView: View {
 
                 Spacer()
 
-                if let onCancel = onCancel {
-                    Button(action: onCancel) {
-                        HStack(spacing: 3) {
-                            Image(systemName: "xmark.circle.fill")
-                                .font(.system(size: 9, weight: .medium))
-                            Text("Cancel")
-                                .font(.system(size: 9, weight: .medium))
-                        }
-                        .foregroundStyle(DesignSystem.Colors.Semantic.secondary)
-                        .padding(.horizontal, DesignSystem.Padding.sm)
-                        .padding(.vertical, 3)
-                        .background(
-                            RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.small, style: .continuous)
-                                .fill(Color.secondary.opacity(0.1))
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.small, style: .continuous)
-                                .strokeBorder(Color.secondary.opacity(0.2), lineWidth: DesignSystem.Borders.thin)
-                        )
+                Button(action: onCancel) {
+                    HStack(spacing: 3) {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 9, weight: .medium))
+                        Text("Cancel")
+                            .font(.system(size: 9, weight: .medium))
                     }
-                    .buttonStyle(.plain)
-                    .help(String(localized: "Stop thumbnail generation"))
+                    .foregroundStyle(DesignSystem.Colors.Semantic.secondary)
+                    .padding(.horizontal, DesignSystem.Padding.sm)
+                    .padding(.vertical, 3)
+                    .background(
+                        RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.small, style: .continuous)
+                            .fill(Color.secondary.opacity(0.1))
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.small, style: .continuous)
+                            .strokeBorder(Color.secondary.opacity(0.2), lineWidth: DesignSystem.Borders.thin)
+                    )
                 }
+                .buttonStyle(.plain)
+                .help(String(localized: "Stop thumbnail generation"))
             }
             .frame(height: 24)
             .padding(.horizontal, DesignSystem.Padding.sm)
             .padding(.top, DesignSystem.Padding.sm)
 
-            // Placeholder area to match thumbnail strip height with centered content
-            ZStack {
-                Color.clear
-                    .frame(height: 80)
-
-                HStack(spacing: DesignSystem.Spacing.md2) {
-                    SafeProgressView(controlSize: .small)
-                        .frame(width: 16, height: 16)
-
-                    Text(message)
-                        .font(.caption2)
-                        .foregroundStyle(DesignSystem.Colors.Semantic.secondary)
+            // Overlaid, so that the row takes the width it is given
+            Color.clear
+                .frame(height: 80)
+                .overlay(alignment: .topLeading) {
+                    HStack(spacing: DesignSystem.Spacing.sm3) {
+                        ForEach(0..<24, id: \.self) { _ in SkeletonView(width: 96, height: 54) }
+                    }
+                    .fixedSize()
+                    .padding(DesignSystem.Padding.xs)
                 }
-            }
+                .clipped()
         }
     }
 }

@@ -172,8 +172,8 @@ struct FramePeek: View {
             } else {
             // Main content area
             ZStack {
-                if let viewModel = currentViewModel, viewModel.extendedInfo != nil {
-                    if viewModel.isFileUnanalyzable {
+                if let viewModel = currentViewModel, viewModel.extendedInfo != nil || viewModel.isAnalyzing {
+                    if viewModel.extendedInfo != nil, viewModel.isFileUnanalyzable {
                         // File loaded but cannot be analyzed
                         UnanalyzableFileView(
                             fileName: viewModel.extendedInfo?.fileName ?? "Unknown",
@@ -187,45 +187,34 @@ struct FramePeek: View {
                         ScrollView(.vertical, showsIndicators: true) {
                             VStack(spacing: DesignSystem.Spacing.sm) {
                                 // Bitrate chart
-                                AnimatedContentWrapper(delay: 0.1) {
-                                    BitrateChartView(viewModel: viewModel)
-                                        .frame(maxWidth: .infinity)
-                                        .layoutPriority(1)
-                                        .contentShape(Rectangle())
-                                }
+                                BitrateChartView(viewModel: viewModel)
+                                    .frame(maxWidth: .infinity)
+                                    .layoutPriority(1)
+                                    .contentShape(Rectangle())
 
                                 // GOP Structure visualization
-                                AnimatedContentWrapper(delay: 0.15) {
-                                    GOPStructureView(viewModel: viewModel)
+                                GOPStructureView(viewModel: viewModel)
+                                    .frame(maxWidth: .infinity)
+                                    .layoutPriority(0)
+
+                                // Waveform container (if audio tracks exist)
+                                if let info = viewModel.extendedInfo, !info.audioTracks.isEmpty {
+                                    WaveformContainerView(viewModel: viewModel)
+                                        .frame(maxWidth: .infinity)
+                                        .layoutPriority(0)
+
+                                    // Loudness measurement (if audio tracks exist)
+                                    LoudnessCard(viewModel: viewModel)
+                                        .frame(maxWidth: .infinity)
+                                        .layoutPriority(0)
+
+                                    // Sync analysis (if audio tracks exist)
+                                    SyncAnalysisView(viewModel: viewModel)
                                         .frame(maxWidth: .infinity)
                                         .layoutPriority(0)
                                 }
 
-                                // Waveform container (if audio tracks exist)
-                                if let info = viewModel.extendedInfo, !info.audioTracks.isEmpty {
-                                    AnimatedContentWrapper(delay: 0.2) {
-                                        WaveformContainerView(viewModel: viewModel)
-                                            .frame(maxWidth: .infinity)
-                                            .layoutPriority(0)
-                                    }
-
-                                    // Loudness measurement (if audio tracks exist)
-                                    AnimatedContentWrapper(delay: 0.25) {
-                                        LoudnessCard(viewModel: viewModel)
-                                            .frame(maxWidth: .infinity)
-                                            .layoutPriority(0)
-                                    }
-
-                                    // Sync analysis (if audio tracks exist)
-                                    AnimatedContentWrapper(delay: 0.3) {
-                                        SyncAnalysisView(viewModel: viewModel)
-                                            .frame(maxWidth: .infinity)
-                                            .layoutPriority(0)
-                                    }
-                                }
-
-                                // Color analysis (if file is loaded)
-                                AnimatedContentWrapper(delay: viewModel.extendedInfo?.audioTracks.isEmpty ?? true ? 0.2 : 0.4) {
+                                if viewModel.extendedInfo != nil {
                                     ColorAnalysisView(viewModel: viewModel)
                                         .frame(maxWidth: .infinity)
                                         .layoutPriority(0)
@@ -239,7 +228,7 @@ struct FramePeek: View {
                         .id(tabManager.selectedTabId) // Force view recreation on tab switch to isolate state
                         .transition(.opacity)
                         .overlay(alignment: .bottom) {
-                            if let viewModel = currentViewModel {
+                            if let viewModel = currentViewModel, viewModel.extendedInfo != nil || viewModel.isAnalyzing {
                                 VStack(spacing: 0) {
                                     if let problem = viewModel.videoProblem {
                                         IncompleteFileNotice(problem: problem, readableSeconds: viewModel.readableSeconds, durationSeconds: viewModel.durationSeconds)
@@ -249,7 +238,7 @@ struct FramePeek: View {
                                     if isTimelineVisible {
                                         // Floating timeline popup at bottom
                                         TimelineView(
-                                            duration: viewModel.durationSeconds,
+                                            duration: viewModel.extendedInfo == nil ? 60 : viewModel.durationSeconds,
                                             visibleTimeRange: Binding(
                                                 get: { viewModel.visibleTimeRange },
                                                 set: { viewModel.visibleTimeRange = $0 }
@@ -257,6 +246,7 @@ struct FramePeek: View {
                                             frameRate: viewModel.effectiveFPS,
                                             isVisible: $isTimelineVisible
                                         )
+                                        .placeholder(viewModel.extendedInfo == nil)
                                         .frame(maxWidth: .infinity)
                                         .padding(.horizontal, DesignSystem.Padding.xl)
                                         .padding(.bottom, DesignSystem.Padding.xl)
@@ -320,7 +310,7 @@ struct FramePeek: View {
                         .transition(.opacity)
                 }
             }
-            .animation(.spring(response: 0.6, dampingFraction: 0.85), value: currentViewModel?.extendedInfo != nil)
+            .animation(.easeInOut(duration: 0.15), value: currentViewModel?.extendedInfo != nil)
             .animation(.easeInOut(duration: 0.12), value: tabManager.selectedTabId)
             .inspector(isPresented: $isInspectorVisible) {
                 inspectorColumn

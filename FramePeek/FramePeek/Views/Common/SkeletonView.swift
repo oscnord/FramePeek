@@ -5,33 +5,10 @@ struct SkeletonView: View {
     var height: CGFloat
     var cornerRadius: CGFloat = DesignSystem.CornerRadius.medium
 
-    @State private var shimmerOffset: CGFloat = -300
-
     var body: some View {
         RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-            .fill(DesignSystem.Materials.ultraThin)
+            .fill(.quaternary)
             .frame(width: width, height: height)
-            .overlay(
-                LinearGradient(
-                    gradient: Gradient(colors: [
-                        Color.clear,
-                        Color.white.opacity(0.1),
-                        Color.clear
-                    ]),
-                    startPoint: .leading,
-                    endPoint: .trailing
-                )
-                .frame(width: 200)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-                .offset(x: shimmerOffset)
-                .blur(radius: 10)
-            )
-            .clipped()
-            .onAppear {
-                withAnimation(.linear(duration: 4).repeatForever(autoreverses: false)) {
-                    shimmerOffset = 1200
-                }
-            }
     }
 }
 

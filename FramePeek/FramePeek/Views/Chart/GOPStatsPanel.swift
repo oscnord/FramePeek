@@ -28,12 +28,7 @@ struct GOPStatsPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: DesignSystem.Spacing.md) {
             // Summary cards
-            LazyVGrid(columns: [
-                GridItem(.flexible()),
-                GridItem(.flexible()),
-                GridItem(.flexible()),
-                GridItem(.flexible())
-            ], spacing: DesignSystem.Spacing.md) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: frameTypeStats == nil ? 3 : 4), spacing: DesignSystem.Spacing.md) {
                 summaryCard(
                     title: "Total GOPs",
                     value: "\(stats.gopCount)",
@@ -68,6 +63,8 @@ struct GOPStatsPanel: View {
                     )
                 }
             }
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
 
             // Frame distribution (if available)
             if let frameStats = frameTypeStats, frameStats.total > 0 {
@@ -88,6 +85,7 @@ struct GOPStatsPanel: View {
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }
+            .unredacted()
             Text(value)
                 .font(.system(.title3, design: .monospaced))
                 .fontWeight(.semibold)

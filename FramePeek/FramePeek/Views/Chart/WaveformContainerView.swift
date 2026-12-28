@@ -90,6 +90,7 @@ struct WaveformContainerView: View {
 
             Spacer()
         }
+        .frame(height: 20)
         .padding(.horizontal, DesignSystem.Padding.lg)
         .padding(.top, DesignSystem.Padding.lg)
     }

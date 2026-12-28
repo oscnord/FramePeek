@@ -114,7 +114,7 @@ struct BitrateChartView: View {
             header
 
             Group {
-                if viewModel.samples.isEmpty {
+                if viewModel.samples.isEmpty, !viewModel.isAnalyzing {
                     emptyState
                 } else {
                     chartCard
@@ -167,34 +167,21 @@ struct BitrateChartView: View {
                         .strokeBorder(.separator.opacity(0.35), lineWidth: DesignSystem.Borders.thin)
                 )
 
-            if viewModel.isAnalyzing {
-                VStack(spacing: DesignSystem.Spacing.md2) {
-                    SafeProgressView(controlSize: .regular)
-                        .frame(width: 32, height: 32)
-                    Text("Analyzing frames…")
-                        .font(.headline)
-                    Text("For long files, choose a larger interval to limit memory usage.")
-                        .font(.callout)
-                        .foregroundStyle(DesignSystem.Colors.Semantic.secondary)
-                }
+            // Check if file is loaded but can't be analyzed
+            if viewModel.extendedInfo != nil {
+                ContentUnavailableView(
+                    "Unable to Analyze",
+                    systemImage: "exclamationmark.triangle",
+                    description: Text("This file was loaded but FramePeek cannot extract bitrate data. The file may be missing video information or use an unsupported format.")
+                )
                 .padding()
             } else {
-                // Check if file is loaded but can't be analyzed
-                if viewModel.extendedInfo != nil {
-                    ContentUnavailableView(
-                        "Unable to Analyze",
-                        systemImage: "exclamationmark.triangle",
-                        description: Text("This file was loaded but FramePeek cannot extract bitrate data. The file may be missing video information or use an unsupported format.")
-                    )
-                    .padding()
-                } else {
-                    ContentUnavailableView(
-                        "No file loaded",
-                        systemImage: "waveform.path.ecg",
-                        description: Text("Open or drop a video file to inspect bitrate.")
-                    )
-                    .padding()
-                }
+                ContentUnavailableView(
+                    "No file loaded",
+                    systemImage: "waveform.path.ecg",
+                    description: Text("Open or drop a video file to inspect bitrate.")
+                )
+                .padding()
             }
         }
     }
@@ -220,21 +207,21 @@ struct BitrateChartView: View {
                 .padding(.horizontal, DesignSystem.Padding.lg)
                 .padding(.top, DesignSystem.Padding.lg)
 
-                chart
-                    .padding(.horizontal, DesignSystem.Padding.lg)
-                    .padding(.bottom, DesignSystem.Padding.md)
+                Group {
+                    if viewModel.samples.isEmpty {
+                        ChartPlaceholder(message: String(localized: "Analyzing frames…"))
+                    } else {
+                        chart
+                    }
+                }
+                // Room for the thumbnails above whatever floats at the bottom of the window
+                .containerRelativeFrame(.vertical) { height, _ in min(400, max(150, height - 430)) }
+                .padding(.horizontal, DesignSystem.Padding.lg)
+                .padding(.bottom, DesignSystem.Padding.md)
 
                 if viewModel.isGeneratingThumbnails {
-                    KeyframeLoadingView(
-                        message: "Generating thumbnails...",
-                        isExtracting: false,
-                        onCancel: {
-                            viewModel.cancelThumbnailGeneration()
-                        }
-                    )
-                    .padding(.horizontal, DesignSystem.Padding.lg)
-                    .padding(.bottom, DesignSystem.Padding.lg)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    KeyframeLoadingView(onCancel: viewModel.cancelThumbnailGeneration)
+                    .padding(.horizontal, DesignSystem.Padding.sm)
                 } else if !viewModel.keyframeThumbs.isEmpty {
                     KeyframeThumbnailStrip(
                         thumbs: viewModel.keyframeThumbs,
@@ -244,14 +231,7 @@ struct BitrateChartView: View {
                         frameRate: viewModel.effectiveFPS
                     )
                     .padding(.horizontal, DesignSystem.Padding.sm)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
-            }
-
-            if viewModel.isAnalyzing {
-                loadingBadge
-                    .padding(DesignSystem.Padding.lg)
-                    .allowsHitTesting(false)
             }
         }
     }
@@ -292,12 +272,14 @@ struct BitrateChartView: View {
                     .foregroundStyle(DesignSystem.Colors.Chart.averageOpacity)
                     .lineStyle(StrokeStyle(lineWidth: DesignSystem.Borders.thin, dash: [6, 4]))
                     .annotation(position: .trailing, alignment: .leading) {
-                        Text("avg")
-                            .font(.caption2)
-                            .foregroundStyle(DesignSystem.Colors.Chart.average)
-                            .padding(.horizontal, DesignSystem.Padding.sm)
-                            .background(DesignSystem.Materials.ultraThin)
-                            .clipShape(RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.small, style: .continuous))
+                        if statistics.maxTime < xAxisDomain.upperBound - xAxisDuration * 0.08 {
+                            Text("avg")
+                                .font(.caption2)
+                                .foregroundStyle(DesignSystem.Colors.Chart.average)
+                                .padding(.horizontal, DesignSystem.Padding.sm)
+                                .background(DesignSystem.Materials.ultraThin)
+                                .clipShape(RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.small, style: .continuous))
+                        }
                     }
             }
         }
@@ -344,7 +326,7 @@ struct BitrateChartView: View {
                 }
             }
         }
-        .frame(minHeight: 400)
+        .transaction { $0.animation = nil }
         .onAppear { recomputeDisplaySamples(); recomputeStatistics() }
         .onChange(of: viewModel.samples.first?.id) { _, _ in recomputeDisplaySamples(); recomputeStatistics() }
         .onChange(of: viewModel.visibleTimeRange) { _, _ in recomputeDisplaySamples() }
@@ -360,30 +342,6 @@ struct BitrateChartView: View {
     private func hover(at time: Double?) {
         viewModel.hoveredSample = time.flatMap { nearestSample(to: $0, in: cachedDisplaySamples) }
         viewModel.hoveredTimestamp = time
-    }
-
-    private var loadingBadge: some View {
-        HStack(spacing: DesignSystem.Spacing.md) {
-            SafeProgressView(controlSize: .small)
-                .frame(width: 16, height: 16)
-
-            Text("Analyzing…")
-                .font(.caption)
-                .fontWeight(.semibold)
-
-            Text("\(viewModel.samples.count) pts")
-                .font(.caption2)
-                .foregroundStyle(DesignSystem.Colors.Semantic.secondary)
-        }
-        .padding(.vertical, DesignSystem.Padding.sm2)
-        .padding(.horizontal, DesignSystem.Padding.md3)
-        .background(DesignSystem.Materials.regular)
-        .clipShape(RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.panel, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.panel, style: .continuous)
-                .strokeBorder(.separator.opacity(0.35), lineWidth: DesignSystem.Borders.thin)
-        )
-        .shadow(radius: 4)
     }
 }
 

@@ -17,6 +17,7 @@ struct KVRow: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .frame(width: 90, alignment: .leading)
+                .unredacted()
 
             Text(value)
                 .font(.caption)

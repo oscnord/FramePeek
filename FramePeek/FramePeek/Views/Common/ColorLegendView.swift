@@ -59,23 +59,30 @@ struct ColorLegendView: View {
     var compact: Bool = false
     
     var body: some View {
+        ViewThatFits(in: .horizontal) {
+            row(preset.items, showsTitle: showTitle)
+            VStack(alignment: .leading, spacing: DesignSystem.Spacing.xs) {
+                row(Array(preset.items.prefix(2)), showsTitle: showTitle)
+                row(Array(preset.items.dropFirst(2)), showsTitle: false)
+            }
+        }
+    }
+
+    private func row(_ items: [LegendItem], showsTitle: Bool) -> some View {
         HStack(spacing: compact ? DesignSystem.Spacing.sm : DesignSystem.Spacing.lg) {
-            if showTitle, let title = preset.title {
+            if showsTitle, let title = preset.title {
                 Text(title + ":")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }
-            
-            ForEach(preset.items) { item in
+
+            ForEach(items) { item in
                 legendItemView(item)
             }
-            
-            if !compact {
-                Spacer()
-            }
         }
+        .fixedSize()
     }
-    
+
     @ViewBuilder
     private func legendItemView(_ item: LegendItem) -> some View {
         HStack(spacing: 4) {

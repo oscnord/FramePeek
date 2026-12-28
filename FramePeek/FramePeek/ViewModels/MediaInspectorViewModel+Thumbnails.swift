@@ -15,6 +15,8 @@ extension FramePeekViewModel {
         let maxThumbnails = max(2, self.maxThumbnails)
         let thumbnailSize = self.thumbnailSize.cgSize
 
+        isGeneratingThumbnails = true
+
         // One task end to end: a nested task would detach from cancellation
         thumbnailTask = Task.detached(priority: .userInitiated) { [weak self] in
             guard let self else { return }
@@ -26,11 +28,6 @@ extension FramePeekViewModel {
                     self.isGeneratingThumbnails = false
                 }
                 return
-            }
-
-            await MainActor.run {
-                guard !Task.isCancelled else { return }
-                self.isGeneratingThumbnails = true
             }
 
             // Evenly distributed target times; the generator snaps to nearest frames

@@ -40,6 +40,7 @@ struct VideoPreviewView: View {
                             .overlay {
                                 ProgressView()
                                     .controlSize(.small)
+                                    .unredacted()
                             }
                     }
 

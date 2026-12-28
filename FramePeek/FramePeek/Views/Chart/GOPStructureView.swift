@@ -8,7 +8,8 @@ struct GOPStructureView: View {
     @State private var selectedRangeEnd: Double = 60
     @State private var showRangePicker = false
 
-    private var analysis: GOPAnalysisResult? { viewModel.gopAnalysis }
+    private var isLoading: Bool { viewModel.isAnalyzingGOP || (viewModel.isAnalyzing && viewModel.gopAnalysis == nil) }
+    private var analysis: GOPAnalysisResult? { isLoading ? .placeholder : viewModel.gopAnalysis }
 
     private var duration: Double {
         if viewModel.durationSeconds.isFinite, viewModel.durationSeconds > 0 {
@@ -67,14 +68,13 @@ struct GOPStructureView: View {
             VStack(alignment: .leading, spacing: 0) {
                 headerSection
 
-                if viewModel.isAnalyzingGOP {
-                    loadingSection
-                } else if analysis == nil {
+                if analysis == nil {
                     emptySection
                 } else {
                     contentSection
                 }
             }
+            .placeholder(isLoading)
             .background(
                 RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.xlarge, style: .continuous)
                     .fill(DesignSystem.Materials.thin)
@@ -126,6 +126,7 @@ struct GOPStructureView: View {
                     HStack(spacing: 4) {
                         Text("GOP Structure")
                             .font(.headline)
+                            .unredacted()
 
                         Button {
                             showGOPInfoPopover.toggle()
@@ -136,6 +137,7 @@ struct GOPStructureView: View {
                                 .padding(DesignSystem.Padding.xs)
                         }
                         .buttonStyle(.plain)
+                        .unredacted()
                         .popover(isPresented: $showGOPInfoPopover, arrowEdge: .top) {
                             gopInfoPopoverContent
                         }
@@ -145,6 +147,7 @@ struct GOPStructureView: View {
                         Text("GOPs (Groups of Pictures) are sequences between I-frames. They determine compression efficiency and seeking performance.")
                             .font(.caption2)
                             .foregroundStyle(DesignSystem.Colors.Semantic.secondary)
+                            .unredacted()
 
                         if let analysis, !analysis.segments.isEmpty {
                             if analysis.isPreview {
@@ -176,7 +179,7 @@ struct GOPStructureView: View {
             }
 
             // Legends section
-            HStack(spacing: DesignSystem.Spacing.lg) {
+            HStack(alignment: .firstTextBaseline, spacing: DesignSystem.Spacing.lg) {
                 // I-frame indicator explanation
                 HStack(spacing: 4) {
                     Rectangle()
@@ -199,6 +202,7 @@ struct GOPStructureView: View {
                 
                 Spacer()
             }
+            .unredacted()
         }
         .padding(.horizontal, DesignSystem.Padding.lg)
         .padding(.top, DesignSystem.Padding.lg)
@@ -223,14 +227,6 @@ struct GOPStructureView: View {
         } else {
             return ("Irregular", .red)
         }
-    }
-
-    // MARK: - Loading Section
-
-    private var loadingSection: some View {
-        GOPStructureSkeletonView()
-            .padding(.horizontal, DesignSystem.Padding.lg)
-            .padding(.bottom, DesignSystem.Padding.lg)
     }
 
     // MARK: - Empty Section
@@ -262,7 +258,7 @@ struct GOPStructureView: View {
             if let analysis {
                 // Main visualization - heatmap only
                 GOPHeatmapView(
-                    segments: analysis.segments,
+                    segments: isLoading ? [] : analysis.segments,
                     domainSeconds: domainSeconds,
                     visibleTimeRange: viewModel.visibleTimeRange,
                     viewModel: viewModel
@@ -354,6 +350,8 @@ struct GOPStructureView: View {
             }
             .buttonStyle(.bordered)
             .controlSize(.small)
+            .unredacted()
+            .disabled(isLoading)
         }
     }
 
@@ -431,57 +429,5 @@ struct GOPStructureView: View {
                     .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.leading, 18)
-    }
-}
-
-// MARK: - Skeleton View
-
-private struct GOPStructureSkeletonView: View {
-    var body: some View {
-        VStack(alignment: .leading, spacing: DesignSystem.Spacing.lg2) {
-            // Visual guide skeleton
-            SkeletonView(width: nil, height: 40, cornerRadius: DesignSystem.CornerRadius.small)
-
-            // Timeline visualization skeleton
-            SkeletonChart(height: 180)
-
-            // Stats panel skeleton
-            VStack(alignment: .leading, spacing: DesignSystem.Spacing.md) {
-                LazyVGrid(columns: [
-                    GridItem(.flexible()),
-                    GridItem(.flexible()),
-                    GridItem(.flexible()),
-                    GridItem(.flexible())
-                ], spacing: DesignSystem.Spacing.md) {
-                    SkeletonCard(width: nil, height: 80)
-                    SkeletonCard(width: nil, height: 80)
-                    SkeletonCard(width: nil, height: 80)
-                    SkeletonCard(width: nil, height: 80)
-                }
-
-                // Frame distribution skeleton
-                VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
-                    SkeletonText(width: 140, height: 16)
-                    SkeletonView(width: nil, height: 16, cornerRadius: 4)
-                    HStack(spacing: DesignSystem.Spacing.lg) {
-                        SkeletonText(width: 60, height: 14)
-                        SkeletonText(width: 60, height: 14)
-                        SkeletonText(width: 60, height: 14)
-                    }
-                }
-                .padding(DesignSystem.Padding.md)
-                .background(
-                    RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.medium, style: .continuous)
-                        .fill(DesignSystem.Materials.ultraThin)
-                )
-            }
-
-            // Action bar skeleton
-            HStack {
-                Spacer()
-                SkeletonText(width: 120, height: 28)
-                SkeletonText(width: 120, height: 28)
-            }
-        }
     }
 }
