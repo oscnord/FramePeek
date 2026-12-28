@@ -70,7 +70,8 @@ public func GenerateKeyframeThumbnailsStream(
     AsyncStream { continuation in
         let task = Task.detached(priority: .userInitiated) {
             defer { continuation.finish() }
-            guard let duration = try? await asset.load(.duration).seconds, duration > 0 else { return }
+            let duration = await AVAssetLoader.durationSeconds(of: asset)
+            guard duration > 0 else { return }
 
             let generator = AVAssetImageGenerator(asset: asset)
             generator.appliesPreferredTrackTransform = true

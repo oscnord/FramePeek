@@ -75,7 +75,7 @@ private func startOfCutFrame(of track: AVAssetTrack) async -> Double? {
 /// Length without the empty edit that delays a track
 private func presentedSeconds(of track: AVAssetTrack) async -> Double? {
     let edits = await loadEdits(of: track)
-    guard edits.isEmpty else { return edits.reduce(0) { $0 + $1.target.duration.seconds } }
+    guard edits.isEmpty else { return edits.reduce(0) { $0 + $1.target.duration.seconds } - (await AVAssetLoader.surplusSeconds(of: track)) }
     guard let seconds = try? await track.load(.timeRange).duration.seconds, seconds.isFinite else { return nil }
     return seconds
 }

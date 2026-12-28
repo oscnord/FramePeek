@@ -113,7 +113,7 @@ struct VideoPreviewView: View {
 
         // Get thumbnail from a few seconds in to avoid black frames
         // Try to get the third frame or at least 2-3 seconds in
-        let duration = (try? await asset.load(.duration).seconds) ?? 0
+        let duration = await AVAssetLoader.durationSeconds(of: asset)
 
         // Get frame rate to calculate third frame time
         var frameRate: Double = 30.0 // Default to 30 fps

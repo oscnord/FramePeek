@@ -21,7 +21,7 @@ extension FramePeekViewModel {
         thumbnailTask = Task.detached(priority: .userInitiated) { [weak self] in
             guard let self else { return }
 
-            let duration = (try? await asset.load(.duration).seconds) ?? 0
+            let duration = await AVAssetLoader.durationSeconds(of: asset)
 
             guard duration > 0 else {
                 await MainActor.run {

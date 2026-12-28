@@ -54,6 +54,32 @@ struct AnalysisEngineTests {
         #expect(metadata.displayAspectRatio == "16:9")
     }
 
+    /// macOS refuses the extension, and adds the length in the track headers to that of the fragments
+    @Test func aCMAFFileThatStatesItsLengthTwiceIsReadLikeAnyOther() async throws {
+        let original = source.deletingLastPathComponent().appendingPathComponent("golden-fmp4.mp4")
+        var data = try Data(contentsOf: original)
+        var position = data.startIndex
+        while let header = data.range(of: Data("mdhd".utf8), in: position..<data.endIndex) {
+            let timescale = data[header.upperBound + 12..<header.upperBound + 16].reduce(UInt32(0)) { $0 << 8 | UInt32($1) }
+            let length = withUnsafeBytes(of: (timescale * 5).bigEndian) { Data($0) }
+            data.replaceSubrange(header.upperBound + 16..<header.upperBound + 20, with: length)
+            position = header.upperBound
+        }
+
+        try await withTemporaryDirectory { directory in
+            let file = directory.appendingPathComponent("golden.cmfv")
+            try data.write(to: file)
+            let options = AnalysisOptions(includeMetadata: true, includeSync: true)
+            let expected = try await AnalysisEngine().analyze(url: original, options: options)
+            let result = try await AnalysisEngine().analyze(url: file, options: options)
+
+            #expect(result.metadata?.duration == expected.metadata?.duration)
+            #expect(result.metadata?.frameRate == expected.metadata?.frameRate)
+            #expect(result.metadata?.trackBitrate == expected.metadata?.trackBitrate)
+            #expect(result.sync?.video.duration == expected.sync?.video.duration)
+        }
+    }
+
     @Test func aSmallColorSampleStillCoversTheWholeFile() async throws {
         var samples: [FrameColorAnalysis] = []
         for await update in analyzeColor(asset: AVURLAsset(url: source), maxSamples: 2) {

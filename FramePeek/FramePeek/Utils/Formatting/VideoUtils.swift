@@ -24,7 +24,7 @@ public func getFileSizeBytes(for url: URL) -> UInt64? {
 
 /// Calculates overall bitrate from file size and duration
 public func getOverallBitrateString(asset: AVAsset, fileURL: URL) async -> String {
-    guard let seconds = try? await asset.load(.duration).seconds, seconds.isFinite, seconds > 0,
-          let size = getFileSizeBytes(for: fileURL) else { return "Unknown" }
+    let seconds = await AVAssetLoader.durationSeconds(of: asset)
+    guard seconds > 0, let size = getFileSizeBytes(for: fileURL) else { return "Unknown" }
     return String(format: "%.0f kb/s", Double(size) * 8 / seconds / 1000)
 }

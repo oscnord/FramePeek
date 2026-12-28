@@ -168,10 +168,8 @@ struct VideoPlayerView: View {
 
         // Load duration and detect initial audio track
         Task {
-            if let duration = try? await newPlayer.currentItem?.asset.load(.duration) {
-                await MainActor.run {
-                    self.duration = CMTimeGetSeconds(duration)
-                }
+            if let asset = newPlayer.currentItem?.asset {
+                duration = await AVAssetLoader.durationSeconds(of: asset)
             }
 
             // Get initial selected audio track index

@@ -386,7 +386,7 @@ private struct AnalysisRun: Sendable {
         if options.includeLoudness { onProgress?(.started(phase: .loudness)) }
 
         let asset = AVAssetLoader.asset(at: url)
-        let duration = (try? await asset.load(.duration).seconds) ?? 0
+        let duration = await AVAssetLoader.durationSeconds(of: asset)
         let tracks = (try? await asset.loadTracks(withMediaType: .audio)) ?? []
         for (index, track) in tracks.enumerated() where options.includeWaveform || index == 0 {
             try Task.checkCancellation()
