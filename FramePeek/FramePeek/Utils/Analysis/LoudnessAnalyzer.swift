@@ -30,18 +30,19 @@ public final class LoudnessMeter {
     private var shortTermComputed = 0
     private var totalFrames = 0
 
-    // True peak state: 4x oversampling via zero-stuff + lowpass FIR
+    // True peak: 4x oversampling with a lowpass FIR, one short filter per new sample
     private static let oversample = 4
     private static let firTaps = 48
-    private let firFilter: [Float]
-    private var peakHistory: [[Float]]          // per channel, last (firTaps-1) stuffed samples
+    private static let phaseTaps = firTaps / oversample
+    private let phaseFilters: [[Float]]
+    private var peakHistory: [[Float]]          // per channel, last (phaseTaps-1) samples
     private var maxTruePeak: Float = 0
     private var maxSamplePeak: Float = 0
 
     // Scratch buffers reused across process() calls
     private var channelScratch: [Float] = []
     private var weightedScratch: [Float] = []
-    private var stuffedScratch: [Float] = []
+    private var paddedScratch: [Float] = []
     private var convScratch: [Float] = []
 
     public init(sampleRate: Double, channelCount: Int) {
@@ -56,8 +57,11 @@ public final class LoudnessMeter {
         self.biquadSetup = vDSP_biquad_CreateSetup(coefficients, 2)!
         self.biquadDelays = (0..<channelCount).map { _ in [Float](repeating: 0, count: 2 * 2 + 2) }
 
-        self.firFilter = Self.upsamplingFilter(taps: Self.firTaps, factor: Self.oversample)
-        self.peakHistory = (0..<channelCount).map { _ in [Float](repeating: 0, count: Self.firTaps - 1) }
+        let filter = Self.upsamplingFilter(taps: Self.firTaps, factor: Self.oversample)
+        self.phaseFilters = (0..<Self.oversample).map { phase in
+            stride(from: phase, to: Self.firTaps, by: Self.oversample).map { filter[$0] }
+        }
+        self.peakHistory = (0..<channelCount).map { _ in [Float](repeating: 0, count: Self.phaseTaps - 1) }
     }
 
     deinit {
@@ -208,53 +212,29 @@ public final class LoudnessMeter {
         }
         maxSamplePeak = max(maxSamplePeak, samplePeak)
 
-        // Zero-stuff by 4, prepend filter history, lowpass, take max magnitude
-        let stuffedCount = count * Self.oversample
-        let historyCount = Self.firTaps - 1
-        let paddedCount = historyCount + stuffedCount
-
-        if stuffedScratch.count < paddedCount {
-            stuffedScratch = [Float](repeating: 0, count: paddedCount)
-            convScratch = [Float](repeating: 0, count: stuffedCount)
+        let historyCount = Self.phaseTaps - 1
+        if convScratch.count < count {
+            paddedScratch = [Float](repeating: 0, count: historyCount + count)
+            convScratch = [Float](repeating: 0, count: count)
         }
+        paddedScratch.replaceSubrange(0..<historyCount, with: peakHistory[channel])
+        paddedScratch.replaceSubrange(historyCount..<(historyCount + count), with: samples[0..<count])
 
-        stuffedScratch.withUnsafeMutableBufferPointer { stuffed in
-            peakHistory[channel].withUnsafeBufferPointer { history in
-                stuffed.baseAddress!.update(from: history.baseAddress!, count: historyCount)
-            }
-            vDSP_vclr(stuffed.baseAddress! + historyCount, 1, vDSP_Length(stuffedCount))
-            samples.withUnsafeBufferPointer { input in
-                var zero: Float = 0
-                vDSP_vsadd(
-                    input.baseAddress!, 1,
-                    &zero,
-                    stuffed.baseAddress! + historyCount, vDSP_Stride(Self.oversample),
-                    vDSP_Length(count)
+        for filter in phaseFilters {
+            filter.withUnsafeBufferPointer { taps in
+                vDSP_conv(
+                    paddedScratch, 1,
+                    taps.baseAddress! + Self.phaseTaps - 1, -1,
+                    &convScratch, 1,
+                    vDSP_Length(count), vDSP_Length(Self.phaseTaps)
                 )
             }
-
-            firFilter.withUnsafeBufferPointer { filter in
-                convScratch.withUnsafeMutableBufferPointer { out in
-                    vDSP_conv(
-                        stuffed.baseAddress!, 1,
-                        filter.baseAddress! + Self.firTaps - 1, -1,
-                        out.baseAddress!, 1,
-                        vDSP_Length(stuffedCount), vDSP_Length(Self.firTaps)
-                    )
-                    var peak: Float = 0
-                    vDSP_maxmgv(out.baseAddress!, 1, &peak, vDSP_Length(stuffedCount))
-                    maxTruePeak = max(maxTruePeak, peak)
-                }
-            }
-
-            // Carry the tail as history for the next chunk
-            peakHistory[channel].withUnsafeMutableBufferPointer { history in
-                history.baseAddress!.update(
-                    from: stuffed.baseAddress! + paddedCount - historyCount,
-                    count: historyCount
-                )
-            }
+            var peak: Float = 0
+            vDSP_maxmgv(convScratch, 1, &peak, vDSP_Length(count))
+            maxTruePeak = max(maxTruePeak, peak)
         }
+
+        peakHistory[channel].replaceSubrange(0..<historyCount, with: paddedScratch[count..<(count + historyCount)])
     }
 
     // MARK: Readouts
