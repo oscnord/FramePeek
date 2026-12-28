@@ -171,7 +171,11 @@ public struct ExtendedVideoInfo: Codable, Sendable {
         let trimmed = frameRate.trimmingCharacters(in: .whitespaces)
         let components = trimmed.components(separatedBy: CharacterSet(charactersIn: " f"))
         guard let firstComponent = components.first else { return nil }
-        return Double(firstComponent)
+        guard let rate = Double(firstComponent) else { return nil }
+
+        // 23.976 stands for 24000/1001, and the difference adds up to a frame in a long film
+        let wholeRate = (rate * 1.001).rounded()
+        return abs(rate * 1.001 - wholeRate) < 0.001 ? wholeRate / 1.001 : rate
     }
 
     /// Parses the duration in seconds from the duration string (e.g., "12.34 sec")

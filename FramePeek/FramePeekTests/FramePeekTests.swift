@@ -64,8 +64,8 @@ struct ExtendedVideoInfoTests {
     }
 
     @Test func nominalFrameRate_parsesStandardFormats() {
-        #expect(makeVideoInfo(frameRate: "23.976 fps").nominalFrameRate == 23.976)
-        #expect(makeVideoInfo(frameRate: "29.97 fps").nominalFrameRate == 29.97)
+        #expect(makeVideoInfo(frameRate: "23.976 fps").nominalFrameRate == 24 / 1.001)
+        #expect(makeVideoInfo(frameRate: "29.97 fps").nominalFrameRate == 30 / 1.001)
         #expect(makeVideoInfo(frameRate: "30 fps").nominalFrameRate == 30)
         #expect(makeVideoInfo(frameRate: "60 fps").nominalFrameRate == 60)
         #expect(makeVideoInfo(frameRate: "24 fps").nominalFrameRate == 24)
