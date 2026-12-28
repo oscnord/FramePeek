@@ -19,6 +19,7 @@ struct GOPHoverHighlight: View {
         if let (index, area) = hoveredArea {
             ZStack(alignment: .topLeading) {
                 Rectangle()
+                    .fill(.black)
                     .frame(width: area.width, height: area.height)
                     .offset(x: area.minX, y: area.minY)
                     .blendMode(.destinationOut)
