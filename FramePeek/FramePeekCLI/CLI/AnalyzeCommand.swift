@@ -125,6 +125,10 @@ struct AnalyzeCommand: AsyncParsableCommand {
             }
         }
         
+        if maxSamples < 1 {
+            throw ValidationError("--max-samples must be at least 1")
+        }
+
         if pretty && compact {
             throw ValidationError("Cannot use both --pretty and --compact")
         }
