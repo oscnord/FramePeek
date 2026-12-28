@@ -10,9 +10,9 @@ extension FramePeekViewModel {
 
         // Create separate asset instances for each reader to avoid blocking
         // AVAsset can only have one active AVAssetReader at a time
-        let assetForInfo = AVURLAsset(url: url)
-        let assetForThumbnails = AVURLAsset(url: url)
-        let assetForFrames = AVURLAsset(url: url)
+        let assetForInfo = AVAssetLoader.asset(at: url)
+        let assetForThumbnails = AVAssetLoader.asset(at: url)
+        let assetForFrames = AVAssetLoader.asset(at: url)
 
         fileAccess = FileAccess(url)
         currentVideoURL = url

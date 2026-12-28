@@ -1,7 +1,16 @@
 import AVFoundation
 import CoreMedia
 
+/// MP4 files that AVFoundation refuses because of their extension alone
+public let cmafExtensions: Set<String> = ["cmfa", "cmfv", "m4s"]
+let mp4Extensions = cmafExtensions.union(["mp4", "m4v", "mov", "m4a"])
+
 public enum AVAssetLoader {
+    public static func asset(at url: URL) -> AVURLAsset {
+        guard cmafExtensions.contains(url.pathExtension.lowercased()) else { return AVURLAsset(url: url) }
+        return AVURLAsset(url: url, options: [AVURLAssetOverrideMIMETypeKey: "video/mp4"])
+    }
+
     public static func duration(of asset: AVAsset) async -> CMTime {
         (try? await asset.load(.duration)) ?? .zero
     }

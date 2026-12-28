@@ -192,6 +192,8 @@ public func videoCodecInfo(_ fourCC: String) -> String? {
 public func detectContainerFormat(url: URL, checkDetailed: Bool = false) -> String? {
     let ext = url.pathExtension.lowercased()
     switch ext {
+    case _ where cmafExtensions.contains(ext):
+        return "CMAF"
     case "mp4", "m4v":
         // If detailed check is requested, check for CMAF or fragmented MP4
         if checkDetailed {

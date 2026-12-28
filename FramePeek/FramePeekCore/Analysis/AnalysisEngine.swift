@@ -184,7 +184,7 @@ public struct AnalysisEngine: Sendable {
         guard FileManager.default.fileExists(atPath: url.path) else {
             throw AnalysisError.fileNotFound(url)
         }
-        guard try await AVURLAsset(url: url).load(.isPlayable) else {
+        guard try await AVAssetLoader.asset(at: url).load(.isPlayable) else {
             throw AnalysisError.invalidMediaFile(url)
         }
 
@@ -272,7 +272,7 @@ private struct AnalysisRun: Sendable {
 
     func metadata() async throws -> ExtendedVideoInfo? {
         guard options.includeMetadata else { return nil }
-        return try await phase(.metadata) { await getExtendedInfo(url: url, asset: AVURLAsset(url: url)) }
+        return try await phase(.metadata) { await getExtendedInfo(url: url, asset: AVAssetLoader.asset(at: url)) }
     }
 
     // MARK: - Video
@@ -288,7 +288,7 @@ private struct AnalysisRun: Sendable {
             return results
         }
 
-        let asset = AVURLAsset(url: url)
+        let asset = AVAssetLoader.asset(at: url)
         var index: VideoFrameIndex?
         /// Read in the first phase that needs it, so that the wait belongs to a phase
         func frames() async -> [IndexedFrame] {
@@ -385,7 +385,7 @@ private struct AnalysisRun: Sendable {
         if options.includeWaveform { onProgress?(.started(phase: .waveform)) }
         if options.includeLoudness { onProgress?(.started(phase: .loudness)) }
 
-        let asset = AVURLAsset(url: url)
+        let asset = AVAssetLoader.asset(at: url)
         let duration = (try? await asset.load(.duration).seconds) ?? 0
         let tracks = (try? await asset.loadTracks(withMediaType: .audio)) ?? []
         for (index, track) in tracks.enumerated() where options.includeWaveform || index == 0 {
@@ -407,7 +407,7 @@ private struct AnalysisRun: Sendable {
     }
 
     private func colorSummary() async -> ColorAnalysisSummary? {
-        let asset = AVURLAsset(url: url)
+        let asset = AVAssetLoader.asset(at: url)
         guard let track = await AVAssetLoader.firstTrack(of: asset, mediaType: .video) else { return nil }
         let contentType = await loadHDRContentType(of: track)
         let config = ColorAnalysisConfig(

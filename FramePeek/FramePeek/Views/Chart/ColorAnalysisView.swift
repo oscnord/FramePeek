@@ -83,7 +83,7 @@ struct ColorAnalysisView: View {
             if !viewModel.isAnalyzingColor && viewModel.colorSamples.isEmpty {
                 Button {
                     if let url = viewModel.currentVideoURL {
-                        let asset = AVURLAsset(url: url)
+                        let asset = AVAssetLoader.asset(at: url)
                         viewModel.startColorAnalysis(asset: asset)
                     }
                 } label: {

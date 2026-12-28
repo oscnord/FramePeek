@@ -106,7 +106,7 @@ struct VideoPreviewView: View {
     private func loadThumbnail(url: URL) async {
         thumbnailImage = nil
 
-        let asset = AVURLAsset(url: url)
+        let asset = AVAssetLoader.asset(at: url)
         let imageGenerator = AVAssetImageGenerator(asset: asset)
         imageGenerator.appliesPreferredTrackTransform = true
         imageGenerator.maximumSize = CGSize(width: 400, height: 300)

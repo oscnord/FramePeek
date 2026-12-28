@@ -15,7 +15,7 @@ extension FramePeekViewModel {
         syncTask = Task.detached(priority: .userInitiated) { [weak self] in
             let frames = await frameIndex.value.frames
             let timing = FramePeekCore.frameTiming(of: frames, maxSamples: 500)
-            let result = await analyzeAudioVideoSync(asset: AVURLAsset(url: url), frames: frames)
+            let result = await analyzeAudioVideoSync(asset: AVAssetLoader.asset(at: url), frames: frames)
 
             await MainActor.run { [weak self] in
                 guard let self, !Task.isCancelled else { return }

@@ -20,7 +20,7 @@ public enum ContainerParser {
         }
 
         // Check if format supports atom inspection
-        guard ["mp4", "m4v", "mov", "m4a"].contains(ext) else {
+        guard mp4Extensions.contains(ext) else {
             return nil
         }
 

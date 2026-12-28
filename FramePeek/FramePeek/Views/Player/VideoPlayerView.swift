@@ -155,7 +155,7 @@ struct VideoPlayerView: View {
 
         cleanupPlayer()
 
-        let newPlayer = AVPlayer(url: url)
+        let newPlayer = AVPlayer(playerItem: AVPlayerItem(asset: AVAssetLoader.asset(at: url)))
         self.player = newPlayer
         self.playerURL = url
         if let start = manager.startTime {

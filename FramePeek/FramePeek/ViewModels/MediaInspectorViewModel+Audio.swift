@@ -43,7 +43,7 @@ extension FramePeekViewModel {
             }
             guard cached == nil || measuringLoudness else { return }
 
-            let asset = AVURLAsset(url: url)
+            let asset = AVAssetLoader.asset(at: url)
             var samples: [WaveformSample] = []
             var isComplete = false
             if let track = await AVAssetLoader.tracks(of: asset, mediaType: .audio).dropFirst(trackIndex - 1).first {
