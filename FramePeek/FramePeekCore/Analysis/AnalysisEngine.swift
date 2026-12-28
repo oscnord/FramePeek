@@ -5,7 +5,7 @@ import AVFoundation
 // MARK: - Analysis Options
 
 /// Configuration options for running analysis
-public struct AnalysisOptions: Codable, Sendable {
+public struct AnalysisOptions: Sendable {
     // What to analyze
     public var includeMetadata: Bool
     public var includeBitrate: Bool
@@ -74,29 +74,6 @@ public struct AnalysisOptions: Codable, Sendable {
         AnalysisOptions(includeMetadata: true)
     }
 
-    // Persisted job history predates includeLoudness; decode it as optional
-    // so stored AnalysisOptions still round-trip
-    public init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        includeMetadata = try container.decode(Bool.self, forKey: .includeMetadata)
-        includeBitrate = try container.decode(Bool.self, forKey: .includeBitrate)
-        includeGOP = try container.decode(Bool.self, forKey: .includeGOP)
-        includeWaveform = try container.decode(Bool.self, forKey: .includeWaveform)
-        includeSync = try container.decode(Bool.self, forKey: .includeSync)
-        includeColor = try container.decode(Bool.self, forKey: .includeColor)
-        includeKeyframes = try container.decode(Bool.self, forKey: .includeKeyframes)
-        includeThumbnails = try container.decode(Bool.self, forKey: .includeThumbnails)
-        includeLoudness = try container.decodeIfPresent(Bool.self, forKey: .includeLoudness) ?? false
-        bitrateMode = try container.decode(BitrateVisualizationMode.self, forKey: .bitrateMode)
-        maxSamples = try container.decode(Int.self, forKey: .maxSamples)
-        gopDetectFrameTypes = try container.decode(Bool.self, forKey: .gopDetectFrameTypes)
-        gopMaxScanSeconds = try container.decodeIfPresent(Double.self, forKey: .gopMaxScanSeconds)
-        gopStatsOnly = try container.decode(Bool.self, forKey: .gopStatsOnly)
-        thumbnailCount = try container.decode(Int.self, forKey: .thumbnailCount)
-        thumbnailSize = try container.decode(ThumbnailSize.self, forKey: .thumbnailSize)
-        thumbnailOutputDirectory = try container.decodeIfPresent(URL.self, forKey: .thumbnailOutputDirectory)
-    }
-    
     /// Convenience initializer for full analysis
     public static var all: AnalysisOptions {
         AnalysisOptions(
@@ -188,193 +165,163 @@ public enum AnalysisError: Error, LocalizedError {
 
 // MARK: - Analysis Engine
 
-/// Main entry point for running media analysis.
+/// Runs the analyses that `AnalysisOptions` asks for on one file. The CLI, the server and MCP all use it.
 ///
-/// Use this actor to analyze media files programmatically.
-/// Provides both single-shot and streaming APIs.
-///
-/// The analyzer source files (`getExtendedInfo`, `analyzeGOPs`,
-/// `extractWaveformFast`, `analyzeAudioVideoSync`) physically live under `FramePeek/Utils/` but compile
-/// into the `FramePeekCore` framework target via `membershipExceptions` in
-/// `project.pbxproj`. Both this engine and the CLI consume them via the
-/// `FramePeekCore` framework.
-///
-/// Example usage:
 /// ```swift
-/// let engine = AnalysisEngine()
 /// let options = AnalysisOptions(includeMetadata: true, includeBitrate: true)
-/// let result = try await engine.analyze(url: fileURL, options: options)
+/// let result = try await AnalysisEngine().analyze(url: fileURL, options: options)
 /// ```
-public actor AnalysisEngine {
-
+public struct AnalysisEngine: Sendable {
     public init() {}
 
-    /// Performs analysis and returns the complete result
-    /// - Parameters:
-    ///   - url: URL of the media file to analyze
-    ///   - options: Analysis options specifying what to analyze
-    ///   - onProgress: Optional callback receiving phase start/completion events
-    /// - Returns: Complete analysis result
-    /// - Throws: AnalysisError if analysis fails
+    /// - Parameter onProgress: Called when a phase starts and completes. Several phases can run at once.
     public func analyze(
         url: URL,
         options: AnalysisOptions,
         onProgress: (@Sendable (AnalysisProgress) -> Void)? = nil
     ) async throws -> AnalysisResult {
-        // Verify file exists
         guard FileManager.default.fileExists(atPath: url.path) else {
             throw AnalysisError.fileNotFound(url)
         }
-        
-        // Create asset
-        let asset = AVURLAsset(url: url)
-        
-        // Verify it's a valid media file
-        let isPlayable = try await asset.load(.isPlayable)
-        guard isPlayable else {
+        guard try await AVURLAsset(url: url).load(.isPlayable) else {
             throw AnalysisError.invalidMediaFile(url)
         }
-        
-        let fileInfo = FileInfo(url: url)
-        
-        // Run analyses based on options
-        var metadata: ExtendedVideoInfo?
-        var bitrateOutput: BitrateAnalysisOutput?
-        var gopOutput: GOPAnalysisOutput?
-        var waveforms: [String: [WaveformSampleOutput]]?
-        var syncOutput: SyncAnalysisOutput?
-        var colorSummary: ColorAnalysisSummary?
-        var keyframes: [KeyframeOutput]?
-        var thumbnails: [ThumbnailOutput]?
-        var warnings: [String] = []
-        
-        // Indexed once, by whichever analysis needs it first
-        var frameIndex: [IndexedFrame]?
-        func frames() async -> [IndexedFrame] {
-            if let frameIndex { return frameIndex }
-            let index = await loadVideoFrameIndex(of: asset)
-            frameIndex = index.frames
-            if let problem = index.problem { warnings.append(problem.description) }
-            return index.frames
-        }
 
-        // Metadata (always fast, usually always wanted)
-        if options.includeMetadata {
-            onProgress?(.started(phase: .metadata))
-            metadata = await extractMetadata(url: url, asset: asset)
-            onProgress?(.phaseComplete(phase: .metadata))
-        }
+        // They read different parts of the file, so none has to wait for another
+        let run = AnalysisRun(url: url, options: options, onProgress: onProgress)
+        async let metadata = run.metadata()
+        async let video = run.video()
+        async let audio = run.audio()
+        async let color = run.color()
 
-        // Bitrate analysis
-        if options.includeBitrate {
-            try Task.checkCancellation()
-            onProgress?(.started(phase: .bitrate))
-            bitrateOutput = extractBitrate(frames: await frames(), options: options)
-            onProgress?(.phaseComplete(phase: .bitrate))
-        }
-
-        // GOP analysis
-        if options.includeGOP {
-            try Task.checkCancellation()
-            onProgress?(.started(phase: .gop))
-            gopOutput = await extractGOP(frames: await frames(), asset: asset, options: options)
-            onProgress?(.phaseComplete(phase: .gop))
-        }
-
-        // Waveform extraction
-        if options.includeWaveform {
-            try Task.checkCancellation()
-            onProgress?(.started(phase: .waveform))
-            waveforms = await extractWaveforms(asset: asset, maxSamples: options.maxSamples, warnings: &warnings)
-            onProgress?(.phaseComplete(phase: .waveform))
-        }
-
-        // Keyframe extraction
-        if options.includeKeyframes {
-            try Task.checkCancellation()
-            onProgress?(.started(phase: .keyframes))
-            keyframes = await frames().filter(\.isKeyframe).map(\.pts).enumerated().map {
-                KeyframeOutput(time: $1, index: $0)
-            }
-            onProgress?(.phaseComplete(phase: .keyframes))
-        }
-
-        // Sync analysis
-        if options.includeSync {
-            try Task.checkCancellation()
-            onProgress?(.started(phase: .sync))
-            if let syncResult = await analyzeAudioVideoSync(asset: asset, frames: await frames()) {
-                syncOutput = SyncAnalysisOutput(result: syncResult)
-            }
-            onProgress?(.phaseComplete(phase: .sync))
-        }
-
-        // Loudness measurement (first audio track)
-        var loudnessResult: LoudnessResult?
-        if options.includeLoudness {
-            try Task.checkCancellation()
-            onProgress?(.started(phase: .loudness))
-            if let audioTrack = try? await asset.loadTracks(withMediaType: .audio).first {
-                for await update in analyzeLoudness(asset: asset, audioTrack: audioTrack) {
-                    if let result = update.result {
-                        loudnessResult = result
-                    }
-                }
-                if loudnessResult == nil { warnings.append("Loudness was not measured: the audio track could not be read to the end") }
-            }
-            onProgress?(.phaseComplete(phase: .loudness))
-        }
-
-        if options.includeColor {
-            try Task.checkCancellation()
-            onProgress?(.started(phase: .color))
-            colorSummary = await summarizeColor(of: asset)
-            onProgress?(.phaseComplete(phase: .color))
-        }
-
-        if options.includeThumbnails, options.thumbnailOutputDirectory == nil {
-            warnings.append("No thumbnails were made: they need an output directory")
-        }
-        if options.includeThumbnails, let directory = options.thumbnailOutputDirectory {
-            try Task.checkCancellation()
-            onProgress?(.started(phase: .thumbnails))
-            do {
-                let times = await frames().filter(\.isKeyframe).map(\.pts)
-                thumbnails = try await writeThumbnails(of: asset, at: times, to: directory, options: options)
-            } catch {
-                throw AnalysisError.analysisError(phase: .thumbnails, underlying: error)
-            }
-            onProgress?(.phaseComplete(phase: .thumbnails))
-        }
-
-        try Task.checkCancellation()
-
-        return AnalysisResult(
-            file: fileInfo,
+        let (frames, sound) = try await (video, audio)
+        let warnings = frames.warnings + sound.warnings
+        let result = try await AnalysisResult(
+            file: FileInfo(url: url),
             metadata: metadata,
-            bitrate: bitrateOutput,
-            gop: gopOutput,
-            waveforms: waveforms,
-            sync: syncOutput,
-            color: colorSummary,
-            keyframes: keyframes,
-            thumbnails: thumbnails,
-            loudness: loudnessResult,
+            bitrate: frames.bitrate,
+            gop: frames.gop,
+            waveforms: options.includeWaveform ? sound.waveforms : nil,
+            sync: frames.sync,
+            color: color,
+            keyframes: frames.keyframes,
+            thumbnails: frames.thumbnails,
+            loudness: sound.loudness,
             warnings: warnings.isEmpty ? nil : warnings
         )
+        try Task.checkCancellation()
+        return result
     }
-    
-    
-    // MARK: - Private Analysis Methods
-    
-    private func extractMetadata(url: URL, asset: AVAsset) async -> ExtendedVideoInfo? {
-        // Call the actual getExtendedInfo function from VideoInfoLoader
-        // This requires VideoInfoLoader.swift to be in FramePeekCore target
-        return await getExtendedInfo(url: url, asset: asset)
+}
+
+private struct VideoResults {
+    var bitrate: BitrateAnalysisOutput?
+    var gop: GOPAnalysisOutput?
+    var keyframes: [KeyframeOutput]?
+    var sync: SyncAnalysisOutput?
+    var thumbnails: [ThumbnailOutput]?
+    var warnings: [String] = []
+}
+
+private struct AudioResults {
+    var waveforms: [String: [WaveformSampleOutput]] = [:]
+    var loudness: LoudnessResult?
+    var warnings: [String] = []
+
+    mutating func add(_ track: AVAssetTrack, index: Int, of asset: AVAsset, duration: Double, options: AnalysisOptions) async {
+        let wantsWaveform = options.includeWaveform && duration > 0
+        let wantsLoudness = options.includeLoudness && index == 0
+        let updates = analyzeAudio(
+            asset: asset,
+            track: track,
+            waveform: wantsWaveform ? (duration, options.maxSamples) : nil,
+            measuringLoudness: wantsLoudness
+        )
+
+        var samples: [WaveformSampleOutput] = []
+        var isFinished = false
+        for await update in updates {
+            samples += update.waveform.map { WaveformSampleOutput(sample: $0) }
+            loudness = update.loudness ?? loudness
+            isFinished = update.isFinished
+        }
+
+        if wantsWaveform { waveforms["\(index)"] = samples }
+        if wantsWaveform, !isFinished {
+            warnings.append("The waveform of audio track \(index) is incomplete: the track could not be read to the end")
+        }
+        if wantsLoudness, loudness == nil {
+            warnings.append("Loudness was not measured: the audio track could not be read to the end")
+        }
     }
-    
+}
+
+private struct AnalysisRun: Sendable {
+    let url: URL
+    let options: AnalysisOptions
+    let onProgress: (@Sendable (AnalysisProgress) -> Void)?
+
+    private func phase<T>(_ phase: AnalysisPhase, _ work: () async throws -> T) async throws -> T {
+        try Task.checkCancellation()
+        onProgress?(.started(phase: phase))
+        let result = try await work()
+        onProgress?(.phaseComplete(phase: phase))
+        return result
+    }
+
+    func metadata() async throws -> ExtendedVideoInfo? {
+        guard options.includeMetadata else { return nil }
+        return try await phase(.metadata) { await getExtendedInfo(url: url, asset: AVURLAsset(url: url)) }
+    }
+
+    // MARK: - Video
+
+    /// Everything that needs the list of frames, which is read once
+    func video() async throws -> VideoResults {
+        var results = VideoResults()
+        let wantsThumbnails = options.includeThumbnails && options.thumbnailOutputDirectory != nil
+        if options.includeThumbnails, !wantsThumbnails {
+            results.warnings.append("No thumbnails were made: they need an output directory")
+        }
+        guard options.includeBitrate || options.includeGOP || options.includeKeyframes || options.includeSync || wantsThumbnails else {
+            return results
+        }
+
+        let asset = AVURLAsset(url: url)
+        let index = await loadVideoFrameIndex(of: asset)
+        let frames = index.frames
+        if let problem = index.problem { results.warnings.append(problem.description) }
+
+        if options.includeBitrate {
+            results.bitrate = try await phase(.bitrate) { bitrate(of: frames) }
+        }
+        if options.includeGOP {
+            results.gop = try await phase(.gop) { await gop(of: frames, in: asset) }
+        }
+        if options.includeKeyframes {
+            results.keyframes = try await phase(.keyframes) {
+                frames.filter(\.isKeyframe).enumerated().map { KeyframeOutput(time: $1.pts, index: $0) }
+            }
+        }
+        if options.includeSync {
+            results.sync = try await phase(.sync) {
+                await analyzeAudioVideoSync(asset: asset, frames: frames).map { SyncAnalysisOutput(result: $0) }
+            }
+        }
+        if let directory = options.thumbnailOutputDirectory, wantsThumbnails {
+            results.thumbnails = try await phase(.thumbnails) {
+                do {
+                    return try await writeThumbnails(of: asset, at: frames.filter(\.isKeyframe).map(\.pts), to: directory)
+                } catch {
+                    throw AnalysisError.analysisError(phase: .thumbnails, underlying: error)
+                }
+            }
+        }
+        return results
+    }
+
     /// Statistics cover every bucket; `maxSamples` only thins the returned series.
-    private func extractBitrate(frames: [IndexedFrame], options: AnalysisOptions) -> BitrateAnalysisOutput {
+    private func bitrate(of frames: [IndexedFrame]) -> BitrateAnalysisOutput {
         let samples = aggregateBitrate(of: frames, mode: options.bitrateMode)
         return BitrateAnalysisOutput(
             mode: options.bitrateMode,
@@ -384,7 +331,7 @@ public actor AnalysisEngine {
         )
     }
 
-    private func extractGOP(frames: [IndexedFrame], asset: AVURLAsset, options: AnalysisOptions) async -> GOPAnalysisOutput {
+    private func gop(of frames: [IndexedFrame], in asset: AVURLAsset) async -> GOPAnalysisOutput {
         let range = options.gopMaxScanSeconds.map { 0...max($0, 0) }
         let result = analyzeGOPs(in: frames, overlapping: range)
         guard options.gopDetectFrameTypes, !options.gopStatsOnly,
@@ -393,29 +340,11 @@ public actor AnalysisEngine {
         }
         return GOPAnalysisOutput(result: result, segments: detailed)
     }
-    
-    private func summarizeColor(of asset: AVAsset) async -> ColorAnalysisSummary? {
-        guard let track = await AVAssetLoader.firstTrack(of: asset, mediaType: .video) else { return nil }
-        let contentType = await loadHDRContentType(of: track)
-        let config = ColorAnalysisConfig(
-            hdrContentType: contentType,
-            waveformScale: .percentage,
-            generateWaveform: false,
-            generateVectorscope: false,
-            waveformResolution: 0,
-            vectorscopeResolution: 0
-        )
-
-        var last: ColorAnalysisUpdate?
-        for await update in analyzeColor(asset: asset, config: config) { last = update }
-        return ColorAnalysisSummary(hdrType: contentType, stats: last?.aggregatedStats, sampleCount: last?.samples.count ?? 0)
-    }
 
     private func writeThumbnails(
         of asset: AVURLAsset,
         at keyframeTimes: [Double],
-        to directory: URL,
-        options: AnalysisOptions
+        to directory: URL
     ) async throws -> [ThumbnailOutput] {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let images = GenerateKeyframeThumbnailsStream(
@@ -441,39 +370,51 @@ public actor AnalysisEngine {
         return outputs
     }
 
-    private func extractWaveforms(asset: AVAsset, maxSamples: Int, warnings: inout [String]) async -> [String: [WaveformSampleOutput]] {
-        var waveforms: [String: [WaveformSampleOutput]] = [:]
-        
-        // Get audio tracks
-        guard let audioTracks = try? await asset.loadTracks(withMediaType: .audio) else {
-            return waveforms
-        }
-        
-        // Get duration for waveform extraction
+    // MARK: - Audio
+
+    /// Loudness is that of the first track, which is read once for both
+    func audio() async throws -> AudioResults {
+        var results = AudioResults()
+        guard options.includeWaveform || options.includeLoudness else { return results }
+        if options.includeWaveform { onProgress?(.started(phase: .waveform)) }
+        if options.includeLoudness { onProgress?(.started(phase: .loudness)) }
+
+        let asset = AVURLAsset(url: url)
         let duration = (try? await asset.load(.duration).seconds) ?? 0
-        guard duration > 0 else { return waveforms }
-        
-        // Extract waveform for each audio track
-        for (index, audioTrack) in audioTracks.enumerated() {
-            var samples: [WaveformSampleOutput] = []
-            var isComplete = false
-            let stream = extractWaveformFast(
-                asset: asset,
-                audioTrack: audioTrack,
-                durationSeconds: duration,
-                maxSamples: maxSamples
-            )
-            
-            for await update in stream {
-                let outputSamples = update.appendedSamples.map { WaveformSampleOutput(sample: $0) }
-                samples.append(contentsOf: outputSamples)
-                isComplete = update.isFinished
-            }
-            if !isComplete { warnings.append("The waveform of audio track \(index) is incomplete: the track could not be read to the end") }
-            
-            waveforms["\(index)"] = samples
+        let tracks = (try? await asset.loadTracks(withMediaType: .audio)) ?? []
+        for (index, track) in tracks.enumerated() where options.includeWaveform || index == 0 {
+            try Task.checkCancellation()
+            await results.add(track, index: index, of: asset, duration: duration, options: options)
+            if index == 0, options.includeLoudness { onProgress?(.phaseComplete(phase: .loudness)) }
         }
-        
-        return waveforms
+
+        if options.includeWaveform { onProgress?(.phaseComplete(phase: .waveform)) }
+        if tracks.isEmpty, options.includeLoudness { onProgress?(.phaseComplete(phase: .loudness)) }
+        return results
+    }
+
+    // MARK: - Color
+
+    func color() async throws -> ColorAnalysisSummary? {
+        guard options.includeColor else { return nil }
+        return try await phase(.color) { await colorSummary() }
+    }
+
+    private func colorSummary() async -> ColorAnalysisSummary? {
+        let asset = AVURLAsset(url: url)
+        guard let track = await AVAssetLoader.firstTrack(of: asset, mediaType: .video) else { return nil }
+        let contentType = await loadHDRContentType(of: track)
+        let config = ColorAnalysisConfig(
+            hdrContentType: contentType,
+            waveformScale: .percentage,
+            generateWaveform: false,
+            generateVectorscope: false,
+            waveformResolution: 0,
+            vectorscopeResolution: 0
+        )
+
+        var last: ColorAnalysisUpdate?
+        for await update in analyzeColor(asset: asset, config: config) { last = update }
+        return ColorAnalysisSummary(hdrType: contentType, stats: last?.aggregatedStats, sampleCount: last?.samples.count ?? 0)
     }
 }

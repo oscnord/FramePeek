@@ -1,45 +1,6 @@
 import Accelerate
 import AVFoundation
 
-private let updateIntervalSeconds = 0.15
-
-/// Peak level of an audio track over time, in `maxSamples` equal steps.
-///
-/// Updates arrive while the file is being read. The last one has `isFinished`
-/// set, unless the reading was cancelled or stopped by an error.
-public func extractWaveformFast(
-    asset: AVAsset,
-    audioTrack: AVAssetTrack,
-    durationSeconds: Double,
-    maxSamples: Int = 2000
-) -> AsyncStream<WaveformUpdate> {
-    AsyncStream { continuation in
-        let task = Task.detached(priority: .userInitiated) {
-            defer { continuation.finish() }
-            guard durationSeconds > 0, maxSamples > 0 else { return }
-
-            var peaks = WaveformPeaks(windowSeconds: durationSeconds / Double(maxSamples), windowCount: maxSamples)
-            var lastUpdate = Date.now
-
-            let isComplete = await readSamples(of: audioTrack, in: asset, settings: interleavedFloatSettings) { sample in
-                sample.withInterleavedFloats { floats, format in
-                    peaks.add(
-                        floats,
-                        channels: Int(format.mChannelsPerFrame),
-                        sampleRate: format.mSampleRate,
-                        startingAt: sample.presentationTimeStamp.seconds
-                    )
-                }
-                guard Date.now.timeIntervalSince(lastUpdate) >= updateIntervalSeconds else { return }
-                continuation.yield(WaveformUpdate(appendedSamples: peaks.takeFinishedWindows(), isFinished: false))
-                lastUpdate = .now
-            }
-            continuation.yield(WaveformUpdate(appendedSamples: peaks.takeRemainingWindows(), isFinished: isComplete))
-        }
-        continuation.onTermination = { _ in task.cancel() }
-    }
-}
-
 /// Highest absolute level across all channels in each window of time
 struct WaveformPeaks {
     private let windowSeconds: Double
@@ -47,9 +8,10 @@ struct WaveformPeaks {
     private var current = 0
     private var taken = 0
 
-    init(windowSeconds: Double, windowCount: Int) {
-        self.windowSeconds = windowSeconds
-        peaks = [Float](repeating: 0, count: windowCount)
+    init?(duration: Double, steps: Int) {
+        guard duration > 0, steps > 0 else { return nil }
+        windowSeconds = duration / Double(steps)
+        peaks = [Float](repeating: 0, count: steps)
     }
 
     mutating func add(_ samples: UnsafeBufferPointer<Float>, channels: Int, sampleRate: Double, startingAt start: Double) {

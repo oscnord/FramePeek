@@ -29,11 +29,9 @@ struct LoudnessExtractionTests {
 
         var result: LoudnessResult?
         var shortTermCount = 0
-        for await update in analyzeLoudness(asset: asset, audioTrack: track) {
-            shortTermCount += update.appendedShortTermSamples.count
-            if let final = update.result {
-                result = final
-            }
+        for await update in analyzeAudio(asset: asset, track: track, measuringLoudness: true) {
+            shortTermCount += update.shortTermLoudness.count
+            result = update.loudness ?? result
         }
 
         let final = try #require(result)
@@ -57,7 +55,7 @@ struct LoudnessExtractionTests {
                 group.addTask {
                     let asset = AVURLAsset(url: url)
                     guard let track = await AVAssetLoader.firstTrack(of: asset, mediaType: .audio) else { return false }
-                    return await analyzeLoudness(asset: asset, audioTrack: track).contains { $0.result != nil }
+                    return await analyzeAudio(asset: asset, track: track, measuringLoudness: true).contains { $0.loudness != nil }
                 }
             }
             return await group.reduce(0) { $0 + ($1 ? 1 : 0) }
@@ -65,11 +63,11 @@ struct LoudnessExtractionTests {
         #expect(finished == readerCount)
     }
 
-    @Test func waveformShowsOutOfPhaseStereoInTheRightWindow() {
+    @Test func waveformShowsOutOfPhaseStereoInTheRightWindow() throws {
         // One second of silence, then half a second of opposite channels
         let silence = [Float](repeating: 0, count: 200)
         let tone = [Float](repeating: 0, count: 50).flatMap { _ in [0.5, -0.5] as [Float] }
-        var peaks = WaveformPeaks(windowSeconds: 0.5, windowCount: 4)
+        var peaks = try #require(WaveformPeaks(duration: 2, steps: 4))
         (silence + tone).withUnsafeBufferPointer {
             peaks.add($0, channels: 2, sampleRate: 100, startingAt: 0)
         }

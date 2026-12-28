@@ -363,7 +363,7 @@ private let surroundChannelCount = 6
 
 /// Decoders order 5.1 channels each in their own way, so ask for the order that
 /// `LoudnessMeter` weighs: L R C LFE Ls Rs.
-private func loudnessSettings(for track: AVAssetTrack) async -> [String: Any] {
+func loudnessSettings(for track: AVAssetTrack) async -> [String: Any] {
     let format = await AVAssetLoader.firstFormatDescription(of: track)
     guard format?.audioStreamBasicDescription?.mChannelsPerFrame == UInt32(surroundChannelCount) else {
         return interleavedFloatSettings
@@ -374,39 +374,4 @@ private func loudnessSettings(for track: AVAssetTrack) async -> [String: Any] {
         AVNumberOfChannelsKey: surroundChannelCount,
         AVChannelLayoutKey: Data(bytes: &layout, count: MemoryLayout<AudioChannelLayout>.size)
     ]) { $1 }
-}
-
-/// Measures loudness of one audio track, yielding progressive short-term
-/// samples. The gated result comes last, and only when the whole track was read.
-public func analyzeLoudness(asset: AVAsset, audioTrack: AVAssetTrack) -> AsyncStream<LoudnessUpdate> {
-    AsyncStream { continuation in
-        let task = Task.detached(priority: .userInitiated) {
-            var meter: LoudnessMeter?
-            var lastUpdate = Date.now
-
-            let settings = await loudnessSettings(for: audioTrack)
-            let isComplete = await readSamples(of: audioTrack, in: asset, settings: settings) { sample in
-                sample.withInterleavedFloats { floats, format in
-                    let current = meter ?? LoudnessMeter(
-                        sampleRate: format.mSampleRate,
-                        channelCount: Int(format.mChannelsPerFrame)
-                    )
-                    meter = current
-                    current.process(interleaved: floats, frameCount: floats.count / current.channelCount)
-                }
-                guard let meter, Date.now.timeIntervalSince(lastUpdate) >= 0.25 else { return }
-                continuation.yield(LoudnessUpdate(appendedShortTermSamples: meter.drainNewShortTermSamples(), result: nil))
-                lastUpdate = .now
-            }
-
-            if let meter {
-                continuation.yield(LoudnessUpdate(
-                    appendedShortTermSamples: meter.drainNewShortTermSamples(),
-                    result: isComplete ? meter.finish() : nil
-                ))
-            }
-            continuation.finish()
-        }
-        continuation.onTermination = { _ in task.cancel() }
-    }
 }

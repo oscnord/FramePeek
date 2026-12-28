@@ -36,11 +36,9 @@ extension FramePeekViewModel {
 
                 if !info.audioTracks.isEmpty {
                     self.expandedWaveformTracks = Set(info.audioTracks.prefix(3).map(\.index))
-                    self.extractExpandedWaveforms()
+                    self.startAudioAnalysis()
                     // Start sync analysis automatically when audio tracks are detected
                     self.startSyncAnalysis(audioTracks: info.audioTracks)
-                    // Start loudness measurement automatically when audio tracks are detected
-                    self.startLoudnessAnalysis(asset: assetForInfo, audioTracks: info.audioTracks)
                 }
 
                 // Update player window if it's open and this is the active ViewModel
