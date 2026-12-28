@@ -56,4 +56,16 @@ struct AVSyncGoldenTests {
         )
         #expect(result.isVariableFrameRate)
     }
+
+    @Test func aFreezeIsFoundButASlideshowIsNotFrozen() throws {
+        func frames(at times: [Double]) -> [IndexedFrame] { times.map { IndexedFrame(pts: $0, size: 1000, isKeyframe: false) } }
+        let playing = (0..<100).map { Double($0) * 0.04 }
+
+        let frozen = try #require(frameTiming(of: frames(at: playing + playing.map { $0 + 9 }), maxSamples: 50))
+        #expect(frozen.freezes == [FrameFreeze(start: playing[99], end: 9)])
+        #expect(frozen.samples.allSatisfy { $0.intervalMs < 41 })
+
+        let slides = try #require(frameTiming(of: frames(at: (0..<12).map { Double($0) * 5 }), maxSamples: 50))
+        #expect(slides.freezes.isEmpty)
+    }
 }
