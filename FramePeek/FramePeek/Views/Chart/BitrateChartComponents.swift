@@ -3,23 +3,27 @@ import FramePeekCore
 
 struct StatPill: View {
     let title: String
-    let value: String
+    /// Nil while it is being worked out
+    let value: String?
+    /// A long but usual value. The pill is at least this wide, so it does not move the others when its value arrives.
+    let widest: String
 
     var body: some View {
         VStack(alignment: .trailing, spacing: DesignSystem.Spacing.xs) {
             Text(title)
                 .font(.caption2)
                 .foregroundStyle(DesignSystem.Colors.Semantic.secondary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
+                .unredacted()
 
-            Text(value)
-                .font(.caption)
-                .fontWeight(.semibold)
-                .monospacedDigit()
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
+            ZStack(alignment: .trailing) {
+                Text(widest).hidden()
+                Text(value ?? widest).placeholder(value == nil)
+            }
+            .font(.caption)
+            .fontWeight(.semibold)
+            .monospacedDigit()
         }
+        .lineLimit(1)
         .padding(.vertical, DesignSystem.Padding.sm2)
         .padding(.horizontal, DesignSystem.Padding.md3)
         .liquidGlassBackground(in: .rect(cornerRadius: DesignSystem.CornerRadius.large))
@@ -27,7 +31,7 @@ struct StatPill: View {
             RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.large, style: .continuous)
                 .strokeBorder(.separator.opacity(0.30), lineWidth: DesignSystem.Borders.thin)
         )
-        .fixedSize(horizontal: false, vertical: true)
+        .fixedSize()
     }
 }
 

@@ -478,11 +478,11 @@ struct SyncAnalysisView: View {
 
                 if let stats = frameIntervalStats {
                     HStack(spacing: DesignSystem.Spacing.md) {
-                        StatPill(title: "Min", value: String(format: "%.1f ms", stats.min))
-                        StatPill(title: "Avg", value: String(format: "%.1f ms", stats.avg))
-                        StatPill(title: "Max", value: String(format: "%.1f ms", stats.max))
+                        StatPill(title: "Min", value: String(format: "%.1f ms", stats.min), widest: "00.0 ms")
+                        StatPill(title: "Avg", value: String(format: "%.1f ms", stats.avg), widest: "00.0 ms")
+                        StatPill(title: "Max", value: String(format: "%.1f ms", stats.max), widest: "00.0 ms")
                         if stats.stdDev > 0.1 {
-                            StatPill(title: "σ", value: String(format: "%.2f ms", stats.stdDev))
+                            StatPill(title: "σ", value: String(format: "%.2f ms", stats.stdDev), widest: "00.00 ms")
                         }
                     }
                 }

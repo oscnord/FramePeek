@@ -29,7 +29,10 @@ struct BitrateChartView: View {
     // MARK: - Statistics
 
     private var statistics: BitrateChartStatistics {
-        cachedStatistics ?? BitrateChartStatistics(samples: [], stats: nil)
+        guard let cachedStatistics, !cachedStatistics.samples.isEmpty else {
+            return BitrateChartStatistics(samples: viewModel.samples, stats: viewModel.bitrateStats)
+        }
+        return cachedStatistics
     }
 
     private func recomputeStatistics() {
@@ -125,23 +128,32 @@ struct BitrateChartView: View {
     // MARK: - Header
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: DesignSystem.Spacing.md2) {
-            HStack(alignment: .firstTextBaseline, spacing: DesignSystem.Spacing.md2) {
-                Spacer()
+        HStack {
+            Spacer(minLength: 0)
 
-                if !viewModel.samples.isEmpty {
-                    HStack(spacing: DesignSystem.Spacing.lg2) {
-                        StatPill(title: "Points", value: "\(viewModel.samples.count)")
-                        StatPill(title: "Avg", value: statistics.headerAvgText)
-                        StatPill(title: "Peak", value: statistics.headerPeakText)
-                        StatPill(title: "σ", value: statistics.headerStdDevText)
-                        StatPill(title: "Span", value: statistics.headerDurationText)
-                    }
-                    .fixedSize(horizontal: false, vertical: true)
+            if !viewModel.samples.isEmpty || viewModel.isAnalyzing {
+                ViewThatFits(in: .horizontal) {
+                    pills(spacing: DesignSystem.Spacing.lg2)
+                    pills(spacing: DesignSystem.Spacing.sm)
+                    pills(spacing: DesignSystem.Spacing.sm, showsPoints: false)
                 }
+                .transaction { $0.animation = nil }
             }
         }
         .padding(.horizontal, DesignSystem.Padding.sm)
+    }
+
+    private func pills(spacing: CGFloat, showsPoints: Bool = true) -> some View {
+        HStack(spacing: spacing) {
+            let isLoading = viewModel.samples.isEmpty
+            if showsPoints {
+                StatPill(title: "Points", value: isLoading ? nil : "\(viewModel.samples.count)", widest: "0000")
+            }
+            StatPill(title: "Avg", value: isLoading ? nil : statistics.headerAvgText, widest: "00 000 kb/s")
+            StatPill(title: "Peak", value: isLoading ? nil : statistics.headerPeakText, widest: "00 000 kb/s")
+            StatPill(title: "σ", value: isLoading ? nil : statistics.headerStdDevText, widest: "±0 000")
+            StatPill(title: "Span", value: isLoading ? nil : statistics.headerDurationText, widest: "0 000 s")
+        }
     }
 
     // MARK: - Empty
