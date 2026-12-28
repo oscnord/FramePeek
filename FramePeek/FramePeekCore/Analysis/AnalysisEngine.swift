@@ -197,9 +197,14 @@ public struct AnalysisEngine: Sendable {
 
         let (frames, sound) = try await (video, audio)
         let warnings = frames.warnings + sound.warnings
+        var info = try await metadata
+        if info?.trackBitrate == nil, let average = frames.bitrate?.stats.average {
+            let seconds = info?.durationSeconds ?? 0
+            info?.setVideoBitrate(average, seconds: seconds)
+        }
         let result = try await AnalysisResult(
             file: FileInfo(url: url),
-            metadata: metadata,
+            metadata: info,
             bitrate: frames.bitrate,
             gop: frames.gop,
             waveforms: options.includeWaveform ? sound.waveforms : nil,

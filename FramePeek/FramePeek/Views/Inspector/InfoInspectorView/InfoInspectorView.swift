@@ -84,11 +84,11 @@ struct InfoInspectorView: View {
                                 KVRow("Codec", info.codec)
                                 if let v = info.codecProfile { KVRow("Profile", v) }
                                 if let v = info.codecIdRaw { KVRow("Codec ID", v) }
-                                if let v = info.trackBitrate { KVRow("Video Bitrate", v) }
-                                bitrateLimitRow("Max Bitrate", info.maxBitrate)
-                                bitrateLimitRow("Min Bitrate", info.minBitrate)
-                                if let v = info.videoStreamSize { KVRow("Stream Size", v) }
-                                if let v = info.bitsPerPixelFrame { KVRow("Bits/(Pixel*Frame)", v, monospace: true) }
+                                measuredRow("Video Bitrate", info.trackBitrate)
+                                measuredRow("Max Bitrate", info.maxBitrate)
+                                measuredRow("Min Bitrate", info.minBitrate)
+                                measuredRow("Stream Size", info.videoStreamSize, placeholder: "00.00 MiB (00%)")
+                                measuredRow("Bits/(Pixel*Frame)", info.bitsPerPixelFrame, placeholder: "0.000", monospace: true)
                                 if let v = info.orientationDegrees { KVRow("Orientation", "\(v)°") }
                                 if let v = info.pixelAspectRatio { KVRow("Pixel Aspect Ratio", v) }
                                 if let v = info.cleanAperture { KVRow("Clean Aperture", v) }
@@ -207,9 +207,11 @@ struct InfoInspectorView: View {
         }
     }
 
-    @ViewBuilder private func bitrateLimitRow(_ key: String, _ value: String?) -> some View {
+    @ViewBuilder private func measuredRow(
+        _ key: String, _ value: String?, placeholder: String = "0000 kb/s", monospace: Bool = false
+    ) -> some View {
         if value != nil || viewModel.isAnalyzing {
-            KVRow(key, value ?? "0000 kb/s").placeholder(value == nil)
+            KVRow(key, value ?? placeholder, monospace: monospace).placeholder(value == nil)
         }
     }
 

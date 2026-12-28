@@ -45,50 +45,12 @@ public func getExtendedInfo(url: URL, asset: AVAsset) async -> ExtendedVideoInfo
     )
 
     // Combine all extracted information
-    let videoWidth = videoInfo?.videoWidth ?? 0
-    let videoHeight = videoInfo?.videoHeight ?? 0
-    let nominalFrameRateValue = videoInfo?.nominalFrameRateValue ?? 0
-    let trackBitrateValue = videoInfo?.trackBitrateValue ?? 0
-
     let chromaSubsampling = av1Info?.chromaSubsampling ?? codecInfo?.chromaSubsampling
 
     let inferredBitDepthBpc = av1Info?.inferredBitDepthBpc ?? codecInfo?.bitDepth ?? colorInfo?.inferredBitDepthBpc
     let bitDepthString: String? = inferredBitDepthBpc.map { "\($0)-bit" }
 
-    // Calculate bits per pixel per frame
-    let bitsPerPixelFrame: String? = {
-    if videoWidth > 0 && videoHeight > 0 && nominalFrameRateValue > 0 && trackBitrateValue > 0 {
-        let pixelsPerFrame = Double(videoWidth * videoHeight)
-        let bitsPerSecond = Double(trackBitrateValue)
-        let framesPerSecond = Double(nominalFrameRateValue)
-        let bppf = bitsPerSecond / (pixelsPerFrame * framesPerSecond)
-            return String(format: "%.3f", bppf)
-    }
-        return nil
-    }()
-
-    // Calculate video stream size (estimate based on bitrate ratio)
-    let videoStreamSize: String? = {
-        guard let fileSizeBytes = basicInfo.fileSizeBytes,
-              duration.durationSec > 0,
-              trackBitrateValue > 0 else {
-            return nil
-        }
-        let totalBits = Double(fileSizeBytes) * 8.0
-        let totalBitrate = totalBits / duration.durationSec
-        let videoRatio = Double(trackBitrateValue) / totalBitrate
-        let videoBytes = Double(fileSizeBytes) * videoRatio
-        let videoGiB = videoBytes / (1024.0 * 1024.0 * 1024.0)
-        let percentage = videoRatio * 100.0
-        if videoGiB >= 1.0 {
-            return String(format: "%.2f GiB (%.0f%%)", videoGiB, percentage)
-        } else {
-            let videoMiB = videoBytes / (1024.0 * 1024.0)
-            return String(format: "%.2f MiB (%.0f%%)", videoMiB, percentage)
-        }
-    }()
-
-    return ExtendedVideoInfo(
+    var info = ExtendedVideoInfo(
         fileName: basicInfo.fileName,
         fileSize: basicInfo.fileSize,
         fileSizeBytes: basicInfo.fileSizeBytes,
@@ -105,7 +67,7 @@ public func getExtendedInfo(url: URL, asset: AVAsset) async -> ExtendedVideoInfo
         codecProfile: codecInfo?.codecProfile ?? av1Info?.av1Profile,
         codecIdInfo: codecInfo?.codecIdInfo,
         orientationDegrees: videoInfo?.orientationDegrees,
-        trackBitrate: videoInfo?.trackBitrate,
+        trackBitrate: nil,
         maxBitrate: nil,
         minBitrate: nil,
         pixelAspectRatio: videoInfo?.pixelAspectRatio,
@@ -114,8 +76,8 @@ public func getExtendedInfo(url: URL, asset: AVAsset) async -> ExtendedVideoInfo
         frameRateMode: videoInfo?.frameRateMode,
         colorSpace: colorInfo?.colorSpace,
         chromaSubsampling: chromaSubsampling,
-        bitsPerPixelFrame: bitsPerPixelFrame,
-        videoStreamSize: videoStreamSize,
+        bitsPerPixelFrame: nil,
+        videoStreamSize: nil,
         colorPrimaries: colorInfo?.colorPrimaries,
         transferFunction: colorInfo?.transferFunction,
         matrixCoefficients: colorInfo?.matrixCoefficients,
@@ -134,4 +96,9 @@ public func getExtendedInfo(url: URL, asset: AVAsset) async -> ExtendedVideoInfo
         metadataDescription: metadata.description,
         audioTracks: audio
     )
+    // Unknown for an MPEG stream until its frames have been read
+    if let videoInfo, !isMPEGStream(asset) {
+        info.setVideoBitrate(Double(videoInfo.trackBitrateValue), seconds: duration.durationSec)
+    }
+    return info
 }

@@ -80,6 +80,18 @@ struct AnalysisEngineTests {
         }
     }
 
+    /// Its packets add up to 1453 kbit in 5 s, while AVFoundation says 36 kb/s
+    @Test func theBitrateOfATransportStreamIsMeasuredOrLeftOut() async throws {
+        let file = source.deletingLastPathComponent().appendingPathComponent("golden.ts")
+        let quick = try #require(try await AnalysisEngine().analyze(url: file, options: .metadataOnly).metadata)
+        let options = AnalysisOptions(includeMetadata: true, includeBitrate: true)
+        let measured = try #require(try await AnalysisEngine().analyze(url: file, options: options).metadata)
+
+        #expect(quick.trackBitrate == nil)
+        #expect(quick.audioTracks.first?.bitrateKbps == nil)
+        #expect(measured.trackBitrate == "291 kb/s")
+    }
+
     @Test func aSmallColorSampleStillCoversTheWholeFile() async throws {
         var samples: [FrameColorAnalysis] = []
         for await update in analyzeColor(asset: AVURLAsset(url: source), maxSamples: 2) {

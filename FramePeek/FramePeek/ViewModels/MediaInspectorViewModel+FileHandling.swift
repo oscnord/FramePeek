@@ -27,7 +27,7 @@ extension FramePeekViewModel {
                 guard !Task.isCancelled else { return }
                 self.extendedInfo = info
                 self.durationSeconds = duration
-                self.showBitrateRangeInInfo()
+                self.showBitrateInInfo()
 
                 if !info.audioTracks.isEmpty {
                     self.expandedWaveformTracks = Set(info.audioTracks.prefix(3).map(\.index))

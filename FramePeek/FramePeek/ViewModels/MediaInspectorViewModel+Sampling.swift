@@ -25,14 +25,17 @@ extension FramePeekViewModel {
                 self.keyframeTimes = keyframeTimes
                 self.readableSeconds = presentationEnd(of: frames)
                 self.isAnalyzing = false
-                self.showBitrateRangeInInfo()
+                self.showBitrateInInfo()
             }
         }
     }
 
     /// Called when either the file info or the bitrate finishes, whichever is last
-    func showBitrateRangeInInfo() {
+    func showBitrateInInfo() {
         guard let bitrateStats else { return }
+        if extendedInfo?.trackBitrate == nil {
+            extendedInfo?.setVideoBitrate(bitrateStats.average, seconds: durationSeconds)
+        }
         extendedInfo?.maxBitrate = String(format: "%.0f kb/s", bitrateStats.max / 1000)
         extendedInfo?.minBitrate = String(format: "%.0f kb/s", bitrateStats.min / 1000)
     }

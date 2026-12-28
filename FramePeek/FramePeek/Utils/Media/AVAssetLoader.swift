@@ -5,6 +5,12 @@ import CoreMedia
 public let cmafExtensions: Set<String> = ["cmfa", "cmfv", "m4s"]
 let mp4Extensions = cmafExtensions.union(["mp4", "m4v", "mov", "m4a"])
 
+/// AVFoundation makes up the bitrate of the video and of AAC audio in these, by tens of times too much or too little
+func isMPEGStream(_ asset: AVAsset) -> Bool {
+    guard let url = (asset as? AVURLAsset)?.url else { return false }
+    return ["ts", "mts", "m2ts", "mpg", "mpeg", "vob"].contains(url.pathExtension.lowercased())
+}
+
 public enum AVAssetLoader {
     public static func asset(at url: URL) -> AVURLAsset {
         guard cmafExtensions.contains(url.pathExtension.lowercased()) else { return AVURLAsset(url: url) }

@@ -35,7 +35,8 @@ public func loadAudioInfo(asset: AVAsset) async -> [AudioTrackInfo] {
         }
 
         let bitrateBps = (loaded?.1 ?? 0) * (await AVAssetLoader.rateScale(of: track))
-        let bitrateKbps: Float? = bitrateBps > 0 ? bitrateBps / 1000.0 : nil
+        let isGuess = codec.hasPrefix("aac") && isMPEGStream(asset)
+        let bitrateKbps: Float? = bitrateBps > 0 && !isGuess ? bitrateBps / 1000.0 : nil
         let languageCode = loaded?.2 ?? nil
 
         result.append(

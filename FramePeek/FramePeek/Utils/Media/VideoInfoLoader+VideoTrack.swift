@@ -9,7 +9,6 @@ public struct VideoTrackInfo {
     public let frameRate: String
     public let nominalFrameRateValue: Float
     public let orientationDegrees: Int?
-    public let trackBitrate: String?
     public let trackBitrateValue: Float
     public let pixelAspectRatio: String?
     public let displayAspectRatio: String?
@@ -40,9 +39,7 @@ public func extractVideoTrackInfo(videoTrack: AVAssetTrack, formatDescription: C
         let orientationDegrees: Int? = normalized != 0 ? normalized : nil
 
         // Track bitrate
-        let estimated = (optional?.1 ?? 0) * rateScale
-        let trackBitrateValue = estimated
-        let trackBitrate: String? = estimated > 0 ? String(format: "%.0f kb/s", estimated / 1000.0) : nil
+        let trackBitrateValue = (optional?.1 ?? 0) * rateScale
 
         // Format description for PAR and clean aperture
         var pixelAspectRatio: String?
@@ -94,7 +91,6 @@ public func extractVideoTrackInfo(videoTrack: AVAssetTrack, formatDescription: C
             frameRate: frameRate,
             nominalFrameRateValue: loadedFrameRate,
             orientationDegrees: orientationDegrees,
-            trackBitrate: trackBitrate,
             trackBitrateValue: trackBitrateValue,
             pixelAspectRatio: pixelAspectRatio,
             displayAspectRatio: displayAspectRatio,
