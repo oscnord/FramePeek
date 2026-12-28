@@ -92,6 +92,16 @@ struct AnalysisEngineTests {
         #expect(measured.trackBitrate == "291 kb/s")
     }
 
+    /// Joining clips leaves a gap at each cut, and MPEG timestamps round 23.976 to 23.974
+    @Test(arguments: [(24 / 1.001, 23.974), (30, 29.518), (60 / 1.001, 59.96)])
+    func theFrameRateOfAStreamIsOneThatVideoIsMadeIn(rate: Double, reported: Double) throws {
+        let ticks = (0..<600).map { (Double($0) * 90_000 / rate + Double($0 / 150) * 4_000).rounded() }
+        let frames = ticks.map { IndexedFrame(pts: $0 / 90_000, duration: 1 / rate, size: 1, isKeyframe: false, fileOffset: nil) }
+
+        let measured = try #require(usualFrameRate(of: frames))
+        #expect((standardFrameRate(near: reported) ?? standardFrameRate(near: measured)) == rate)
+    }
+
     @Test func aFileThatCanBeReadButNotPlayedIsAnalysed() async throws {
         let file = source.deletingLastPathComponent().appendingPathComponent("h264.avi")
         let options = AnalysisOptions(includeMetadata: false, includeKeyframes: true)

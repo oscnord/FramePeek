@@ -165,6 +165,13 @@ func isSyncSample(_ sample: CMSampleBuffer) -> Bool {
 
 // MARK: - Frame intervals
 
+/// From the usual time between two frames, so that gaps do not count
+/// - Parameter frames: frames in presentation order
+public func usualFrameRate(of frames: [IndexedFrame]) -> Double? {
+    let intervals = zip(frames, frames.dropFirst()).map { $1.pts - $0.pts }.filter { $0 > 0 }.sorted()
+    return intervals.isEmpty ? nil : 1 / intervals[intervals.count / 2]
+}
+
 /// Time between consecutive frames in presentation order
 public struct FrameIntervals: Sendable {
     public let average: Double

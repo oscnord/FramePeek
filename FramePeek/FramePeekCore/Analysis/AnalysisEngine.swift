@@ -202,6 +202,7 @@ public struct AnalysisEngine: Sendable {
         var info = try await metadata
         if info?.trackBitrate == nil, let average = frames.bitrate?.stats.average {
             let seconds = info?.durationSeconds ?? 0
+            if let frameRate = frames.frameRate { info?.correctFrameRate(measured: frameRate) }
             info?.setVideoBitrate(average, seconds: seconds)
         }
         let result = try await AnalysisResult(
@@ -223,6 +224,7 @@ public struct AnalysisEngine: Sendable {
 }
 
 private struct VideoResults {
+    var frameRate: Double?
     var bitrate: BitrateAnalysisOutput?
     var gop: GOPAnalysisOutput?
     var keyframes: [KeyframeOutput]?
@@ -306,6 +308,7 @@ private struct AnalysisRun: Sendable {
 
         if options.includeBitrate {
             results.bitrate = try await phase(.bitrate) { bitrate(of: await frames()) }
+            results.frameRate = usualFrameRate(of: await frames())
         }
         if options.includeGOP {
             results.gop = try await phase(.gop) { await gop(of: await frames(), in: asset) }

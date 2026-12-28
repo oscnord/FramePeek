@@ -12,6 +12,7 @@ final class FramePeekViewModel {
     var bitrateStats: BitrateStats?
     var extendedInfo: ExtendedVideoInfo?
     var effectiveFPS: Double?
+    var measuredFrameRate: Double?
     /// Rate that timecodes count frames at, the same as in the player
     var timecodeRate: Double? { extendedInfo?.nominalFrameRate.flatMap { $0 > 0 ? $0 : nil } ?? effectiveFPS }
     var minInterval: Double?

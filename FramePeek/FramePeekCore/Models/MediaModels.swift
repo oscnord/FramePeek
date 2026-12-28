@@ -35,6 +35,13 @@ public struct AudioTrackInfo: Codable, Sendable {
 // MARK: - Extended Video Info
 
 /// Comprehensive video file information
+private let standardFrameRates: [Double] = [24, 30, 48, 60, 120].flatMap { [$0, $0 / 1.001] } + [25, 50, 100]
+
+/// The timestamps of an MPEG stream are rounded, so its measured rate is slightly off
+public func standardFrameRate(near rate: Double) -> Double? {
+    standardFrameRates.first { abs(rate - $0) < $0 * 0.0005 }
+}
+
 public struct ExtendedVideoInfo: Codable, Sendable {
     // File / Container
     public let fileName: String
@@ -50,7 +57,7 @@ public struct ExtendedVideoInfo: Codable, Sendable {
     // Video basic
     public let resolution: String
     public let displayAspectRatio: String?
-    public let frameRate: String
+    public private(set) var frameRate: String
     public let codec: String
     public let codecProfile: String?
     public let codecIdInfo: String?
@@ -162,6 +169,12 @@ public struct ExtendedVideoInfo: Codable, Sendable {
         self.metadataEncoder = metadataEncoder
         self.metadataDescription = metadataDescription
         self.audioTracks = audioTracks
+    }
+
+    /// Replaces a rate that no video is made in, as AVFoundation gives for a stream with gaps at its start
+    public mutating func correctFrameRate(measured: Double) {
+        guard standardFrameRate(near: nominalFrameRate ?? 0) == nil, let standard = standardFrameRate(near: measured) else { return }
+        frameRate = String(format: "%.3f FPS", standard)
     }
 
     /// Also works out the values that follow from the bitrate
