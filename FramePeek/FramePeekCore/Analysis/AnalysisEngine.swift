@@ -184,7 +184,9 @@ public struct AnalysisEngine: Sendable {
         guard FileManager.default.fileExists(atPath: url.path) else {
             throw AnalysisError.fileNotFound(url)
         }
-        guard try await AVAssetLoader.asset(at: url).load(.isPlayable) else {
+        // macOS reads H.264 in AVI but cannot play it
+        let (isPlayable, isReadable) = try await AVAssetLoader.asset(at: url).load(.isPlayable, .isReadable)
+        guard isPlayable || isReadable else {
             throw AnalysisError.invalidMediaFile(url)
         }
 

@@ -92,6 +92,13 @@ struct AnalysisEngineTests {
         #expect(measured.trackBitrate == "291 kb/s")
     }
 
+    @Test func aFileThatCanBeReadButNotPlayedIsAnalysed() async throws {
+        let file = source.deletingLastPathComponent().appendingPathComponent("h264.avi")
+        let options = AnalysisOptions(includeMetadata: false, includeKeyframes: true)
+
+        #expect(try await AnalysisEngine().analyze(url: file, options: options).keyframes?.map(\.time) == [0, 1])
+    }
+
     @Test func aSmallColorSampleStillCoversTheWholeFile() async throws {
         var samples: [FrameColorAnalysis] = []
         for await update in analyzeColor(asset: AVURLAsset(url: source), maxSamples: 2) {
