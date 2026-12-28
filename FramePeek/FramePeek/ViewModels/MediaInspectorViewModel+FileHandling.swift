@@ -103,7 +103,6 @@ extension FramePeekViewModel {
         let assetForInfo = AVURLAsset(url: url)
         let assetForThumbnails = AVURLAsset(url: url)
         let assetForFrames = AVURLAsset(url: url)
-        let assetForGOP = AVURLAsset(url: url)
 
         // cancel in-flight work
         cancelAllTasks()
@@ -162,8 +161,7 @@ extension FramePeekViewModel {
 
         startFrameAnalysis(frameIndex: frameIndex)
 
-        // Start fast GOP preview analysis
-        startGOPPreview(asset: assetForGOP)
+        startGOPAnalysis()
 
         // Start container structure analysis (for MP4/MOV files)
         startContainerAnalysis(url: url)

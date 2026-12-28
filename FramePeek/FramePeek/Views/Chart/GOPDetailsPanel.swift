@@ -45,10 +45,8 @@ struct GOPDetailsPanel: View {
                 metricRow(label: String(localized: "End Time"), value: formatTime(segment.endTime))
                 metricRow(label: String(localized: "Duration"), value: String(format: "%.3f s", segment.duration))
 
-                if let frameCount = segment.frameCount {
-                    metricRow(label: String(localized: "Frame Count"), value: "\(frameCount)")
-                    metricRow(label: String(localized: "Avg Frame Duration"), value: String(format: "%.3f s", segment.duration / Double(frameCount)))
-                }
+                metricRow(label: String(localized: "Frame Count"), value: "\(segment.frameCount)")
+                metricRow(label: String(localized: "Avg Frame Duration"), value: String(format: "%.3f s", segment.duration / Double(segment.frameCount)))
             }
 
             // Frame details section

@@ -192,9 +192,8 @@ public enum AnalysisError: Error, LocalizedError {
 /// Use this actor to analyze media files programmatically.
 /// Provides both single-shot and streaming APIs.
 ///
-/// The analyzer source files (`getExtendedInfo`, `extractBitratesFast`,
-/// `extractGOPSegmentsFast`, `extractWaveformFast`, `analyzeAudioVideoSync`,
-/// `SyncSampleParser`) physically live under `FramePeek/Utils/` but compile
+/// The analyzer source files (`getExtendedInfo`, `analyzeGOPs`,
+/// `extractWaveformFast`, `analyzeAudioVideoSync`) physically live under `FramePeek/Utils/` but compile
 /// into the `FramePeekCore` framework target via `membershipExceptions` in
 /// `project.pbxproj`. Both this engine and the CLI consume them via the
 /// `FramePeekCore` framework.
@@ -275,8 +274,7 @@ public actor AnalysisEngine {
         if options.includeGOP {
             try Task.checkCancellation()
             onProgress?(.started(phase: .gop))
-            let gopResult = await extractGOP(asset: asset, url: url, options: options)
-            gopOutput = GOPAnalysisOutput(result: gopResult, includeSegments: !options.gopStatsOnly)
+            gopOutput = await extractGOP(frames: await frames(), asset: asset, options: options)
             onProgress?(.phaseComplete(phase: .gop))
         }
 
@@ -389,40 +387,14 @@ public actor AnalysisEngine {
         )
     }
 
-    private func extractGOP(asset: AVAsset, url: URL, options: AnalysisOptions) async -> GOPAnalysisResult {
-        // Build GOP options from analysis options
-        let gopOptions = GOPOptions(
-            maxScanSeconds: options.gopMaxScanSeconds,
-            maxGOPs: nil,
-            emitEveryNGOPs: 25,
-            detectFrameTypes: options.gopDetectFrameTypes
-        )
-        
-        // Collect all segments from the async stream
-        var segments: [GOPSegment] = []
-        var isPreview = false
-        var scannedUntil: Double = 0
-        var structureType: GOPStructureType = .unknown
-        
-        let stream = extractGOPSegmentsFast(asset: asset, url: url, options: gopOptions)
-        
-        for await update in stream {
-            segments.append(contentsOf: update.appendedSegments)
-            isPreview = update.isPreview
-            scannedUntil = update.scannedUntilSeconds
-            structureType = update.structureType
-            if update.isFinished {
-                break
-            }
+    private func extractGOP(frames: [IndexedFrame], asset: AVURLAsset, options: AnalysisOptions) async -> GOPAnalysisOutput {
+        let range = options.gopMaxScanSeconds.map { 0...max($0, 0) }
+        let result = analyzeGOPs(in: frames, overlapping: range)
+        guard options.gopDetectFrameTypes, !options.gopStatsOnly,
+              let detailed = await loadFrameDetails(of: result.segments, from: frames, in: asset) else {
+            return GOPAnalysisOutput(result: result, segments: options.gopStatsOnly ? nil : result.segments)
         }
-        
-        return GOPAnalysisResult(
-            segments: segments,
-            isPreview: isPreview,
-            scannedUntilSeconds: scannedUntil,
-            isFinished: true,
-            structureType: structureType
-        )
+        return GOPAnalysisOutput(result: result, segments: detailed)
     }
     
     private func extractWaveforms(asset: AVAsset, maxSamples: Int) async -> [String: [WaveformSampleOutput]] {

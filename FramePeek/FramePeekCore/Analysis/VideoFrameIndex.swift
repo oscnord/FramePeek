@@ -1,12 +1,16 @@
 import AVFoundation
 import CoreMedia
 
-/// Timing, size and keyframe flag of one video frame
+/// Timing, size and location of one video frame
 public struct IndexedFrame: Sendable {
     /// Seconds on the asset's timeline, the clock AVPlayer uses
     public let pts: Double
     public let size: Int64
     public let isKeyframe: Bool
+    /// Where the frame starts in the asset's own file, when the container says so
+    var fileOffset: Int64?
+    /// Known up front only when indexing had to read the media data
+    var type: FrameType?
 }
 
 private let cancellationCheckInterval = 4096
@@ -20,9 +24,10 @@ public func loadVideoFrameIndex(of asset: AVAsset) async -> [IndexedFrame] {
 
     if let cursor = track.makeSampleCursorAtFirstSampleInDecodeOrder(),
        cursor.currentSampleStorageRange.length > 0 {
-        return indexFrames(from: cursor, edits: await loadEdits(of: track))
+        return indexFrames(from: cursor, assetURL: (asset as? AVURLAsset)?.url, edits: await loadEdits(of: track))
     }
-    return indexFramesByReading(track, of: asset)
+    let parser = await AVAssetLoader.firstFormatDescription(of: track).flatMap(FrameTypeParser.init)
+    return indexFramesByReading(track, of: asset, typeParser: parser)
 }
 
 /// Maps media time to timeline time. MP4 edit lists shift a track, delay it or trim it.
@@ -37,7 +42,8 @@ private func timelineSeconds(of mediaTime: CMTime, edits: [CMTimeMapping]) -> Do
     return CMTimeMapTimeFromRangeToRange(mediaTime, fromRange: edit.source, toRange: edit.target).seconds
 }
 
-private func indexFrames(from cursor: AVSampleCursor, edits: [CMTimeMapping]) -> [IndexedFrame] {
+private func indexFrames(from cursor: AVSampleCursor, assetURL: URL?, edits: [CMTimeMapping]) -> [IndexedFrame] {
+    let isInAssetFile = cursor.currentChunkStorageURL.map { isSameFile($0, assetURL) } ?? true
     var frames: [IndexedFrame] = []
     var steps = 0
     repeat {
@@ -45,16 +51,26 @@ private func indexFrames(from cursor: AVSampleCursor, edits: [CMTimeMapping]) ->
         if steps.isMultiple(of: cancellationCheckInterval), Task.isCancelled { return [] }
 
         guard let pts = timelineSeconds(of: cursor.presentationTimeStamp, edits: edits), pts.isFinite else { continue }
+        let storage = cursor.currentSampleStorageRange
         frames.append(IndexedFrame(
             pts: pts,
-            size: cursor.currentSampleStorageRange.length,
-            isKeyframe: cursor.currentSampleSyncInfo.sampleIsFullSync.boolValue
+            size: storage.length,
+            isKeyframe: cursor.currentSampleSyncInfo.sampleIsFullSync.boolValue,
+            fileOffset: isInAssetFile ? storage.offset : nil
         ))
     } while cursor.stepInDecodeOrder(byCount: 1) == 1
     return frames
 }
 
-private func indexFramesByReading(_ track: AVAssetTrack, of asset: AVAsset) -> [IndexedFrame] {
+private func isSameFile(_ lhs: URL, _ rhs: URL?) -> Bool {
+    lhs.resolvingSymlinksInPath().path == rhs?.resolvingSymlinksInPath().path
+}
+
+private func indexFramesByReading(
+    _ track: AVAssetTrack,
+    of asset: AVAsset,
+    typeParser: FrameTypeParser?
+) -> [IndexedFrame] {
     guard let reader = try? AVAssetReader(asset: asset) else { return [] }
     let output = AVAssetReaderTrackOutput(track: track, outputSettings: nil)
     output.alwaysCopiesSampleData = false
@@ -69,7 +85,8 @@ private func indexFramesByReading(_ track: AVAssetTrack, of asset: AVAsset) -> [
         frames.append(IndexedFrame(
             pts: pts,
             size: Int64(sample.totalSampleSize),
-            isKeyframe: isSyncSample(sample)
+            isKeyframe: isSyncSample(sample),
+            type: typeParser.flatMap { frameType(of: sample, parser: $0) }
         ))
     }
 
@@ -78,6 +95,16 @@ private func indexFramesByReading(_ track: AVAssetTrack, of asset: AVAsset) -> [
     }
     reader.cancelReading()
     return Task.isCancelled ? [] : frames
+}
+
+private func frameType(of sample: CMSampleBuffer, parser: FrameTypeParser) -> FrameType? {
+    guard let data = sample.dataBuffer else { return nil }
+    return parser.frameType(frameSize: data.dataLength) { offset, buffer in
+        let status = CMBlockBufferCopyDataBytes(
+            data, atOffset: offset, dataLength: buffer.count, destination: buffer.baseAddress!
+        )
+        return status == noErr ? buffer.count : 0
+    }
 }
 
 /// A sample without the NotSync attachment is a sync sample

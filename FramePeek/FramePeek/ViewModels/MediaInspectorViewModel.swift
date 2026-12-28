@@ -27,13 +27,11 @@ final class FramePeekViewModel {
     var gopAnalysis: GOPAnalysisResult?
     var isAnalyzingGOP: Bool = false
     var selectedGOPIndex: Int? // Selected GOP for details view
-    var gopLoadedFromCache: Bool = false  // Cache status indicator
 
     // GOP frame detail extraction (on-demand loading)
     var selectedGOPFrameDetails: [FrameInfo]?
     var isLoadingGOPFrameDetails: Bool = false
     @ObservationIgnored var gopFrameDetailsCache = LRUCache<UUID, [FrameInfo]>(capacity: 50)
-    var preloadingGOPIndices: Set<Int> = []
     var codecSupportsFrameTypes: Bool = true
     @ObservationIgnored var frameDetailPreloadTask: Task<Void, Never>?
 

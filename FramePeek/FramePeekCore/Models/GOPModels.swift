@@ -86,23 +86,32 @@ public struct GOPSegment: Identifiable, Equatable, Sendable, Codable {
     public let id: UUID
     public let startTime: Double
     public let endTime: Double
-    public let frameCount: Int?
+    /// Position in the frame index, in decode order
+    public let frameRange: Range<Int>
+    /// Loaded on demand
     public let frames: [FrameInfo]?
 
+    public var frameCount: Int { frameRange.count }
     public var duration: Double { max(0, endTime - startTime) }
-    
-    public init(id: UUID = UUID(), startTime: Double, endTime: Double, frameCount: Int?, frames: [FrameInfo]?) {
+
+    public init(
+        id: UUID = UUID(),
+        startTime: Double,
+        endTime: Double,
+        frameRange: Range<Int>,
+        frames: [FrameInfo]? = nil
+    ) {
         self.id = id
         self.startTime = startTime
         self.endTime = endTime
-        self.frameCount = frameCount
+        self.frameRange = frameRange
         self.frames = frames
     }
 
     public static func == (lhs: GOPSegment, rhs: GOPSegment) -> Bool {
         lhs.startTime == rhs.startTime &&
         lhs.endTime == rhs.endTime &&
-        lhs.frameCount == rhs.frameCount
+        lhs.frameRange == rhs.frameRange
     }
 }
 
@@ -126,7 +135,7 @@ public struct GOPAnalysisStats: Equatable, Codable, Sendable {
         maxDuration = durations.max()
         avgDuration = durations.isEmpty ? nil : (durations.reduce(0, +) / Double(durations.count))
 
-        let frameCounts = segments.compactMap(\.frameCount)
+        let frameCounts = segments.map(\.frameCount)
         minFrameCount = frameCounts.min()
         maxFrameCount = frameCounts.max()
         avgFrameCount = frameCounts.isEmpty ? nil : (Double(frameCounts.reduce(0, +)) / Double(frameCounts.count))
@@ -170,107 +179,6 @@ public struct GOPAnalysisResult: Equatable, Codable, Sendable {
         self.isFinished = isFinished
         self.stats = GOPAnalysisStats(segments: segments)
         self.structureType = structureType
-        self.representativeGOP = representativeGOP
-    }
-}
-
-// MARK: - GOP Options
-
-/// Configuration options for GOP analysis
-public struct GOPOptions: Sendable {
-    public let maxScanSeconds: Double?
-    public let maxGOPs: Int?
-    public let emitEveryNGOPs: Int
-    public let detectFrameTypes: Bool
-    public let timeRange: ClosedRange<Double>?
-    public let detectFixedStructure: Bool
-    public let minGOPsForFixedDetection: Int
-    public let fixedFrameTolerance: Int
-
-    public init(
-        maxScanSeconds: Double?,
-        maxGOPs: Int?,
-        emitEveryNGOPs: Int = 25,
-        detectFrameTypes: Bool = true,
-        timeRange: ClosedRange<Double>? = nil,
-        detectFixedStructure: Bool = false,
-        minGOPsForFixedDetection: Int = 5,
-        fixedFrameTolerance: Int = 1
-    ) {
-        self.maxScanSeconds = maxScanSeconds
-        self.maxGOPs = maxGOPs
-        self.emitEveryNGOPs = max(1, emitEveryNGOPs)
-        self.detectFrameTypes = detectFrameTypes
-        self.timeRange = timeRange
-        self.detectFixedStructure = detectFixedStructure
-        self.minGOPsForFixedDetection = max(3, minGOPsForFixedDetection)
-        self.fixedFrameTolerance = max(0, fixedFrameTolerance)
-    }
-
-    public static func preview(maxSeconds: Double = 30, maxGOPs: Int = 200, detectFrameTypes: Bool = true, detectFixedStructure: Bool = true) -> GOPOptions {
-        GOPOptions(
-            maxScanSeconds: maxSeconds,
-            maxGOPs: maxGOPs,
-            emitEveryNGOPs: 1,
-            detectFrameTypes: detectFrameTypes,
-            timeRange: nil,
-            detectFixedStructure: detectFixedStructure,
-            minGOPsForFixedDetection: 5,
-            fixedFrameTolerance: 1
-        )
-    }
-
-    public static func fullFile(detectFrameTypes: Bool = true, detectFixedStructure: Bool = false) -> GOPOptions {
-        GOPOptions(
-            maxScanSeconds: nil,
-            maxGOPs: nil,
-            emitEveryNGOPs: 50,
-            detectFrameTypes: detectFrameTypes,
-            timeRange: nil,
-            detectFixedStructure: detectFixedStructure
-        )
-    }
-
-    public static func timeRange(_ range: ClosedRange<Double>, detectFrameTypes: Bool = true) -> GOPOptions {
-        let duration = range.upperBound - range.lowerBound
-        return GOPOptions(
-            maxScanSeconds: duration,
-            maxGOPs: nil,
-            emitEveryNGOPs: 25,
-            detectFrameTypes: detectFrameTypes,
-            timeRange: range,
-            detectFixedStructure: false
-        )
-    }
-}
-
-// MARK: - GOP Update
-
-/// Progressive update during GOP analysis
-public struct GOPUpdate: Sendable {
-    public let appendedSegments: [GOPSegment]
-    public let scannedUntilSeconds: Double
-    public let isFinished: Bool
-    public let isPreview: Bool
-    public let structureType: GOPStructureType
-    public let detectedFixedFrameCount: Int?
-    public let representativeGOP: GOPSegment?
-
-    public init(
-        appendedSegments: [GOPSegment],
-        scannedUntilSeconds: Double,
-        isFinished: Bool,
-        isPreview: Bool,
-        structureType: GOPStructureType = .unknown,
-        detectedFixedFrameCount: Int? = nil,
-        representativeGOP: GOPSegment? = nil
-    ) {
-        self.appendedSegments = appendedSegments
-        self.scannedUntilSeconds = scannedUntilSeconds
-        self.isFinished = isFinished
-        self.isPreview = isPreview
-        self.structureType = structureType
-        self.detectedFixedFrameCount = detectedFixedFrameCount
         self.representativeGOP = representativeGOP
     }
 }

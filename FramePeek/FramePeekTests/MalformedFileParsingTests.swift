@@ -63,42 +63,4 @@ struct MalformedFileParsingTests {
         #expect(parseAV1C(Data([0x00, 0x08, 0x4C, 0x00])) == nil)
         #expect(parseAV1C(Data([0x82, 0x08, 0x4C, 0x00])) == nil)
     }
-
-    // MARK: - Atom size overflow (SyncSampleParser)
-
-    @Test func syncSampleParser_hugeLargesize_returnsNilWithoutCrashing() async throws {
-        // One atom with size==1 and a 64-bit largesize of UInt64.max:
-        // advancing the scan offset used to overflow-trap.
-        var bytes: [UInt8] = [0x00, 0x00, 0x00, 0x01]
-        bytes += Array("moov".utf8)
-        bytes += [UInt8](repeating: 0xFF, count: 8)
-        let url = try temporaryFile(named: "huge-largesize.mp4", contents: Data(bytes))
-        defer { try? FileManager.default.removeItem(at: url) }
-
-        let result = await SyncSampleParser.parseSyncSamples(from: url)
-        #expect(result == nil)
-    }
-
-    @Test func syncSampleParser_tinyAtomSize_returnsNilWithoutCrashing() async throws {
-        // Atom declaring size 3 (smaller than its own header) used to build an
-        // invalid Range (lowerBound > upperBound) and crash.
-        var bytes: [UInt8] = [0x00, 0x00, 0x00, 0x03]
-        bytes += Array("moov".utf8)
-        bytes += [UInt8](repeating: 0x00, count: 16)
-        let url = try temporaryFile(named: "tiny-atom.mp4", contents: Data(bytes))
-        defer { try? FileManager.default.removeItem(at: url) }
-
-        let result = await SyncSampleParser.parseSyncSamples(from: url)
-        #expect(result == nil)
-    }
-
-    @Test func keyframeTimestamps_zeroSampleNumber_isSkipped() {
-        let result = SyncSampleParser.SyncSampleResult(
-            syncSampleIndices: [0, 1, 31],
-            timeToSampleEntries: [(sampleCount: 60, sampleDuration: 1)],
-            totalSampleCount: 60,
-            timescale: 30
-        )
-        #expect(SyncSampleParser.keyframeTimestamps(from: result).map(\.timestamp) == [0, 1])
-    }
 }

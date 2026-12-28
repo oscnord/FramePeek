@@ -12,27 +12,16 @@ struct FrameTypeGoldenTests {
             .appendingPathComponent("Fixtures")
             .appendingPathComponent(fixture)
         let asset = AVURLAsset(url: url)
-        let track = try #require(try await asset.loadTracks(withMediaType: .video).first)
-        let description = try #require(try await track.load(.formatDescriptions).first)
-        let codec = CMFormatDescriptionGetMediaSubType(description)
-
-        let reader = try AVAssetReader(asset: asset)
-        let output = AVAssetReaderTrackOutput(track: track, outputSettings: nil)
-        reader.add(output)
-        reader.startReading()
-
-        var frames: [(pts: Double, type: String)] = []
-        while let sample = output.copyNextSampleBuffer() {
-            guard CMSampleBufferGetNumSamples(sample) > 0 else { continue }
-            let type = detectFrameType(sampleBuffer: sample, codecType: codec)
-            frames.append((sample.presentationTimeStamp.seconds, type.rawValue))
-        }
-        return frames.sorted { $0.pts < $1.pts }.map(\.type).joined().uppercased()
+        let frames = await loadVideoFrameIndex(of: asset)
+        let types = try #require(await loadFrameTypes(of: frames[...], in: asset))
+        return zip(frames, types).sorted { $0.0.pts < $1.0.pts }.map(\.1.rawValue).joined()
     }
 
-    @Test func h264_smallFrames() async throws {
+    /// MPEG-TS takes a different route: its frames are typed while it is read
+    @Test(arguments: ["golden-h264.mp4", "golden-fmp4.mp4", "golden.ts"])
+    func h264_smallFrames(fixture: String) async throws {
         let expected = "IBBBPBBBPBBBPPBBPBBBPBBBPBBBPPIBBBPBBBPBBBPBBBPBBBPBBBPBBBPPIBBBPBBBPBBBPBBBPBBBPBBBPBBBPPIBBBPBBBPBBBPBBBPBBBPBBBPPBPPPIPBBBPBBBPBBBPBBBPBPBBBPBBBPBP"
-        #expect(try await detectedTypes("golden-h264.mp4") == expected)
+        #expect(try await detectedTypes(fixture) == expected)
     }
 
     @Test func hevc_multipleSlicesPerPicture() async throws {

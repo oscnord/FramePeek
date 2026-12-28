@@ -180,7 +180,7 @@ struct FrameTypeTimelineView: View {
                     frames.append(FrameInfo(time: frameTime, type: frameType))
                 }
             }
-        } else if let frameCount = segment.frameCount, frameCount > 0 {
+        } else if case let frameCount = segment.frameCount, frameCount > 0 {
             // No representative GOP - synthesize typical IBBP pattern
             let frameDuration = segment.duration / Double(frameCount)
 

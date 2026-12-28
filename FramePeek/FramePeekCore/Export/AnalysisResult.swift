@@ -181,7 +181,7 @@ public struct GOPAnalysisOutput: Codable, Sendable {
     public let stats: GOPStatsOutput
     public let segments: [GOPSegmentOutput]?
     
-    public init(result: GOPAnalysisResult, includeSegments: Bool = true) {
+    public init(result: GOPAnalysisResult, segments: [GOPSegment]?) {
         switch result.structureType {
         case .unknown:
             self.structureType = "unknown"
@@ -195,7 +195,7 @@ public struct GOPAnalysisOutput: Codable, Sendable {
         }
         
         self.stats = GOPStatsOutput(stats: result.stats)
-        self.segments = includeSegments ? result.segments.map { GOPSegmentOutput(segment: $0) } : nil
+        self.segments = segments?.map { GOPSegmentOutput(segment: $0) }
     }
 }
 

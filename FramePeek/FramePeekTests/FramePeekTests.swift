@@ -392,21 +392,6 @@ struct FramePatternUtilsTests {
     }
 }
 
-// MARK: - GOPSegment Tests
-
-struct GOPSegmentTests {
-
-    @Test func gopSegment_duration() {
-        let segment = GOPSegment(startTime: 1.0, endTime: 3.0, frameCount: 60, frames: nil)
-        #expect(segment.duration == 2.0)
-    }
-
-    @Test func gopSegment_durationNeverNegative() {
-        let segment = GOPSegment(startTime: 3.0, endTime: 1.0, frameCount: 60, frames: nil)
-        #expect(segment.duration == 0)
-    }
-}
-
 // MARK: - FormatUtils Tests
 
 struct FormatUtilsTests {

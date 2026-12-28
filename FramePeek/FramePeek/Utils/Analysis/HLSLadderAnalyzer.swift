@@ -482,10 +482,7 @@ struct HLSLadderAnalyzer {
 
         let asset = AVURLAsset(url: tempURL)
 
-        for await markers in extractKeyframesStream(asset: asset) {
-            keyframeTimes.append(contentsOf: markers.map(\.time))
-        }
-        keyframeTimes.sort()
+        keyframeTimes = await loadVideoFrameIndex(of: asset).filter(\.isKeyframe).map(\.pts).sorted()
 
         let frameDuration = 1.5 / (variant.frameRate ?? 25.0)
         var boundary = keyframeTimes.first ?? 0

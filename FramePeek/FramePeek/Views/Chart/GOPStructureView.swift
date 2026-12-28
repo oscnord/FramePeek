@@ -100,7 +100,7 @@ struct GOPStructureView: View {
                     endTime: $selectedRangeEnd,
                     duration: duration,
                     onAnalyze: {
-                        viewModel.analyzeGOPTimeRange(selectedRangeStart...selectedRangeEnd, detectFrameTypes: true)
+                        viewModel.analyzeGOPTimeRange(selectedRangeStart...selectedRangeEnd)
                         showRangePicker = false
                     },
                     onCancel: {
@@ -138,29 +138,6 @@ struct GOPStructureView: View {
                         .buttonStyle(.plain)
                         .popover(isPresented: $showGOPInfoPopover, arrowEdge: .top) {
                             gopInfoPopoverContent
-                        }
-                        
-                        // Cache indicator with refresh button
-                        if viewModel.gopLoadedFromCache {
-                            Button {
-                                viewModel.refreshGOPAnalysis()
-                            } label: {
-                                HStack(spacing: 3) {
-                                    Image(systemName: "arrow.clockwise")
-                                        .font(.system(size: 9))
-                                    Text("Cached")
-                                        .font(.system(size: 10))
-                                }
-                                .foregroundStyle(.secondary)
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 2)
-                                .background(
-                                    RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                        .fill(Color.secondary.opacity(0.1))
-                                )
-                            }
-                            .buttonStyle(.plain)
-                            .help(String(localized: "Data loaded from cache. Click to refresh."))
                         }
                     }
 
@@ -345,7 +322,7 @@ struct GOPStructureView: View {
     @ViewBuilder
     private func presetButton(_ title: String, start: Double, end: Double) -> some View {
         Button {
-            viewModel.analyzeGOPTimeRange(start...end, detectFrameTypes: true)
+            viewModel.analyzeGOPTimeRange(start...end)
         } label: {
             Text(title)
         }
@@ -362,7 +339,7 @@ struct GOPStructureView: View {
 
             if analysis.isPreview {
                 Button {
-                    viewModel.analyzeGOPFullFile(detectFrameTypes: true)
+                    viewModel.analyzeGOPFullFile()
                 } label: {
                     Label("Full Analysis", systemImage: "doc.viewfinder")
                 }
