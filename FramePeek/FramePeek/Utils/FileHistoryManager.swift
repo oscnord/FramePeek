@@ -25,7 +25,9 @@ final class FileHistoryManager {
 
     /// Leaves out files that are gone
     var validFiles: [URL] {
-        files.map(\.url).filter { FileManager.default.fileExists(atPath: $0.path) }
+        files.map(\.url).filter { url in
+            withExtendedLifetime(FileAccess(url)) { FileManager.default.fileExists(atPath: url.path) }
+        }
     }
 
     func addFile(_ url: URL) {
@@ -67,5 +69,21 @@ final class FileHistoryManager {
         guard let data = UserDefaults.standard.data(forKey: pathsKey),
               let paths = try? JSONDecoder().decode([String].self, from: data) else { return [] }
         return paths.compactMap { URL(string: $0) }.compactMap(recentFile(for:))
+    }
+}
+
+/// Recent files can only be read while access to them is claimed. A view model holds the claim for
+/// its file, so that the player keeps it when the main window closes.
+final class FileAccess {
+    private let url: URL
+    private let isClaimed: Bool
+
+    init(_ url: URL) {
+        self.url = url
+        isClaimed = url.startAccessingSecurityScopedResource()
+    }
+
+    deinit {
+        if isClaimed { url.stopAccessingSecurityScopedResource() }
     }
 }

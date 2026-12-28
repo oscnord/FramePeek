@@ -68,19 +68,3 @@ extension FramePeekViewModel {
         isAnalyzing = false
     }
 }
-
-/// Recent files can only be read while access to them is claimed. The view model holds the claim, so
-/// that the player keeps it when the main window closes.
-final class FileAccess {
-    private let url: URL
-    private let isClaimed: Bool
-
-    init(_ url: URL) {
-        self.url = url
-        isClaimed = url.startAccessingSecurityScopedResource()
-    }
-
-    deinit {
-        if isClaimed { url.stopAccessingSecurityScopedResource() }
-    }
-}
