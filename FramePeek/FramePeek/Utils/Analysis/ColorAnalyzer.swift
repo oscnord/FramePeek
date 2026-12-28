@@ -51,6 +51,7 @@ public func analyzeColor(
             // Analysis downscales to 256x256; decode-time downscale instead of
             // decoding full 4K/8K frames (512 keeps headroom for wide aspect ratios)
             generator.maximumSize = CGSize(width: 512, height: 512)
+            defer { generator.cancelAllCGImageGeneration() }
             
             var samples: [FrameColorAnalysis] = []
             samples.reserveCapacity(estimatedSamples)
