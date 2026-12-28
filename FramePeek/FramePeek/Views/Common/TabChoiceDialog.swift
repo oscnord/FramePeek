@@ -5,6 +5,8 @@ struct TabChoiceDialog: View {
     let onChooseCurrentTab: () -> Void
     let onChooseNewTab: () -> Void
 
+    @Environment(\.dismiss) private var dismiss
+
     var body: some View {
         VStack(spacing: DesignSystem.Spacing.xl2) {
             VStack(spacing: DesignSystem.Spacing.md) {
@@ -48,6 +50,9 @@ struct TabChoiceDialog: View {
                 }
                 .buttonStyle(.bordered)
             }
+
+            Button("Cancel", role: .cancel) { dismiss() }
+                .keyboardShortcut(.cancelAction)
         }
         .padding(DesignSystem.Padding.xl3)
         .frame(width: 360)
