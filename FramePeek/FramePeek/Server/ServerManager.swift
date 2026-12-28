@@ -320,6 +320,7 @@ public final class ServerManager {
                             source: completed.source
                         )
                         job.status = completed.status
+                        job.progress = 1.0
                         job.completedAt = completed.completedAt
                         job.error = completed.error
                         job.result = completed.decodeResult()

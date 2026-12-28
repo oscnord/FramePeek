@@ -65,22 +65,9 @@ public struct TruncatedAnalysisResult: Codable, Sendable {
     public let waveforms: [String: [WaveformSampleOutput]]?
     public let sync: SyncAnalysisOutput?
     public let keyframes: [KeyframeOutput]?
-    
-    public init(
-        metadata: ExtendedVideoInfo?,
-        bitrate: TruncatedBitrateResult?,
-        gop: GOPAnalysisOutput?,
-        waveforms: [String: [WaveformSampleOutput]]?,
-        sync: SyncAnalysisOutput?,
-        keyframes: [KeyframeOutput]?
-    ) {
-        self.metadata = metadata
-        self.bitrate = bitrate
-        self.gop = gop
-        self.waveforms = waveforms
-        self.sync = sync
-        self.keyframes = keyframes
-    }
+    public let color: ColorAnalysisSummary?
+    public let loudness: LoudnessResult?
+    public let warnings: [String]?
 }
 
 /// Bitrate result with potentially truncated samples
@@ -149,6 +136,7 @@ public actor WebhookService {
     public let maxBitrateSamples = 1000
     public let maxWaveformSamples = 1000
     public let maxKeyframes = 500
+    public let maxGOPFrames = 5000
     
     // MARK: - Initialization
     
@@ -262,19 +250,15 @@ public actor WebhookService {
                     truncatedFields.append("bitrate.samples")
                 }
                 
-                // Calculate statistics
-                let bitrateValues = samples.map { $0.bitrate }
-                let stats = BitrateStatistics(
-                    average: bitrateValues.isEmpty ? 0 : bitrateValues.reduce(0, +) / Double(bitrateValues.count),
-                    max: bitrateValues.max() ?? 0,
-                    min: bitrateValues.min() ?? 0
-                )
-                
                 truncatedBitrate = TruncatedBitrateResult(
                     mode: bitrate.mode,
                     samples: truncatedSamples,
                     sampleCount: sampleCount,
-                    statistics: stats
+                    statistics: BitrateStatistics(
+                        average: bitrate.stats.average,
+                        max: bitrate.stats.max,
+                        min: bitrate.stats.min
+                    )
                 )
             }
             
@@ -297,13 +281,23 @@ public actor WebhookService {
                 truncatedFields.append("keyframes")
             }
             
+            var truncatedGOP = result.gop
+            let gopFrames = result.gop?.segments?.reduce(0) { $0 + ($1.frameCount ?? 0) } ?? 0
+            if gopFrames > maxGOPFrames {
+                truncatedGOP?.segments = nil
+                truncatedFields.append("gop.segments")
+            }
+
             truncatedResult = TruncatedAnalysisResult(
                 metadata: result.metadata,
                 bitrate: truncatedBitrate,
-                gop: result.gop,
+                gop: truncatedGOP,
                 waveforms: truncatedWaveforms,
                 sync: result.sync,
-                keyframes: truncatedKeyframes
+                keyframes: truncatedKeyframes,
+                color: result.color,
+                loudness: result.loudness,
+                warnings: result.warnings
             )
             
             // Check total size and truncate further if needed
