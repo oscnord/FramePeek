@@ -254,7 +254,7 @@ public actor AnalysisEngine {
             if let frameIndex { return frameIndex }
             let index = await loadVideoFrameIndex(of: asset)
             frameIndex = index.frames
-            if let problem = index.problem { warnings.append(problem) }
+            if let problem = index.problem { warnings.append(problem.description) }
             return index.frames
         }
 

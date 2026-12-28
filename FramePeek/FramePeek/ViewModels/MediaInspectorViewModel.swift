@@ -68,6 +68,10 @@ final class FramePeekViewModel {
     // Sync analysis
     var syncAnalysisResult: SyncAnalysisResult?
     var frameTimingSamples: [FrameTimingSample] = []
+    /// Set when the file is damaged or cut short
+    var videoProblem: VideoIndexProblem?
+    /// Where the frames that could be read end
+    var readableSeconds = 0.0
     var isAnalyzingSync: Bool = false
 
     // Loudness (EBU R128)
@@ -161,7 +165,7 @@ final class FramePeekViewModel {
     @ObservationIgnored private var currentURL: URL?  // Store current URL for re-analysis
     var currentVideoURL: URL?  // Current video URL for player window
     /// Shared by the bitrate, GOP and sync analyses so the file is indexed once
-    @ObservationIgnored var frameIndexTask: Task<[IndexedFrame], Never>?
+    @ObservationIgnored var frameIndexTask: Task<VideoFrameIndex, Never>?
     @ObservationIgnored var infoTask: Task<Void, Never>?
     @ObservationIgnored var thumbnailTask: Task<Void, Never>?
     @ObservationIgnored var framesTask: Task<Void, Never>?

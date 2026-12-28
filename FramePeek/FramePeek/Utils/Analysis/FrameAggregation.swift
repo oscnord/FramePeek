@@ -8,7 +8,7 @@ private let maxTimeBuckets = 1_000_000.0
 
 /// When the last frame leaves the screen
 /// - Parameter frames: frames in presentation order
-func presentationEnd(of frames: [IndexedFrame]) -> Double {
+public func presentationEnd(of frames: [IndexedFrame]) -> Double {
     guard let last = frames.last else { return 0 }
     let end = frames.reduce(last.pts) { max($0, $1.pts + $1.duration) }
     guard end <= last.pts else { return end }

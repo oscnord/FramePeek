@@ -147,7 +147,7 @@ extension FramePeekViewModel {
         }
 
         let frameIndex = Task.detached(priority: .userInitiated) {
-            await loadVideoFrameIndex(of: assetForFrames).frames
+            await loadVideoFrameIndex(of: assetForFrames)
         }
         frameIndexTask = frameIndex
 
@@ -223,6 +223,8 @@ extension FramePeekViewModel {
         expandedWaveformTracks = []
         syncAnalysisResult = nil
         frameTimingSamples = []
+        videoProblem = nil
+        readableSeconds = 0
         isAnalyzingSync = false
         loudnessResult = nil
         shortTermLoudness = []

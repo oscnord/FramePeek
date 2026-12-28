@@ -15,11 +15,28 @@ public struct IndexedFrame: Sendable {
     var type: FrameType?
 }
 
+/// Why frames are missing, for files that are damaged or cut short
+public enum VideoIndexProblem: Equatable, Sendable, CustomStringConvertible {
+    case cutShort(missing: Int, total: Int)
+    case unreadable(afterFrames: Int)
+    case clockJumps
+
+    public var description: String {
+        switch self {
+        case .cutShort(let missing, let total):
+            "The file is cut short: \(missing) of \(total) video frames are missing"
+        case .unreadable(let count):
+            "The video track could only be read up to frame \(count)"
+        case .clockJumps:
+            "The stream's clock jumps, so frames may be missing and times may be wrong"
+        }
+    }
+}
+
 public struct VideoFrameIndex: Sendable {
     /// In presentation order. Media that several edits play appears once for each of them.
     public var frames: [IndexedFrame] = []
-    /// Why frames are missing, for files that are damaged or cut short
-    public var problem: String?
+    public var problem: VideoIndexProblem?
 }
 
 private let cancellationCheckInterval = 4096
@@ -89,7 +106,7 @@ private func indexFrames(from cursor: AVSampleCursor, assetURL: URL?, edits: [CM
 
     return VideoFrameIndex(
         frames: frames.sorted { $0.pts < $1.pts },
-        problem: missing > 0 ? "The file is cut short: \(missing) of \(steps) video frames are missing" : nil
+        problem: missing > 0 ? .cutShort(missing: missing, total: steps) : nil
     )
 }
 
@@ -117,14 +134,9 @@ private func indexFramesByReading(
     }
     guard !Task.isCancelled else { return VideoFrameIndex() }
     frames.sort { $0.pts < $1.pts }
-    guard isComplete else {
-        return VideoFrameIndex(frames: frames, problem: "The video track could only be read up to frame \(frames.count)")
-    }
+    guard isComplete else { return VideoFrameIndex(frames: frames, problem: .unreadable(afterFrames: frames.count)) }
     let clockJumps = await !canTime(track) && (asset as? AVURLAsset).map { transportStreamClockJumps(in: $0.url) } == true
-    return VideoFrameIndex(
-        frames: frames,
-        problem: clockJumps ? "The stream's clock jumps, so frames may be missing and times may be wrong" : nil
-    )
+    return VideoFrameIndex(frames: frames, problem: clockJumps ? .clockJumps : nil)
 }
 
 /// AVFoundation can never time a transport stream whose clock jumps, but also

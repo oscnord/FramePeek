@@ -2,11 +2,12 @@ import Foundation
 import FramePeekCore
 
 extension FramePeekViewModel {
-    func startFrameAnalysis(frameIndex: Task<[IndexedFrame], Never>) {
+    func startFrameAnalysis(frameIndex: Task<VideoFrameIndex, Never>) {
         let maxSamples = max(maxPointsTarget, 2)
 
         framesTask = Task.detached(priority: .userInitiated) { [weak self] in
-            let frames = await frameIndex.value
+            let index = await frameIndex.value
+            let frames = index.frames
             let intervals = FrameIntervals(sortedTimes: frames.map(\.pts))
             let allSamples = aggregateBitrate(of: frames, mode: .second)
             let stats = BitrateStats(samples: allSamples, average: averageBitrate(of: frames))
@@ -20,6 +21,8 @@ extension FramePeekViewModel {
                 self.effectiveFPS = intervals.map { 1.0 / $0.average }
                 self.minInterval = intervals?.min
                 self.maxInterval = intervals?.max
+                self.videoProblem = index.problem
+                self.readableSeconds = presentationEnd(of: frames)
                 self.isAnalyzing = false
                 self.showBitrateRangeInInfo()
             }

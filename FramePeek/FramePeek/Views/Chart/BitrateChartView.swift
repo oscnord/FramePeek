@@ -99,10 +99,10 @@ struct BitrateChartView: View {
             let start = max(0, range.lowerBound - padding)
             return start...(range.upperBound + padding)
         } else {
-            let duration = statistics.maxTime
+            let duration = viewModel.videoProblem == nil ? statistics.maxTime : max(statistics.maxTime, viewModel.durationSeconds)
             let padding = min(duration * 0.02, 5.0)
             let start = max(0, -padding)
-            return start...(statistics.maxTime + padding)
+            return start...(duration + padding)
         }
     }
 
@@ -276,7 +276,7 @@ struct BitrateChartView: View {
             }
 
             if !viewModel.samples.isEmpty {
-                RuleMark(y: .value("Avg", statistics.avgBitrateKbps))
+                RuleMark(xStart: .value("Start", xAxisDomain.lowerBound), xEnd: .value("End", statistics.maxTime), y: .value("Avg", statistics.avgBitrateKbps))
                     .foregroundStyle(DesignSystem.Colors.Chart.averageOpacity)
                     .lineStyle(StrokeStyle(lineWidth: DesignSystem.Borders.thin, dash: [6, 4]))
                     .annotation(position: .trailing, alignment: .leading) {

@@ -17,7 +17,7 @@ extension FramePeekViewModel {
         isAnalyzingGOP = true
 
         gopTask = Task.detached(priority: .userInitiated) { [weak self] in
-            let frames = await frameIndex.value
+            let frames = await frameIndex.value.frames
             let analysis = analyzeGOPs(in: frames, overlapping: range)
 
             await MainActor.run { [weak self] in
@@ -72,7 +72,7 @@ extension FramePeekViewModel {
 
         frameDetailPreloadTask?.cancel()
         frameDetailPreloadTask = Task.detached(priority: .userInitiated) { [weak self] in
-            let frames = await frameIndex.value
+            let frames = await frameIndex.value.frames
             let asset = AVURLAsset(url: url)
 
             for segment in segments {

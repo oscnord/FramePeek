@@ -16,6 +16,7 @@ struct FramePeek: View {
     @State private var inspectorIdealWidth: CGFloat = ColumnLayout.inspectorWidth
     @AppStorage("inspector.visible") private var isInspectorVisible: Bool = true
     @State private var isTimelineVisible: Bool = true
+    @State private var floatingHeight: CGFloat = 0
     @State private var showServerTab: Bool = false
     @State private var showStreamingTab: Bool = false
     @State private var showWelcomeSheet: Bool = false
@@ -230,8 +231,8 @@ struct FramePeek: View {
                                         .layoutPriority(0)
                                 }
                             }
-                            .frame(maxWidth: .infinity)
-                            .padding(.bottom, isTimelineVisible ? DesignSystem.Padding.xxl2 + 80 : DesignSystem.Padding.lg) // Extra padding when timeline is visible
+                            .frame(minWidth: 0, maxWidth: .infinity)
+                            .padding(.bottom, floatingHeight + DesignSystem.Padding.sm)
                         }
                         .modifier(ScrollEdgeEffectModifier())
                         .onDrop(of: [UTType.fileURL], isTargeted: nil, perform: handleDrop(providers:))
@@ -239,51 +240,59 @@ struct FramePeek: View {
                         .transition(.opacity)
                         .overlay(alignment: .bottom) {
                             if let viewModel = currentViewModel {
-                                if isTimelineVisible {
-                                    // Floating timeline popup at bottom
-                                    TimelineView(
-                                        duration: viewModel.durationSeconds,
-                                        visibleTimeRange: Binding(
-                                            get: { viewModel.visibleTimeRange },
-                                            set: { viewModel.visibleTimeRange = $0 }
-                                        ),
-                                        frameRate: viewModel.effectiveFPS,
-                                        isVisible: $isTimelineVisible
-                                    )
-                                    .frame(maxWidth: .infinity)
-                                    .padding(.horizontal, DesignSystem.Padding.xl)
-                                    .padding(.bottom, DesignSystem.Padding.xl)
-                                    .transition(.move(edge: .bottom).combined(with: .opacity))
-                                } else {
-                                    // Show timeline button when hidden
-                                    Button {
-                                        withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
-                                            isTimelineVisible = true
-                                        }
-                                    } label: {
-                                        HStack(spacing: DesignSystem.Spacing.xs) {
-                                            Image(systemName: "timeline.selection")
-                                                .font(.caption)
-                                            Text("Show Timeline")
-                                                .font(.caption)
-                                        }
-                                        .foregroundStyle(DesignSystem.Colors.Semantic.secondary)
-                                        .padding(.horizontal, DesignSystem.Padding.md)
-                                        .padding(.vertical, DesignSystem.Padding.sm)
-                                        .background(
-                                            RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.medium, style: .continuous)
-                                                .fill(DesignSystem.Materials.thin)
-                                                .overlay(
-                                                    RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.medium, style: .continuous)
-                                                        .strokeBorder(.separator.opacity(0.35), lineWidth: DesignSystem.Borders.thin)
-                                                )
-                                        )
+                                VStack(spacing: 0) {
+                                    if let problem = viewModel.videoProblem {
+                                        IncompleteFileNotice(problem: problem, readableSeconds: viewModel.readableSeconds, durationSeconds: viewModel.durationSeconds)
+                                            .shadow(color: .black.opacity(0.1), radius: 10, y: 2)
+                                            .transition(.opacity)
                                     }
-                                    .buttonStyle(.plain)
-                                    .padding(.horizontal, DesignSystem.Padding.xl)
-                                    .padding(.bottom, DesignSystem.Padding.lg)
-                                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                                    if isTimelineVisible {
+                                        // Floating timeline popup at bottom
+                                        TimelineView(
+                                            duration: viewModel.durationSeconds,
+                                            visibleTimeRange: Binding(
+                                                get: { viewModel.visibleTimeRange },
+                                                set: { viewModel.visibleTimeRange = $0 }
+                                            ),
+                                            frameRate: viewModel.effectiveFPS,
+                                            isVisible: $isTimelineVisible
+                                        )
+                                        .frame(maxWidth: .infinity)
+                                        .padding(.horizontal, DesignSystem.Padding.xl)
+                                        .padding(.bottom, DesignSystem.Padding.xl)
+                                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                                    } else {
+                                        // Show timeline button when hidden
+                                        Button {
+                                            withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
+                                                isTimelineVisible = true
+                                            }
+                                        } label: {
+                                            HStack(spacing: DesignSystem.Spacing.xs) {
+                                                Image(systemName: "timeline.selection")
+                                                    .font(.caption)
+                                                Text("Show Timeline")
+                                                    .font(.caption)
+                                            }
+                                            .foregroundStyle(DesignSystem.Colors.Semantic.secondary)
+                                            .padding(.horizontal, DesignSystem.Padding.md)
+                                            .padding(.vertical, DesignSystem.Padding.sm)
+                                            .background(
+                                                RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.medium, style: .continuous)
+                                                    .fill(DesignSystem.Materials.thin)
+                                                    .overlay(
+                                                        RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.medium, style: .continuous)
+                                                            .strokeBorder(.separator.opacity(0.35), lineWidth: DesignSystem.Borders.thin)
+                                                    )
+                                            )
+                                        }
+                                        .buttonStyle(.plain)
+                                        .padding(.horizontal, DesignSystem.Padding.xl)
+                                        .padding(.bottom, DesignSystem.Padding.lg)
+                                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                                    }
                                 }
+                                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { floatingHeight = $0 }
                             }
                         }
                     }

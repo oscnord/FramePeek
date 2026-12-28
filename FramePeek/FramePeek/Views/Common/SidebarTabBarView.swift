@@ -221,6 +221,12 @@ struct SidebarTabRow: View {
 
             Spacer(minLength: DesignSystem.Spacing.sm)
 
+            if viewModel.videoProblem != nil {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.system(size: 11))
+                    .accessibilityLabel(String(localized: "File is damaged"))
+            }
+
             // Processing indicator
             if viewModel.isAnalyzing {
                 ProgressView()
