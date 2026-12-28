@@ -170,7 +170,6 @@
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				Utils/Analysis/AudioVideoSyncAnalyzer.swift,
-				Utils/Analysis/AudioWaveformExtractor.swift,
 				Utils/Analysis/CCTCalculator.swift,
 				Utils/Analysis/ColorAnalyzer.swift,
 				Utils/Analysis/DolbyVisionAnalyzer.swift,
@@ -216,7 +215,6 @@
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				Utils/Analysis/AudioVideoSyncAnalyzer.swift,
-				Utils/Analysis/AudioWaveformExtractor.swift,
 				Utils/Analysis/CCTCalculator.swift,
 				Utils/Analysis/ColorAnalyzer.swift,
 				Utils/Analysis/DolbyVisionAnalyzer.swift,
@@ -262,7 +260,6 @@
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				Utils/Analysis/AudioVideoSyncAnalyzer.swift,
-				Utils/Analysis/AudioWaveformExtractor.swift,
 				Utils/Analysis/CCTCalculator.swift,
 				Utils/Analysis/ColorAnalyzer.swift,
 				Utils/Analysis/DolbyVisionAnalyzer.swift,
