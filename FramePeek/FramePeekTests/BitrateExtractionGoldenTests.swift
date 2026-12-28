@@ -42,6 +42,15 @@ struct BitrateExtractionGoldenTests {
         #expect(await loadVideoFrameIndex(of: AVURLAsset(url: fixtureURL("golden.ts"))).problem == nil)
     }
 
+    @Test func aLinkedFileIsNotCutShort() async throws {
+        let link = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).mp4")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: fixtureURL("golden-h264.mp4"))
+        defer { try? FileManager.default.removeItem(at: link) }
+        let index = await loadVideoFrameIndex(of: AVURLAsset(url: link))
+        #expect(index.problem == nil)
+        #expect(!index.frames.isEmpty)
+    }
+
     @Test func framesHiddenByAnEditListAreLeftOut() async throws {
         let frames = await loadVideoFrameIndex(of: AVURLAsset(url: fixtureURL("trimmed.mov"))).frames
         let firstTime = try #require(frames.map(\.pts).min())

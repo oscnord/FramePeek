@@ -60,7 +60,7 @@ private func presentations(of sample: CMTimeRange, edits: [CMTimeMapping]) -> [(
 
 private func indexFrames(from cursor: AVSampleCursor, assetURL: URL?, edits: [CMTimeMapping]) -> VideoFrameIndex {
     let isInAssetFile = cursor.currentChunkStorageURL.map { isSameFile($0, assetURL) } ?? true
-    let fileSize = isInAssetFile ? assetURL.flatMap(fileSize(of:)) : nil
+    let fileSize = isInAssetFile ? assetURL.flatMap(getFileSizeBytes(for:)).map(Int64.init) : nil
     var frames: [IndexedFrame] = []
     var missing = 0
     var steps = 0
@@ -91,10 +91,6 @@ private func indexFrames(from cursor: AVSampleCursor, assetURL: URL?, edits: [CM
         frames: frames.sorted { $0.pts < $1.pts },
         problem: missing > 0 ? "The file is cut short: \(missing) of \(steps) video frames are missing" : nil
     )
-}
-
-private func fileSize(of url: URL) -> Int64? {
-    (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init)
 }
 
 private func isSameFile(_ lhs: URL, _ rhs: URL?) -> Bool {

@@ -96,7 +96,7 @@ public struct FileInfo: Codable, Sendable {
         self.path = url.path
         self.name = url.lastPathComponent
         
-        let fileSize = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? UInt64) ?? 0
+        let fileSize = getFileSizeBytes(for: url) ?? 0
         self.size = fileSize
         
         let formatter = ByteCountFormatter()
