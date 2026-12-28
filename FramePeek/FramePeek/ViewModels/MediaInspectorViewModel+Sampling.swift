@@ -8,6 +8,7 @@ extension FramePeekViewModel {
         framesTask = Task.detached(priority: .userInitiated) { [weak self] in
             let index = await frameIndex.value
             let frames = index.frames
+            let keyframeTimes = frames.filter(\.isKeyframe).map(\.pts)
             let intervals = FrameIntervals(sortedTimes: frames.map(\.pts))
             let allSamples = aggregateBitrate(of: frames, mode: .second)
             let stats = BitrateStats(samples: allSamples, average: averageBitrate(of: frames))
@@ -22,6 +23,7 @@ extension FramePeekViewModel {
                 self.minInterval = intervals?.min
                 self.maxInterval = intervals?.max
                 self.videoProblem = index.problem
+                self.keyframeTimes = keyframeTimes
                 self.readableSeconds = presentationEnd(of: frames)
                 self.isAnalyzing = false
                 self.showBitrateRangeInInfo()

@@ -33,14 +33,14 @@ enum TimestampDataProvider {
             }
         }
         
-        // Audio (primary track only - index 0)
-        if let primaryWaveform = viewModel.waveformData[0], !primaryWaveform.isEmpty {
+        // Audio (first track)
+        if let first = viewModel.waveformData.keys.min(), let primaryWaveform = viewModel.waveformData[first], !primaryWaveform.isEmpty {
             data.audioAmplitude = interpolateWaveform(at: time, samples: primaryWaveform)
         }
         
         // Keyframe
-        if !viewModel.keyframeThumbs.isEmpty {
-            let (distance, isAt) = findNearestKeyframe(to: time, keyframes: viewModel.keyframeThumbs)
+        if !viewModel.keyframeTimes.isEmpty {
+            let (distance, isAt) = findNearestKeyframe(to: time, keyframes: viewModel.keyframeTimes)
             data.nearestKeyframeDistance = distance
             data.isAtKeyframe = isAt
         }
@@ -139,14 +139,14 @@ enum TimestampDataProvider {
     
     /// Finds the nearest keyframe to the given timestamp using binary search
     /// Returns (distance in seconds, isAtKeyframe)
-    static func findNearestKeyframe(to time: Double, keyframes: [KeyframeThumbnail], threshold: Double = 0.05) -> (Double, Bool) {
+    static func findNearestKeyframe(to time: Double, keyframes: [Double], threshold: Double = 0.05) -> (Double, Bool) {
         guard !keyframes.isEmpty else { return (0, false) }
 
-        guard let idx = binarySearchClosest(in: keyframes, targetTime: time, timeKeyPath: \.time) else {
+        guard let idx = binarySearchClosest(in: keyframes, targetTime: time, timeKeyPath: \.self) else {
             return (0, false)
         }
 
-        let nearestDistance = abs(keyframes[idx].time - time)
+        let nearestDistance = abs(keyframes[idx] - time)
         let isAtKeyframe = nearestDistance < threshold
         return (nearestDistance, isAtKeyframe)
     }

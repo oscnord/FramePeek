@@ -610,8 +610,8 @@ struct VideoPlayerView: View {
             }
 
             // Keyframe distance
-            if let viewModel = viewModel, !viewModel.keyframeThumbs.isEmpty {
-                if let (prevDistance, nextDistance) = getKeyframeDistances(currentTime, keyframes: viewModel.keyframeThumbs) {
+            if let viewModel = viewModel, !viewModel.keyframeTimes.isEmpty {
+                if let (prevDistance, nextDistance) = getKeyframeDistances(currentTime, keyframes: viewModel.keyframeTimes) {
                     HStack(spacing: DesignSystem.Spacing.sm) {
                         if let prev = prevDistance {
                             Text("◀ \(String(format: "%.1fs", prev))")
@@ -915,18 +915,18 @@ struct VideoPlayerView: View {
     }
 
     /// Gets distances to previous and next keyframes
-    private func getKeyframeDistances(_ time: Double, keyframes: [KeyframeThumbnail]) -> (prev: Double?, next: Double?)? {
+    private func getKeyframeDistances(_ time: Double, keyframes: [Double]) -> (prev: Double?, next: Double?)? {
         guard !keyframes.isEmpty else { return nil }
 
-        let idx = lowerBound(in: keyframes, targetTime: time, timeKeyPath: \.time)
+        let idx = lowerBound(in: keyframes, targetTime: time, timeKeyPath: \.self)
 
-        let prevDistance: Double? = idx > 0 ? time - keyframes[idx - 1].time : nil
-        let nextDistance: Double? = idx < keyframes.count ? keyframes[idx].time - time : nil
+        let prevDistance: Double? = idx > 0 ? time - keyframes[idx - 1] : nil
+        let nextDistance: Double? = idx < keyframes.count ? keyframes[idx] - time : nil
 
         // Edge case: if idx points to exact match or element before time
-        if idx < keyframes.count && keyframes[idx].time <= time {
-            let adjustedPrev = time - keyframes[idx].time
-            let adjustedNext: Double? = idx + 1 < keyframes.count ? keyframes[idx + 1].time - time : nil
+        if idx < keyframes.count && keyframes[idx] <= time {
+            let adjustedPrev = time - keyframes[idx]
+            let adjustedNext: Double? = idx + 1 < keyframes.count ? keyframes[idx + 1] - time : nil
             return (adjustedPrev, adjustedNext)
         }
 

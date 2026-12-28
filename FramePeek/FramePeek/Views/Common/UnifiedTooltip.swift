@@ -45,47 +45,48 @@ struct UnifiedTooltip: View {
     let data: UnifiedTooltipData
     
     var body: some View {
+        ViewThatFits(in: .horizontal) {
+            row(showsAudio: true, showsBrightness: true, showsKeyframe: true)
+            row(showsAudio: true, showsBrightness: false, showsKeyframe: true)
+            row(showsAudio: false, showsBrightness: false, showsKeyframe: true)
+            row(showsAudio: false, showsBrightness: false, showsKeyframe: false)
+        }
+    }
+
+    private func row(showsAudio: Bool, showsBrightness: Bool, showsKeyframe: Bool) -> some View {
         HStack(spacing: DesignSystem.Spacing.md) {
-            // Time - always shown
             timeChip
-            
+
             if data.hasData {
                 Divider()
                     .frame(height: 16)
                     .opacity(0.5)
             }
-            
-            // Bitrate - if available
+
             if let bitrate = data.bitrate {
                 bitrateChip(bitrate, percent: data.bitratePercent)
             }
-            
-            // GOP - if available
             if let gopIndex = data.gopIndex {
                 gopChip(index: gopIndex, frameCount: data.gopFrameCount, frameType: data.frameType)
             }
-            
-            // Audio - if available
-            if let amplitude = data.audioAmplitude {
+            if showsAudio, let amplitude = data.audioAmplitude {
                 audioChip(amplitude)
             }
-            
-            // Brightness - if available
-            if let brightness = data.brightness {
+            if showsBrightness, let brightness = data.brightness {
                 brightnessChip(brightness, temperature: data.colorTemperature)
             }
-            
-            // Keyframe - if available
-            if let distance = data.nearestKeyframeDistance {
+            if showsKeyframe, let distance = data.nearestKeyframeDistance {
                 keyframeChip(distance: distance, isAt: data.isAtKeyframe)
             }
         }
+        .lineLimit(1)
+        .fixedSize()
         .font(.caption)
         .padding(.horizontal, DesignSystem.Padding.md)
         .padding(.vertical, DesignSystem.Padding.sm)
         .liquidGlassBackground(in: .rect(cornerRadius: DesignSystem.CornerRadius.large))
     }
-    
+
     // MARK: - Time Chip
     
     private var timeChip: some View {

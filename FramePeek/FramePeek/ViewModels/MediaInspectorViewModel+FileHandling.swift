@@ -225,6 +225,7 @@ extension FramePeekViewModel {
         frameTiming = nil
         videoProblem = nil
         readableSeconds = 0
+        keyframeTimes = []
         isAnalyzingSync = false
         loudnessResult = nil
         shortTermLoudness = []

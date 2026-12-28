@@ -72,6 +72,7 @@ final class FramePeekViewModel {
     var videoProblem: VideoIndexProblem?
     /// Where the frames that could be read end
     var readableSeconds = 0.0
+    var keyframeTimes: [Double] = []
     var isAnalyzingSync: Bool = false
 
     // Loudness (EBU R128)
