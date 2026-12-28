@@ -35,15 +35,17 @@ final class JobQueue {
     }
 
     func cancel(jobId: String) -> Bool {
-        tasks.removeValue(forKey: jobId)?.cancel()
-        let cancelled = finish(jobId, status: .cancelled) != nil
-        startNextJob()
-        return cancelled
+        tasks[jobId]?.cancel()
+        return finish(jobId, status: .cancelled) != nil
     }
 
     func clearHistory() {
+        let ids = completedJobs.map(\.id)
         completedJobs.removeAll()
-        Task { await history.clear() }
+        Task {
+            await history.save(completedJobs)
+            await history.removeResults(ofJobs: ids)
+        }
     }
 
     // MARK: - Lookups
@@ -84,15 +86,19 @@ final class JobQueue {
             result = try await AnalysisEngine().analyze(url: job.fileURL, options: job.options) { [weak self] event in
                 Task { @MainActor [weak self] in self?.applyProgress(event, jobId: job.id) }
             }
+            // Saved before the job counts as complete, since a client may ask for the result right away
+            if let result { try await history.save(result, ofJob: job.id) }
         } catch {
             failure = error
         }
 
-        // Saved before the job counts as complete, since a client may ask for the result right away
-        if let result, !Task.isCancelled { await history.save(result, ofJob: job.id) }
-        guard !Task.isCancelled else { return await history.removeResults(ofJobs: [job.id]) }
-
+        // A cancelled job keeps its place until its work has really ended
         tasks[job.id] = nil
+        guard !Task.isCancelled else {
+            startNextJob()
+            return await history.removeResults(ofJobs: [job.id])
+        }
+
         let finished = finish(job.id, status: failure == nil ? .complete : .failed, error: failure?.localizedDescription)
         startNextJob()
 
@@ -144,6 +150,9 @@ final class JobQueue {
 
         case .phaseComplete(let phase):
             activeJobs[index].phaseStatuses[phase] = .complete
+            if activeJobs[index].currentPhase == phase {
+                activeJobs[index].currentPhase = AnalysisPhase.allCases.first { activeJobs[index].phaseStatuses[$0] == .processing }
+            }
             let statuses = activeJobs[index].phaseStatuses.values
             let enabled = statuses.count { $0 != .skipped }
             let done = statuses.count { $0 == .complete }

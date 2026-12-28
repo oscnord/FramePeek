@@ -78,6 +78,18 @@ struct JobQueueTests {
         #expect(accepted == [true, true, true, false])
     }
 
+    @Test(.timeLimit(.minutes(1))) func aJobWhoseResultCannotBeSavedFails() async throws {
+        // A file where the folder should be
+        try Data().write(to: directory)
+        let source = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "Fixtures/golden-h264.mp4")
+        try #require(FileManager.default.fileExists(atPath: source.path))
+
+        let queue = JobQueue(history: JobHistoryStore(directory: directory))
+        #expect(queue.enqueue(AnalysisJob(fileURL: source, options: .metadataOnly)))
+        while queue.completedJobs.isEmpty { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(queue.completedJobs.map(\.status) == [.failed])
+    }
+
     @Test func resultsFromOlderVersionsMoveOutOfTheIndex() async throws {
         let result = #"{"metadata":null}"#
         let index = """

@@ -35,12 +35,8 @@ actor JobHistoryStore {
         }
     }
 
-    func save(_ result: AnalysisResult, ofJob id: String) {
-        do {
-            try write(JSONEncoder().encode(result), to: resultURL(id))
-        } catch {
-            Log.server.error("Failed to save the result of a job: \(error.localizedDescription)")
-        }
+    func save(_ result: AnalysisResult, ofJob id: String) throws {
+        try write(JSONEncoder().encode(result), to: resultURL(id))
     }
 
     func result(ofJob id: String) -> AnalysisResult? {
@@ -50,11 +46,6 @@ actor JobHistoryStore {
 
     func removeResults(ofJobs ids: [String]) {
         for id in ids { try? FileManager.default.removeItem(at: resultURL(id)) }
-    }
-
-    func clear() {
-        try? FileManager.default.removeItem(at: indexURL)
-        try? FileManager.default.removeItem(at: resultsURL)
     }
 
     /// Up to version 1.5 the index held every result
