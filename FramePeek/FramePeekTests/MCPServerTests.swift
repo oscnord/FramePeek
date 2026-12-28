@@ -1,5 +1,5 @@
 import Testing
-import Foundation
+import AppKit
 @testable import FramePeekCore
 
 /// Drives the MCP JSON-RPC dispatcher in-process; the CLI's `mcp`
@@ -60,7 +60,7 @@ struct MCPServerTests {
         let result = try #require(response["result"] as? [String: Any])
         let tools = try #require(result["tools"] as? [[String: Any]])
         let names = Set(tools.compactMap { $0["name"] as? String })
-        #expect(names == ["analyze_media", "media_summary", "inspect_container", "inspect_hls_ladder"])
+        #expect(names == ["analyze_media", "media_summary", "audio_spectrogram", "inspect_container", "inspect_hls_ladder"])
 
         for tool in tools {
             let schema = try #require(tool["inputSchema"] as? [String: Any])
@@ -118,6 +118,26 @@ struct MCPServerTests {
         let compactBitrate = try #require(compactResult["bitrate"] as? [String: Any])
         let compactSamples = try #require(compactBitrate["samples"] as? [[String: Any]])
         #expect(compactSamples.count <= 200)
+    }
+
+    @Test func analyzeMedia_missingAudioTrack_isToolError() async throws {
+        let (text, isError) = try await callTool(
+            "analyze_media",
+            arguments: #"{"path":"\#(fixturePath)","include":["channels"],"audio_track":2}"#
+        )
+        #expect(isError)
+        #expect(text.contains("the file has 1"))
+    }
+
+    @Test func audioSpectrogram_returnsAPicture() async throws {
+        let response = try #require(try await send(
+            #"{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"audio_spectrogram","arguments":{"path":"\#(fixturePath)"}}}"#
+        ))
+        let result = try #require(response["result"] as? [String: Any])
+        let content = try #require(result["content"] as? [[String: Any]])
+        let picture = try #require(content.first { $0["type"] as? String == "image" })
+        let data = try #require((picture["data"] as? String).flatMap { Data(base64Encoded: $0) })
+        #expect(NSImage(data: data) != nil)
     }
 
     @Test func analyzeMedia_unknownKind_isToolError() async throws {

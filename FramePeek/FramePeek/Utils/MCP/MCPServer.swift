@@ -136,9 +136,9 @@ public struct MCPServer: Sendable {
             let arguments = params["arguments"] ?? .object([:])
             let result = await MCPTools.call(name: name, arguments: arguments)
             switch result {
-            case .success(let json):
+            case .success(let content):
                 return RPCResponse(id: id, result: .object([
-                    "content": .array([.object(["type": .string("text"), "text": .string(json)])]),
+                    "content": .array(content),
                     "isError": .bool(false),
                 ]))
             case .failure(let error):
@@ -146,7 +146,7 @@ public struct MCPServer: Sendable {
                     return RPCResponse(id: id, error: RPCError(code: -32602, message: "Unknown tool: \(name)"))
                 }
                 return RPCResponse(id: id, result: .object([
-                    "content": .array([.object(["type": .string("text"), "text": .string(error.localizedDescription)])]),
+                    "content": .array([MCPTools.text(error.localizedDescription)]),
                     "isError": .bool(true),
                 ]))
             }
