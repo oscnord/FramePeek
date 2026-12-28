@@ -13,6 +13,7 @@ struct VideoPlayerView: View {
     @AppStorage("playerShowStatistics") private var playerShowStatistics: Bool = true
     @AppStorage("playerMuted") private var playerMuted: Bool = false
     @AppStorage("playerSafeAreaGuides") private var safeAreaGuidesRaw: String = ""
+    @AppStorage("playerHiddenSafeAreaGuides") private var hiddenSafeAreaGuidesRaw = Set([SafeAreaGuideType.titleSafe, .actionSafe]).storageString
 
     @State private var player: AVPlayer?
     @State private var playerURL: URL?
@@ -112,8 +113,9 @@ struct VideoPlayerView: View {
             step(by: 1)
             return .handled
         }
-        .onKeyPress(characters: .init(charactersIn: "gG")) { _ in
-            .handled
+        .onKeyPress(characters: .init(charactersIn: "gG"), phases: .down) { _ in
+            toggleSafeAreaGuides()
+            return .handled
         }
         .frame(minWidth: 400, minHeight: 300)
         .background(.black)
@@ -124,6 +126,17 @@ struct VideoPlayerView: View {
                 SafeAreaGuidesMenu(videoAspectRatio: videoAspectRatio)
             }
         }
+    }
+
+    // MARK: - Safe Area Guides
+
+    private func toggleSafeAreaGuides() {
+        guard !safeAreaGuidesRaw.isEmpty else {
+            safeAreaGuidesRaw = hiddenSafeAreaGuidesRaw
+            return
+        }
+        hiddenSafeAreaGuidesRaw = safeAreaGuidesRaw
+        safeAreaGuidesRaw = ""
     }
 
     // MARK: - Frame Stepping

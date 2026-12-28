@@ -55,7 +55,7 @@ struct SafeAreaGuidesMenu: View {
         } label: {
             Label("Safe Area Guides", systemImage: activeGuides.isEmpty ? "viewfinder" : "viewfinder.rectangular")
         }
-        .help(String(localized: "Show safe area guides (G)"))
+        .help(String(localized: "Safe area guides (press G to show or hide)"))
     }
 
     private func toggle(_ guide: SafeAreaGuideType) {

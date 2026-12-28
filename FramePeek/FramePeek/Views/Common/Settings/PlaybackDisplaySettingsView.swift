@@ -107,7 +107,7 @@ struct PlaybackDisplaySettingsView: View {
             VStack(alignment: .leading, spacing: DesignSystem.Spacing.md) {
                 shortcutRow(keys: ["←"], description: "Step back one frame")
                 shortcutRow(keys: ["→"], description: "Step forward one frame")
-                shortcutRow(keys: ["G"], description: "Toggle safe area guides menu")
+                shortcutRow(keys: ["G"], description: "Show or hide safe area guides")
             }
         }
     }
