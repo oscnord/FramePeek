@@ -25,7 +25,7 @@ struct EmptyMainState: View {
                         .font(.system(size: 44, weight: .light))
                         .foregroundStyle(isDropTargeted ? Color.accentColor : DesignSystem.Colors.Semantic.tertiary)
                     
-                    Text("Drop video file here")
+                    Text("Drop a video or audio file here")
                         .font(.system(size: DesignSystem.Typography.body))
                         .foregroundStyle(isDropTargeted ? Color.accentColor : DesignSystem.Colors.Semantic.secondary)
                 }
@@ -107,7 +107,7 @@ struct EmptyMainState: View {
     }
 }
 
-private let supportedFileTypes = ["MP4", "MOV", "AVI", "MPEG", "M4V"]
+private let supportedFileTypes = ["MP4", "MOV", "AVI", "MPEG", "M4V", "CMAF", "WAV", "M4A", "MP3"]
 
 private struct FileTypeBadge: View {
     let fileType: String

@@ -126,8 +126,7 @@ struct ColorAnalysisView: View {
     private var emptySection: some View {
         EmptyState(
             icon: "waveform.and.magnifyingglass",
-            title: "Click Analyze to start color analysis",
-            hint: generateWaveformData || generateVectorscopeData ? "Includes waveform, vectorscope, and color metrics" : nil
+            title: "Not analyzed"
         )
         .padding(.vertical, DesignSystem.Padding.xxl)
     }

@@ -9,11 +9,11 @@ struct EmptyInspectorState: View {
                 .font(.system(size: 40))
                 .foregroundStyle(.quaternary)
 
-            Text("No Video Loaded")
+            Text("No File Loaded")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
 
-            Text("Drop a video file or click Open")
+            Text("Drop a file or click Open")
                 .font(.caption)
                 .foregroundStyle(.tertiary)
 

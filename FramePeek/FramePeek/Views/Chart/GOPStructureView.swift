@@ -77,33 +77,12 @@ struct GOPStructureView: View {
     private var headerSection: some View {
         VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
             HStack(alignment: .firstTextBaseline) {
-                VStack(alignment: .leading, spacing: DesignSystem.Spacing.xs) {
-                    HStack(spacing: 4) {
-                        Text("GOP Structure")
-                            .font(.headline)
-                            .unredacted()
+                HStack(spacing: 4) {
+                    Text("GOP Structure")
+                        .font(.headline)
+                        .unredacted()
 
-                        InfoButton { infoText }
-                    }
-
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("GOPs (Groups of Pictures) are sequences between I-frames. They determine compression efficiency and seeking performance.")
-                            .font(.caption2)
-                            .foregroundStyle(DesignSystem.Colors.Semantic.secondary)
-                            .unredacted()
-
-                        if let analysis, !analysis.segments.isEmpty {
-                            if analysis.isPreview {
-                                Text("Analyzed \(analysis.segments.count) GOPs in this range. Each block shows one GOP - wider blocks last longer, taller blocks contain more frames.")
-                                    .font(.caption2)
-                                    .foregroundStyle(.tertiary)
-                            } else {
-                                Text("This video has \(analysis.segments.count) GOPs. Each block shows one GOP - wider blocks last longer, taller blocks contain more frames.")
-                                    .font(.caption2)
-                                    .foregroundStyle(.tertiary)
-                            }
-                        }
-                    }
+                    InfoButton { infoText }
                 }
 
                 Spacer()
@@ -265,6 +244,7 @@ struct GOPStructureView: View {
     private var infoText: some View {
         InfoText(title: "GOP Structure", width: 360) {
             InfoTopic("What is a GOP?", "A Group of Pictures (GOP) is a sequence of video frames between two I-frames (keyframes). The GOP structure determines how frames are encoded and affects video quality, file size, and seeking performance.")
+            InfoTopic("Chart", "Each block is one GOP. Wider blocks last longer, taller blocks contain more frames.")
             InfoTopic(title: "Frame Types") {
                 InfoColor(color: DesignSystem.Colors.FrameType.i, name: "I-frames", text: "Keyframes that can be decoded independently. They mark the start of each GOP and are essential for seeking.")
                 InfoColor(color: DesignSystem.Colors.FrameType.p, name: "P-frames", text: "Frames that reference the previous I or P-frame. More efficient than I-frames but require previous frames to decode.")
