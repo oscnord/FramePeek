@@ -29,10 +29,7 @@ struct VideoPlayerView: View {
     @State private var playerURL: URL?
     @State private var timeObserver: Any?
     @State private var duration: Double = 0
-    @State private var dragOffset: CGSize = .zero
     @State private var overlaySize: CGSize = .zero
-    @State private var shouldInitializePosition: Bool = false
-    @State private var hasInitializedPosition: Bool = false
     @State private var showSafeAreaGuidesMenu: Bool = false
 
     // Section expansion state
@@ -43,7 +40,7 @@ struct VideoPlayerView: View {
 
     // Overlay interaction state
     @State private var isOverlayHovered: Bool = false
-    @State private var isOverlayDragging: Bool = false
+    @GestureState private var overlayDrag: CGSize?
 
     // Selected audio track (0-based index, updated when player selection changes)
     @State private var selectedAudioTrackIndex: Int = 0
@@ -124,8 +121,6 @@ struct VideoPlayerView: View {
                 AVPlayerViewRepresentable(player: player, showsControls: playerShowControls)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .onAppear {
-                        // Reset overlay position when opening video player
-                        resetOverlayPosition()
                         // Delay setup slightly to ensure view is laid out
                         Task { @MainActor in
                             setupPlayer(url: videoURL)
@@ -136,8 +131,6 @@ struct VideoPlayerView: View {
                     }
                     .onChange(of: manager.activeViewModel?.currentVideoURL) { oldValue, newValue in
                         if let newURL = newValue, newURL != oldValue {
-                            // Reset overlay position when loading new video
-                            resetOverlayPosition()
                             Task { @MainActor in
                                 setupPlayer(url: newURL)
                             }
@@ -177,75 +170,25 @@ struct VideoPlayerView: View {
                 // Statistics overlay
                 if playerShowStatistics {
                     GeometryReader { geometry in
+                        let offset = overlayOffset(movedBy: overlayDrag ?? .zero, in: geometry.size)
                         statisticsOverlay
                             .fixedSize()
-                            .background(
-                                GeometryReader { overlayGeometry in
-                                    Color.clear
-                                        .onAppear {
-                                            overlaySize = overlayGeometry.size
-                                            initializePositionIfNeeded(geometry: geometry, overlaySize: overlayGeometry.size)
-                                        }
-                                        .onChange(of: overlayGeometry.size) { _, newValue in
-                                            overlaySize = newValue
-                                            initializePositionIfNeeded(geometry: geometry, overlaySize: newValue)
-                                        }
-                                }
-                            )
+                            .onGeometryChange(for: CGSize.self) { $0.size } action: { overlaySize = $0 }
                             .contentShape(Rectangle())
-                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+                            .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .bottomLeading)
                             .padding(.leading, DesignSystem.Padding.lg)
                             .padding(.bottom, DesignSystem.Padding.xl3)
-                            .offset(
-                                x: savedOffsetX + dragOffset.width,
-                                y: savedOffsetY + dragOffset.height
-                            )
+                            .offset(offset)
                             .onHover { hovering in
                                 isOverlayHovered = hovering
                             }
                             .highPriorityGesture(
-                                DragGesture()
-                                    .onChanged { value in
-                                        if !isOverlayDragging {
-                                            isOverlayDragging = true
-                                        }
-                                        dragOffset = value.translation
-                                    }
+                                DragGesture(minimumDistance: 3)
+                                    .updating($overlayDrag) { value, drag, _ in drag = value.translation }
                                     .onEnded { value in
-                                        isOverlayDragging = false
-                                        
-                                        // Calculate new offset (relative to bottom-left anchor with padding)
-                                        let newOffsetX = savedOffsetX + value.translation.width
-                                        let newOffsetY = savedOffsetY + value.translation.height
-
-                                        // Calculate bounds (accounting for padding)
-                                        let horizontalPadding = DesignSystem.Padding.lg
-                                        let bottomPadding = DesignSystem.Padding.xl2
-                                        let padding = DesignSystem.Padding.lg
-
-                                        // Minimum position: can't go further left/up than the default position
-                                        let minOffsetX = -horizontalPadding
-                                        let minOffsetY = -(geometry.size.height - overlaySize.height - bottomPadding - padding)
-
-                                        // Maximum position: can't go further right/down than the opposite corner
-                                        let maxOffsetX = geometry.size.width - overlaySize.width - horizontalPadding
-                                        let maxOffsetY = -bottomPadding
-
-                                        // Check if position is outside visible bounds
-                                        let isOutsideBounds = newOffsetX < minOffsetX || newOffsetX > maxOffsetX ||
-                                                             newOffsetY < minOffsetY || newOffsetY > maxOffsetY
-
-                                        if isOutsideBounds {
-                                            // Reset to default position if dragged out of view
-                                            savedOffsetX = 0
-                                            savedOffsetY = 0
-                                        } else {
-                                            // Keep the constrained position
-                                            savedOffsetX = max(minOffsetX, min(maxOffsetX, newOffsetX))
-                                            savedOffsetY = max(minOffsetY, min(maxOffsetY, newOffsetY))
-                                        }
-
-                                        dragOffset = .zero
+                                        let offset = overlayOffset(movedBy: value.translation, in: geometry.size)
+                                        savedOffsetX = offset.width
+                                        savedOffsetY = offset.height
                                     }
                             )
                     }
@@ -394,10 +337,10 @@ struct VideoPlayerView: View {
         HStack {
             Spacer()
             RoundedRectangle(cornerRadius: 2)
-                .fill(Color.primary.opacity(isOverlayHovered || isOverlayDragging ? 0.4 : 0.15))
+                .fill(Color.primary.opacity(isOverlayHovered || overlayDrag != nil ? 0.4 : 0.15))
                 .frame(width: 36, height: 4)
                 .animation(.easeInOut(duration: 0.15), value: isOverlayHovered)
-                .animation(.easeInOut(duration: 0.15), value: isOverlayDragging)
+                .animation(.easeInOut(duration: 0.15), value: overlayDrag != nil)
             Spacer()
         }
     }
@@ -747,33 +690,17 @@ struct VideoPlayerView: View {
 
     // MARK: - Overlay Position
 
-    private func resetOverlayPosition() {
-        savedOffsetX = 0
-        savedOffsetY = 0
-        dragOffset = .zero
-        shouldInitializePosition = true
-        hasInitializedPosition = false
-    }
-
-    private func initializePositionIfNeeded(geometry: GeometryProxy, overlaySize: CGSize) {
-        // Only initialize if we explicitly need to reset, or if we've never initialized before
-        guard shouldInitializePosition || !hasInitializedPosition,
-              overlaySize.width > 0 && overlaySize.height > 0,
-              geometry.size.width > 0 && geometry.size.height > 0 else {
-            return
-        }
-
-        // With frame alignment at bottom-leading, offsets are relative to that position
-        // Default position is already at bottom-left via frame alignment, so offsets start at 0
-        // Only set non-zero offsets if we have saved values from AppStorage
-        if shouldInitializePosition {
-            // Reset to default (bottom-left with padding)
-            savedOffsetX = 0
-            savedOffsetY = 0
-        }
-
-        shouldInitializePosition = false
-        hasInitializedPosition = true
+    /// Distance from the bottom left corner, limited so that the panel stays inside the window.
+    /// If the panel is larger than the window, its top left corner stays visible.
+    private func overlayOffset(movedBy drag: CGSize, in window: CGSize) -> CGSize {
+        let left = -DesignSystem.Padding.lg
+        let right = window.width - overlaySize.width + left
+        let bottom = DesignSystem.Padding.xl3
+        let top = overlaySize.height - window.height + bottom
+        return CGSize(
+            width: max(left, min(right, savedOffsetX + drag.width)),
+            height: max(top, min(bottom, savedOffsetY + drag.height))
+        )
     }
 
     // MARK: - Player Setup
