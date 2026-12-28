@@ -45,8 +45,6 @@ struct DesignSystem {
         }
 
         // Specific values for common use cases
-        static var extraSmall: CGFloat { 3 }
-        static var card: CGFloat { 10 }
         static var panel: CGFloat { 12 }
     }
 
@@ -54,7 +52,6 @@ struct DesignSystem {
 
     struct Spacing {
         static var xs: CGFloat { 2 }
-        static var xs2: CGFloat { 3 }
         static var sm: CGFloat { 4 }
         static var sm2: CGFloat { 5 }
         static var sm3: CGFloat { 6 }
@@ -100,7 +97,6 @@ struct DesignSystem {
         static var headline: CGFloat { 16 }
         static var title3: CGFloat { 20 }
         static var title2: CGFloat { 24 }
-        static var title1: CGFloat { 28 }
     }
 
     // MARK: - Shadows
@@ -215,21 +211,10 @@ struct DesignSystem {
 
         static var regular: Material { .regularMaterial }
 
-        /// Fallback material for liquid glass effect (use `.liquidGlassBackground()` modifier instead)
-        static var liquidGlass: Material {
-            return .regularMaterial
-        }
     }
 }
 
 // MARK: - Convenience Extensions
-
-extension RoundedRectangle {
-    /// Creates a rounded rectangle with design system corner radius
-    static func designSystem(_ size: CGFloat, style: RoundedCornerStyle = .continuous) -> RoundedRectangle {
-        RoundedRectangle(cornerRadius: size, style: style)
-    }
-}
 
 extension View {
     /// Applies liquid glass effect on macOS 26+, falls back to regular material on earlier versions

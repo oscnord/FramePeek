@@ -168,17 +168,6 @@ public struct ExtendedVideoInfo: Codable, Sendable {
         Double(duration.split(separator: " ").first ?? "")
     }
 
-    /// Parses width and height from resolution string (e.g., "1920x1080" -> (1920, 1080))
-    public var resolutionComponents: (width: Int, height: Int)? {
-        let parts = resolution.lowercased().components(separatedBy: CharacterSet(charactersIn: "x×"))
-        guard parts.count == 2,
-              let width = Int(parts[0].trimmingCharacters(in: .whitespaces)),
-              let height = Int(parts[1].trimmingCharacters(in: .whitespaces)) else {
-            return nil
-        }
-        return (width, height)
-    }
-
     /// Returns true if this is HDR content
     public var isHDR: Bool {
         hdrFormat != nil && !hdrFormat!.isEmpty
@@ -225,35 +214,6 @@ public struct AV1ConfigSummary: Codable, Sendable {
         self.bitDepth = bitDepth
         self.chromaSubsampling = chromaSubsampling
     }
-}
-
-// MARK: - Waveform Height
-
-/// Display height options for audio waveforms
-public enum WaveformHeight: String, CaseIterable, Identifiable, Codable, Sendable {
-    case compact
-    case normal
-    case large
-
-    public var id: String { rawValue }
-
-    public var displayName: String {
-        switch self {
-        case .compact: return "Compact"
-        case .normal: return "Normal"
-        case .large: return "Large"
-        }
-    }
-
-    #if canImport(CoreGraphics)
-    public var height: CGFloat {
-        switch self {
-        case .compact: return 60
-        case .normal: return 100
-        case .large: return 150
-        }
-    }
-    #endif
 }
 
 // MARK: - Audio/Video Sync Analysis
@@ -317,9 +277,6 @@ public struct SyncAnalysisResult: Codable, Sendable {
         audioTracks.first?.syncOffsetMs ?? 0
     }
 
-    public var primaryTrackDurationDifferenceMs: Double {
-        audioTracks.first?.durationDifferenceMs ?? 0
-    }
 }
 
 /// Sync status classification

@@ -53,25 +53,3 @@ public func calculateDisplayAspectRatio(width: Int, height: Int, parH: Int = 1, 
     return "\(ratioW):\(ratioH)"
 }
 
-/// Determines if the resolution is considered "vertical" (portrait)
-public func isVerticalResolution(width: Int, height: Int) -> Bool {
-    height > width
-}
-
-/// Returns a descriptive resolution category based on the smaller dimension (typically height)
-/// This matches standard video resolution naming (720p, 1080p, etc.)
-public func resolutionCategory(width: Int, height: Int) -> String {
-    // Use the smaller dimension for classification (typically height in landscape)
-    // This ensures 1920x1080 is "1080p" not based on 1920
-    let minDim = min(width, height)
-
-    switch minDim {
-    case 0..<720: return "SD"
-    case 720..<1080: return "HD (720p)"
-    case 1080..<1440: return "Full HD (1080p)"
-    case 1440..<2160: return "QHD (1440p)"
-    case 2160..<4320: return "4K UHD"
-    case 4320...: return "8K UHD"
-    default: return "Unknown"
-    }
-}

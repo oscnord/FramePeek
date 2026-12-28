@@ -93,33 +93,9 @@ struct ExtendedVideoInfoTests {
         #expect(makeVideoInfo(duration: "invalid").durationSeconds == nil)
     }
 
-    @Test func resolutionComponents_parsesStandardFormats() {
-        let info1 = makeVideoInfo(resolution: "1920x1080")
-        #expect(info1.resolutionComponents?.width == 1920)
-        #expect(info1.resolutionComponents?.height == 1080)
 
-        let info2 = makeVideoInfo(resolution: "3840x2160")
-        #expect(info2.resolutionComponents?.width == 3840)
-        #expect(info2.resolutionComponents?.height == 2160)
-    }
 
-    @Test func resolutionComponents_handlesUnicodeMultiply() {
-        let info = makeVideoInfo(resolution: "1920×1080")
-        #expect(info.resolutionComponents?.width == 1920)
-        #expect(info.resolutionComponents?.height == 1080)
-    }
 
-    @Test func resolutionComponents_handlesSpaces() {
-        let info = makeVideoInfo(resolution: " 1920 x 1080 ")
-        #expect(info.resolutionComponents?.width == 1920)
-        #expect(info.resolutionComponents?.height == 1080)
-    }
-
-    @Test func resolutionComponents_returnsNilForInvalid() {
-        #expect(makeVideoInfo(resolution: "").resolutionComponents == nil)
-        #expect(makeVideoInfo(resolution: "1920").resolutionComponents == nil)
-        #expect(makeVideoInfo(resolution: "invalid").resolutionComponents == nil)
-    }
 
     @Test func isHDR_detectsHDRFormats() {
         #expect(makeVideoInfo(hdrFormat: "HDR10").isHDR == true)
@@ -146,249 +122,6 @@ struct ExtendedVideoInfoTests {
     @Test func isWideGamut_returnsFalseForStandardGamut() {
         #expect(makeVideoInfo(colorPrimaries: "BT.709").isWideGamut == false)
         #expect(makeVideoInfo(colorPrimaries: nil).isWideGamut == false)
-    }
-}
-
-// MARK: - GOPStructureType Tests
-
-struct GOPStructureTypeTests {
-
-    @Test func isFixed_returnsTrueForFixed() {
-        let fixed = GOPStructureType.fixed(frameCount: 60)
-        #expect(fixed.isFixed == true)
-    }
-
-    @Test func isFixed_returnsFalseForVariable() {
-        #expect(GOPStructureType.variable.isFixed == false)
-        #expect(GOPStructureType.unknown.isFixed == false)
-    }
-
-    @Test func fixedFrameCount_returnsCountForFixed() {
-        let fixed = GOPStructureType.fixed(frameCount: 60)
-        #expect(fixed.fixedFrameCount == 60)
-    }
-
-    @Test func fixedFrameCount_returnsNilForNonFixed() {
-        #expect(GOPStructureType.variable.fixedFrameCount == nil)
-        #expect(GOPStructureType.unknown.fixedFrameCount == nil)
-    }
-}
-
-// MARK: - FrameInfo Tests
-
-struct FrameInfoTests {
-
-    @Test func frameInfo_initializesCorrectly() {
-        let frame = FrameInfo(time: 1.5, type: .i)
-        #expect(frame.time == 1.5)
-        #expect(frame.type == .i)
-    }
-
-    @Test func frameType_rawValues() {
-        #expect(FrameType.i.rawValue == "I")
-        #expect(FrameType.p.rawValue == "P")
-        #expect(FrameType.b.rawValue == "B")
-        #expect(FrameType.unknown.rawValue == "?")
-    }
-}
-
-// MARK: - SyncStatus Tests
-
-struct SyncStatusTests {
-
-    @Test func syncStatus_displayNames() {
-        #expect(SyncStatus.inSync.displayName == String(localized: "In Sync"))
-        #expect(SyncStatus.minorOffset.displayName == String(localized: "Minor Offset"))
-        #expect(SyncStatus.significantOffset.displayName == String(localized: "Significant Offset"))
-        #expect(SyncStatus.noAudio.displayName == String(localized: "No Audio"))
-    }
-}
-
-// MARK: - FramePatternUtils Tests
-
-struct FramePatternUtilsTests {
-
-    @Test func synthesizeIBBPFrameType_firstFrameIsI() {
-        #expect(synthesizeIBBPFrameType(at: 0) == .i)
-    }
-
-    @Test func synthesizeIBBPFrameType_followsIBBPPattern() {
-        // Pattern: I B B P B B P B B P ...
-        #expect(synthesizeIBBPFrameType(at: 0) == .i)
-        #expect(synthesizeIBBPFrameType(at: 1) == .b)
-        #expect(synthesizeIBBPFrameType(at: 2) == .b)
-        #expect(synthesizeIBBPFrameType(at: 3) == .p)
-        #expect(synthesizeIBBPFrameType(at: 4) == .b)
-        #expect(synthesizeIBBPFrameType(at: 5) == .b)
-        #expect(synthesizeIBBPFrameType(at: 6) == .p)
-        #expect(synthesizeIBBPFrameType(at: 7) == .b)
-        #expect(synthesizeIBBPFrameType(at: 8) == .b)
-        #expect(synthesizeIBBPFrameType(at: 9) == .p)
-    }
-
-    @Test func synthesizeGOPFrames_generatesCorrectCount() {
-        let frames = synthesizeGOPFrames(startTime: 0, frameCount: 10, gopDuration: 1.0)
-        #expect(frames.count == 10)
-    }
-
-    @Test func synthesizeGOPFrames_firstFrameIsIFrame() {
-        let frames = synthesizeGOPFrames(startTime: 0, frameCount: 10, gopDuration: 1.0)
-        #expect(frames.first?.type == .i)
-    }
-
-    @Test func synthesizeGOPFrames_calculatesCorrectTimes() {
-        let frames = synthesizeGOPFrames(startTime: 0, frameCount: 10, gopDuration: 1.0)
-        // Frame duration = 1.0 / 10 = 0.1 seconds
-        #expect(frames[0].time == 0.0)
-        #expect(abs(frames[1].time - 0.1) < 0.001)
-        #expect(abs(frames[5].time - 0.5) < 0.001)
-        #expect(abs(frames[9].time - 0.9) < 0.001)
-    }
-
-    @Test func synthesizeGOPFrames_handlesOffset() {
-        let frames = synthesizeGOPFrames(startTime: 5.0, frameCount: 10, gopDuration: 1.0)
-        #expect(frames[0].time == 5.0)
-        #expect(abs(frames[9].time - 5.9) < 0.001)
-    }
-
-    @Test func synthesizeGOPFrames_returnsEmptyForInvalidInput() {
-        #expect(synthesizeGOPFrames(startTime: 0, frameCount: 0, gopDuration: 1.0).isEmpty)
-        #expect(synthesizeGOPFrames(startTime: 0, frameCount: 10, gopDuration: 0).isEmpty)
-        #expect(synthesizeGOPFrames(startTime: 0, frameCount: -1, gopDuration: 1.0).isEmpty)
-    }
-
-    @Test func calculateGOPsInWindow_findsCorrectRange() {
-        // 60 second video, 2 second GOPs = 30 GOPs (indices 0-29)
-        let range = calculateGOPsInWindow(
-            windowStart: 5.0,
-            windowEnd: 15.0,
-            gopDuration: 2.0,
-            videoDuration: 60.0
-        )
-        // floor(5/2)=2, ceil(15/2)=8, capped at 29
-        // GOPs 2 (4-6), 3 (6-8), 4 (8-10), 5 (10-12), 6 (12-14), 7 (14-16) overlap
-        #expect(range != nil)
-        #expect(range?.lowerBound == 2)
-        #expect(range?.upperBound == 8)  // ceil(15/2) = 8
-    }
-
-    @Test func calculateGOPsInWindow_handlesStartOfVideo() {
-        let range = calculateGOPsInWindow(
-            windowStart: 0.0,
-            windowEnd: 5.0,
-            gopDuration: 2.0,
-            videoDuration: 60.0
-        )
-        #expect(range?.lowerBound == 0)
-    }
-
-    @Test func calculateGOPsInWindow_handlesEndOfVideo() {
-        let range = calculateGOPsInWindow(
-            windowStart: 55.0,
-            windowEnd: 65.0,  // Past video end
-            gopDuration: 2.0,
-            videoDuration: 60.0
-        )
-        // Should cap at last GOP
-        #expect(range?.upperBound == 29)
-    }
-
-    @Test func calculateGOPsInWindow_returnsNilForInvalidInput() {
-        #expect(calculateGOPsInWindow(windowStart: 0, windowEnd: 10, gopDuration: 0, videoDuration: 60) == nil)
-        #expect(calculateGOPsInWindow(windowStart: 0, windowEnd: 10, gopDuration: 2, videoDuration: 0) == nil)
-    }
-
-    @Test func extrapolateFramesForWindow_generatesFramesInWindow() {
-        let frames = extrapolateFramesForWindow(
-            windowStart: 0.0,
-            windowEnd: 2.0,
-            gopDuration: 2.0,
-            frameCount: 60,
-            videoDuration: 120.0
-        )
-        // Window 0-2 includes GOP 0 (0-2), and maybe partial of GOP 1
-        // Frame duration = 2.0/60 = 0.0333s
-        // Frames at times 0, 0.033, 0.066... up to 1.967 are in window [0, 2)
-        // All 60 frames of GOP 0 have time < 2.0, so they should be included
-        #expect(frames.count >= 60)
-        #expect(frames.count <= 120)  // At most 2 GOPs worth
-    }
-
-    @Test func extrapolateFramesForWindow_framesAreWithinWindow() {
-        let frames = extrapolateFramesForWindow(
-            windowStart: 5.0,
-            windowEnd: 7.0,
-            gopDuration: 2.0,
-            frameCount: 60,
-            videoDuration: 120.0
-        )
-        for frame in frames {
-            #expect(frame.time >= 5.0)
-            #expect(frame.time <= 7.0)
-        }
-    }
-
-    @Test func extrapolateFramesForWindow_respectsVideoDuration() {
-        let frames = extrapolateFramesForWindow(
-            windowStart: 115.0,
-            windowEnd: 125.0,  // Past video end
-            gopDuration: 2.0,
-            frameCount: 60,
-            videoDuration: 120.0
-        )
-        for frame in frames {
-            #expect(frame.time < 120.0)
-        }
-    }
-
-    @Test func extrapolateFramesForWindow_usesProvidedPattern() {
-        // Create a custom pattern: all P-frames except first
-        let customPattern = [
-            FrameInfo(time: 0, type: .i),
-            FrameInfo(time: 0.1, type: .p),
-            FrameInfo(time: 0.2, type: .p),
-            FrameInfo(time: 0.3, type: .p)
-        ]
-
-        let frames = extrapolateFramesForWindow(
-            windowStart: 0.0,
-            windowEnd: 1.0,
-            gopDuration: 1.0,
-            frameCount: 4,
-            videoDuration: 10.0,
-            framePattern: customPattern
-        )
-
-        #expect(frames[0].type == .i)
-        #expect(frames[1].type == .p)
-        #expect(frames[2].type == .p)
-        #expect(frames[3].type == .p)
-    }
-
-    @Test func extrapolateFramesForWindow_returnsEmptyForInvalidInput() {
-        #expect(extrapolateFramesForWindow(
-            windowStart: 0, windowEnd: 10, gopDuration: 0, frameCount: 60, videoDuration: 120
-        ).isEmpty)
-        #expect(extrapolateFramesForWindow(
-            windowStart: 0, windowEnd: 10, gopDuration: 2, frameCount: 0, videoDuration: 120
-        ).isEmpty)
-        #expect(extrapolateFramesForWindow(
-            windowStart: 0, windowEnd: 10, gopDuration: 2, frameCount: 60, videoDuration: 0
-        ).isEmpty)
-    }
-
-    @Test func extrapolateFramesForWindow_framesSortedByTime() {
-        let frames = extrapolateFramesForWindow(
-            windowStart: 0.0,
-            windowEnd: 5.0,
-            gopDuration: 2.0,
-            frameCount: 60,
-            videoDuration: 120.0
-        )
-
-        for i in 1..<frames.count {
-            #expect(frames[i].time >= frames[i-1].time)
-        }
     }
 }
 
@@ -497,26 +230,6 @@ struct AspectRatioUtilsTests {
         #expect(calculateDisplayAspectRatio(width: 1920, height: 0) == "N/A")
         #expect(calculateDisplayAspectRatio(width: -1, height: 1080) == "N/A")
     }
-
-    @Test func isVerticalResolution_detectsOrientation() {
-        #expect(isVerticalResolution(width: 1080, height: 1920) == true)
-        #expect(isVerticalResolution(width: 1920, height: 1080) == false)
-        #expect(isVerticalResolution(width: 1080, height: 1080) == false)
-    }
-
-    @Test func resolutionCategory_classifiesCorrectly() {
-        #expect(resolutionCategory(width: 640, height: 480) == "SD")
-        #expect(resolutionCategory(width: 1280, height: 720) == "HD (720p)")
-        #expect(resolutionCategory(width: 1920, height: 1080) == "Full HD (1080p)")
-        #expect(resolutionCategory(width: 2560, height: 1440) == "QHD (1440p)")
-        #expect(resolutionCategory(width: 3840, height: 2160) == "4K UHD")
-        #expect(resolutionCategory(width: 7680, height: 4320) == "8K UHD")
-    }
-
-    @Test func resolutionCategory_usesMinDimension() {
-        // Vertical 4K (2160x3840) should use min dimension (2160) -> 4K UHD
-        #expect(resolutionCategory(width: 2160, height: 3840) == "4K UHD")
-    }
 }
 
 // MARK: - AV1Parser Tests
@@ -574,22 +287,6 @@ struct AV1ParserTests {
     @Test func parseAV1C_returnsNilForInvalidData() {
         #expect(parseAV1C(Data()) == nil)
         #expect(parseAV1C(Data([0x81, 0x00, 0x00])) == nil) // Too short
-    }
-
-    @Test func av1LevelDescription_formatsCorrectly() {
-        #expect(av1LevelDescription(0) == "2.0")
-        #expect(av1LevelDescription(1) == "2.1")
-        #expect(av1LevelDescription(4) == "3.0")
-        #expect(av1LevelDescription(8) == "4.0")
-        #expect(av1LevelDescription(12) == "5.0")
-        #expect(av1LevelDescription(19) == "6.3")
-    }
-
-    @Test func av1ProfileDescription_returnsCorrectNames() {
-        #expect(av1ProfileDescription(0) == "Main")
-        #expect(av1ProfileDescription(1) == "High")
-        #expect(av1ProfileDescription(2) == "Professional")
-        #expect(av1ProfileDescription(99) == "Unknown (99)")
     }
 }
 
@@ -714,19 +411,7 @@ struct HDRUtilsTests {
         #expect(result < 0.1)
     }
     
-    @Test func pqToNits_convertsCorrectly() {
-        // PQ 0 = 0 nits, PQ 1 = 10000 nits
-        #expect(pqToNits(0) == 0)
-        #expect(pqToNits(1) == 10000)
-    }
     
-    @Test func linearToPQ_isInverseOfPqToLinear() {
-        for testValue in [0.1, 0.3, 0.5, 0.7, 0.9] {
-            let linear = pqToLinear(testValue)
-            let backToPQ = linearToPQ(linear)
-            #expect(abs(backToPQ - testValue) < 0.001)
-        }
-    }
     
     @Test func hlgOETFInverse_convertsZero() {
         #expect(hlgOETFInverse(0) == 0)
@@ -758,27 +443,8 @@ struct HDRUtilsTests {
         #expect(result > 0.1 && result < 0.2)
     }
     
-    @Test func linearToSDR_isInverseOfSdrToLinear() {
-        for testValue in [0.1, 0.3, 0.5, 0.7, 0.9] {
-            let linear = sdrToLinear(testValue)
-            let backToSDR = linearToSDR(linear)
-            #expect(abs(backToSDR - testValue) < 0.001)
-        }
-    }
     
-    @Test func normalizedToIRE_convertsCorrectly() {
-        #expect(normalizedToIRE(0) == 0)
-        #expect(normalizedToIRE(1) == 100)
-        #expect(normalizedToIRE(0.5) == 50)
-    }
     
-    @Test func ireToNormalized_isInverse() {
-        for ire in [0.0, 25.0, 50.0, 75.0, 100.0] {
-            let normalized = ireToNormalized(ire)
-            let backToIRE = normalizedToIRE(normalized)
-            #expect(abs(backToIRE - ire) < 0.001)
-        }
-    }
     
     @Test func detectHDRContentType_detectsDolbyVision() {
         let result = detectHDRContentType(
@@ -924,23 +590,6 @@ struct CCTCalculatorTests {
     }
 }
 
-// MARK: - Exposure Status Tests
-
-struct ExposureStatusTests {
-    
-    @Test func exposureStatus_hasCorrectSymbols() {
-        #expect(ExposureStatus.underexposed.symbolName == "moon.fill")
-        #expect(ExposureStatus.properlyExposed.symbolName == "checkmark.circle.fill")
-        #expect(ExposureStatus.clipped.symbolName == "exclamationmark.triangle.fill")
-    }
-    
-    @Test func exposureStatus_hasDisplayNames() {
-        for status in ExposureStatus.allCases {
-            #expect(!status.displayName.isEmpty)
-        }
-    }
-}
-
 // MARK: - Luminance Data Tests
 
 struct LuminanceDataTests {
@@ -972,59 +621,6 @@ struct LuminanceDataTests {
     }
 }
 
-// MARK: - Color Temperature Data Tests
-
-struct ColorTemperatureDataTests {
-    
-    @Test func colorTemperatureData_temperatureDescription_warm() {
-        let data = ColorTemperatureData(cct: 2700, duv: 0.001, confidence: 0.9)
-        #expect(data.temperatureDescription.contains("Tungsten") || data.temperatureDescription.contains("Warm"))
-    }
-    
-    @Test func colorTemperatureData_temperatureDescription_daylight() {
-        let data = ColorTemperatureData(cct: 5600, duv: 0.001, confidence: 0.9)
-        #expect(data.temperatureDescription.contains("Daylight") || data.temperatureDescription.contains("Neutral"))
-    }
-    
-    @Test func colorTemperatureData_temperatureDescription_cool() {
-        let data = ColorTemperatureData(cct: 8000, duv: 0.001, confidence: 0.9)
-        #expect(data.temperatureDescription.contains("Cool"))
-    }
-    
-    @Test func colorTemperatureData_tintDescription_none() {
-        let data = ColorTemperatureData(cct: 5500, duv: 0.001, confidence: 0.9)
-        #expect(data.tintDescription == nil)
-    }
-    
-    @Test func colorTemperatureData_tintDescription_green() {
-        let data = ColorTemperatureData(cct: 5500, duv: 0.01, confidence: 0.9)
-        #expect(data.tintDescription?.contains("Green") == true)
-    }
-    
-    @Test func colorTemperatureData_tintDescription_magenta() {
-        let data = ColorTemperatureData(cct: 5500, duv: -0.01, confidence: 0.9)
-        #expect(data.tintDescription?.contains("Magenta") == true)
-    }
-}
-
-// MARK: - Waveform Scale Tests
-
-struct WaveformScaleTests {
-    
-    @Test func waveformScale_suitableForSDR() {
-        #expect(WaveformScale.ire.isSuitableForSDR == true)
-        #expect(WaveformScale.percentage.isSuitableForSDR == true)
-        #expect(WaveformScale.nits.isSuitableForSDR == false)
-        #expect(WaveformScale.logNits.isSuitableForSDR == false)
-    }
-    
-    @Test func waveformScale_maxValues() {
-        #expect(WaveformScale.ire.maxValueSDR == 109.0)
-        #expect(WaveformScale.percentage.maxValueSDR == 100.0)
-        #expect(WaveformScale.nits.maxValueHDR == 10000.0)
-    }
-}
-
 // MARK: - HDR Content Type Tests
 
 struct HDRContentTypeTests {
@@ -1036,52 +632,14 @@ struct HDRContentTypeTests {
         #expect(HDRContentType.dolbyVision.isHDR == true)
     }
     
-    @Test func hdrContentType_usesPQ() {
-        #expect(HDRContentType.sdr.usesPQ == false)
-        #expect(HDRContentType.hdr10.usesPQ == true)
-        #expect(HDRContentType.hlg.usesPQ == false)
-        #expect(HDRContentType.dolbyVision.usesPQ == true)
-    }
     
-    @Test func hdrContentType_usesHLG() {
-        #expect(HDRContentType.hlg.usesHLG == true)
-        #expect(HDRContentType.hdr10.usesHLG == false)
-    }
-    
-    @Test func hdrContentType_maxNits() {
-        #expect(HDRContentType.sdr.maxNits == 100)
-        #expect(HDRContentType.hdr10.maxNits == 10000)
-        #expect(HDRContentType.hlg.maxNits == 1000)
-    }
 }
 
 // MARK: - Dolby Vision Config Tests
 
 struct DolbyVisionConfigTests {
     
-    @Test func dolbyVisionConfig_profileDescription() {
-        let config = DolbyVisionConfig(
-            profile: 8,
-            level: 9,
-            blSignalCompatibility: 0,
-            rpuPresent: true,
-            elPresent: false,
-            blPresent: true
-        )
-        
-        #expect(config.profileDescription.contains("dvhe"))
-        #expect(config.profileDescription.contains("Compatible"))
-    }
     
-    @Test func dolbyVisionConfig_hdr10Compatibility() {
-        let profile7 = DolbyVisionConfig(profile: 7, level: 6, blSignalCompatibility: 0, rpuPresent: true, elPresent: false, blPresent: true)
-        let profile8 = DolbyVisionConfig(profile: 8, level: 6, blSignalCompatibility: 0, rpuPresent: true, elPresent: false, blPresent: true)
-        let profile5 = DolbyVisionConfig(profile: 5, level: 6, blSignalCompatibility: 0, rpuPresent: true, elPresent: false, blPresent: true)
-        
-        #expect(profile7.isHDR10Compatible == true)
-        #expect(profile8.isHDR10Compatible == true)
-        #expect(profile5.isHDR10Compatible == false)
-    }
     
     @Test func dolbyVisionConfig_codecString() {
         let config = DolbyVisionConfig(

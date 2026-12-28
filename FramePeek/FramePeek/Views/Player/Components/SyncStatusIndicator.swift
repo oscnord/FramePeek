@@ -72,31 +72,3 @@ struct SyncStatusIndicator: View {
     }
 }
 
-/// Compact sync indicator (just the dot)
-struct CompactSyncIndicator: View {
-    let status: SyncStatus
-
-    var body: some View {
-        Circle()
-            .fill(statusColor)
-            .frame(width: 6, height: 6)
-            .help(status.displayName)
-    }
-
-    private var statusColor: Color {
-        switch status {
-        case .inSync:
-            return .green
-        case .minorOffset:
-            return .yellow
-        case .significantOffset:
-            return .red
-        case .durationMismatch:
-            return .orange
-        case .noAudio, .noVideo:
-            return .gray
-        case .analysisError:
-            return .red.opacity(0.5)
-        }
-    }
-}

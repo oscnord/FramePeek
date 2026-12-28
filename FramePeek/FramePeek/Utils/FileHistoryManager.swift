@@ -32,12 +32,6 @@ class FileHistoryManager {
         saveHistory()
     }
 
-    /// Removes a file from history
-    func removeFile(_ url: URL) {
-        recentFiles.removeAll { $0 == url }
-        saveHistory()
-    }
-
     /// Clears all history
     func clearHistory() {
         recentFiles.removeAll()

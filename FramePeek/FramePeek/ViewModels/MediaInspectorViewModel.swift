@@ -62,7 +62,6 @@ final class FramePeekViewModel {
     var waveformData: [Int: [WaveformSample]] = [:] // Dictionary keyed by track index
     var isExtractingWaveforms: Bool = false
     var expandedWaveformTracks: Set<Int> = [] // Tracks that are expanded/visible
-    var waveformHeight: WaveformHeight = .normal
     var waveformLoadedFromCache: Bool = false  // Cache status indicator
 
     // Sync analysis

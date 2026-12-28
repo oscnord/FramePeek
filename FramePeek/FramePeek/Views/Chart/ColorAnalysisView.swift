@@ -322,18 +322,6 @@ struct ColorAnalysisView: View {
         }
     }
     
-    private func scopeDisabledView(type: String) -> some View {
-        VStack(spacing: DesignSystem.Spacing.sm) {
-            Image(systemName: "gear")
-                .font(.title2)
-                .foregroundStyle(DesignSystem.Colors.Semantic.secondary.opacity(0.5))
-            Text("\(type) generation is disabled in settings")
-                .font(.caption)
-                .foregroundStyle(DesignSystem.Colors.Semantic.secondary)
-        }
-        .frame(maxWidth: .infinity)
-        .frame(height: 150)
-    }
 
     private var chartsSection: some View {
         VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
@@ -563,34 +551,3 @@ struct ColorSummaryItem: View {
 
 // MARK: - Skeleton View
 
-private struct ColorAnalysisSkeletonView: View {
-    var body: some View {
-        VStack(alignment: .leading, spacing: DesignSystem.Spacing.lg2) {
-            // Statistics summary skeleton
-            VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
-                SkeletonText(width: 120, height: 16)
-
-                LazyVGrid(columns: [
-                    GridItem(.flexible()),
-                    GridItem(.flexible()),
-                    GridItem(.flexible()),
-                    GridItem(.flexible())
-                ], spacing: DesignSystem.Spacing.md) {
-                    SkeletonCard(width: nil, height: 70)
-                    SkeletonCard(width: nil, height: 70)
-                    SkeletonCard(width: nil, height: 70)
-                    SkeletonCard(width: nil, height: 70)
-                }
-            }
-
-            // Scopes skeleton
-            SkeletonChart(height: 220)
-            
-            // Charts skeleton
-            VStack(spacing: DesignSystem.Spacing.md) {
-                SkeletonChart(height: 150)
-                SkeletonChart(height: 150)
-            }
-        }
-    }
-}

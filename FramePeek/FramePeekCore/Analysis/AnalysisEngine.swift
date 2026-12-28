@@ -364,32 +364,6 @@ public actor AnalysisEngine {
         )
     }
     
-    /// Performs analysis with progress updates via AsyncStream
-    /// - Parameters:
-    ///   - url: URL of the media file to analyze
-    ///   - options: Analysis options specifying what to analyze
-    /// - Returns: AsyncStream of progress updates, ending with complete or failed
-    public func analyzeWithProgress(url: URL, options: AnalysisOptions) -> AsyncStream<AnalysisProgress> {
-        AsyncStream { continuation in
-            let task = Task {
-                do {
-                    let result = try await analyze(url: url, options: options) { continuation.yield($0) }
-                    continuation.yield(.complete(result: result))
-                } catch {
-                    if let analysisError = error as? AnalysisError {
-                        continuation.yield(.failed(phase: nil, error: analysisError))
-                    } else {
-                        continuation.yield(.failed(phase: nil, error: error))
-                    }
-                }
-                continuation.finish()
-            }
-            
-            continuation.onTermination = { @Sendable _ in
-                task.cancel()
-            }
-        }
-    }
     
     // MARK: - Private Analysis Methods
     

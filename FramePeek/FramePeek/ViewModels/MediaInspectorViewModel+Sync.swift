@@ -27,10 +27,4 @@ extension FramePeekViewModel {
         }
     }
 
-    /// Cancels sync analysis
-    func cancelSyncAnalysis() {
-        syncTask?.cancel()
-        syncTask = nil
-        isAnalyzingSync = false
-    }
 }

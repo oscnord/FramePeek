@@ -29,35 +29,6 @@ public func pqToLinear(_ pq: Double) -> Double {
     return linear
 }
 
-/// Converts linear light (0.0-1.0) to PQ code value
-/// - Parameter linear: Linear light value normalized to 0.0-1.0 (where 1.0 = 10000 nits)
-/// - Returns: PQ-encoded value in range 0.0 to 1.0
-public func linearToPQ(_ linear: Double) -> Double {
-    guard linear > 0 else { return 0 }
-    guard linear < 1 else { return 1 }
-    
-    let linearPowM1 = pow(linear, PQConstants.m1)
-    let numerator = PQConstants.c1 + PQConstants.c2 * linearPowM1
-    let denominator = 1.0 + PQConstants.c3 * linearPowM1
-    
-    return pow(numerator / denominator, PQConstants.m2)
-}
-
-/// Converts PQ code value to absolute luminance in nits
-/// - Parameter pq: PQ-encoded value in range 0.0 to 1.0
-/// - Returns: Luminance in nits (cd/m²), range 0 to 10000
-public func pqToNits(_ pq: Double) -> Double {
-    return pqToLinear(pq) * PQConstants.peakLuminance
-}
-
-/// Converts nits to PQ code value
-/// - Parameter nits: Luminance in nits (cd/m²)
-/// - Returns: PQ-encoded value in range 0.0 to 1.0
-public func nitsToPQ(_ nits: Double) -> Double {
-    let linear = nits / PQConstants.peakLuminance
-    return linearToPQ(linear)
-}
-
 // MARK: - HLG (Hybrid Log-Gamma) EOTF
 
 /// HLG constants from ITU-R BT.2100
@@ -115,31 +86,7 @@ public func sdrToLinear(_ sdr: Double) -> Double {
     return pow(sdr, sdrGamma)
 }
 
-/// Converts linear light to gamma-encoded SDR value
-/// - Parameter linear: Linear light value
-/// - Returns: Gamma-encoded value in range 0.0 to 1.0
-public func linearToSDR(_ linear: Double) -> Double {
-    guard linear > 0 else { return 0 }
-    return pow(linear, 1.0 / sdrGamma)
-}
-
 // MARK: - Nits Conversion Utilities
-
-/// Converts normalized linear value to nits based on HDR content type
-/// - Parameters:
-///   - linear: Linear light value (0.0-1.0)
-///   - contentType: Type of HDR content
-/// - Returns: Luminance in nits
-public func linearToNits(_ linear: Double, contentType: HDRContentType) -> Double {
-    switch contentType {
-    case .sdr:
-        return linear * 100.0  // SDR reference white = 100 nits
-    case .hdr10, .pq, .dolbyVision:
-        return linear * 10000.0  // PQ max = 10000 nits
-    case .hlg:
-        return linear * 1000.0  // HLG reference = 1000 nits
-    }
-}
 
 /// Converts signal value to linear based on content type's transfer function
 /// - Parameters:
@@ -155,58 +102,6 @@ public func signalToLinear(_ signal: Double, contentType: HDRContentType) -> Dou
     case .hlg:
         return hlgToLinear(signal)
     }
-}
-
-/// Converts signal value directly to nits
-/// - Parameters:
-///   - signal: Encoded signal value (0.0-1.0)
-///   - contentType: Type of HDR content
-/// - Returns: Luminance in nits
-public func signalToNits(_ signal: Double, contentType: HDRContentType) -> Double {
-    switch contentType {
-    case .sdr:
-        return sdrToLinear(signal) * 100.0
-    case .hdr10, .pq, .dolbyVision:
-        return pqToNits(signal)
-    case .hlg:
-        return hlgToNits(signal)
-    }
-}
-
-// MARK: - Log Nits Scale
-
-/// Converts nits to logarithmic scale for HDR visualization
-/// - Parameter nits: Luminance in nits
-/// - Returns: Log10 of nits (useful range: 0-4 for 1-10000 nits)
-public func nitsToLog(_ nits: Double) -> Double {
-    guard nits > 0 else { return 0 }
-    return log10(nits)
-}
-
-/// Converts log nits back to linear nits
-/// - Parameter logNits: Logarithmic nits value
-/// - Returns: Luminance in nits
-public func logToNits(_ logNits: Double) -> Double {
-    return pow(10, logNits)
-}
-
-// MARK: - IRE Conversion
-
-/// Converts normalized value (0-1) to IRE scale
-/// - Parameter normalized: Normalized value 0.0-1.0
-/// - Returns: IRE value (0 = black, 100 = reference white, >100 = super-white)
-public func normalizedToIRE(_ normalized: Double) -> Double {
-    // Standard video: 0 = 7.5 IRE (setup), 1.0 = 100 IRE
-    // For digital video without setup: 0 = 0 IRE, 1.0 = 100 IRE
-    // We use the digital convention
-    return normalized * 100.0
-}
-
-/// Converts IRE to normalized value
-/// - Parameter ire: IRE value
-/// - Returns: Normalized value 0.0-1.0
-public func ireToNormalized(_ ire: Double) -> Double {
-    return ire / 100.0
 }
 
 // MARK: - HDR Content Type Detection
@@ -242,24 +137,4 @@ public func detectHDRContentType(
     default:
         return .sdr
     }
-}
-
-// MARK: - Reference Levels
-
-/// Standard reference luminance levels
-public enum ReferenceLuminance {
-    /// SDR reference white (100 nits)
-    public static let sdrWhite: Double = 100.0
-    
-    /// HDR reference white for grading (203 nits, per ITU-R BT.2408)
-    public static let hdrReferenceWhite: Double = 203.0
-    
-    /// HDR10 typical peak (1000 nits)
-    public static let hdr10TypicalPeak: Double = 1000.0
-    
-    /// PQ absolute peak (10000 nits)
-    public static let pqPeak: Double = 10000.0
-    
-    /// HLG nominal peak (1000 nits at 1.2 gamma)
-    public static let hlgPeak: Double = 1000.0
 }

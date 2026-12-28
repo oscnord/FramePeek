@@ -84,38 +84,6 @@ final class TabManager {
         tabs.firstIndex(where: { $0.id == id })
     }
 
-    func getNextTabId(from id: UUID) -> UUID? {
-        guard let currentIndex = tabs.firstIndex(where: { $0.id == id }),
-              currentIndex < tabs.count - 1 else {
-            return tabs.first?.id
-        }
-        return tabs[currentIndex + 1].id
-    }
-
-    func getPreviousTabId(from id: UUID) -> UUID? {
-        guard let currentIndex = tabs.firstIndex(where: { $0.id == id }),
-              currentIndex > 0 else {
-            return tabs.last?.id
-        }
-        return tabs[currentIndex - 1].id
-    }
-
-    func moveTab(from source: IndexSet, to destination: Int) {
-        tabs.move(fromOffsets: source, toOffset: destination)
-    }
-
-    func reorderTab(from sourceIndex: Int, to destinationIndex: Int) {
-        guard sourceIndex != destinationIndex,
-              sourceIndex >= 0 && sourceIndex < tabs.count,
-              destinationIndex >= 0 && destinationIndex <= tabs.count else {
-            return
-        }
-
-        let tab = tabs.remove(at: sourceIndex)
-        let insertIndex = destinationIndex > sourceIndex ? destinationIndex - 1 : destinationIndex
-        tabs.insert(tab, at: insertIndex)
-    }
-
     /// Finds the first untitled tab (displayName == "Untitled" and no file loaded)
     func findUntitledTab() -> TabItem? {
         tabs.first { tab in

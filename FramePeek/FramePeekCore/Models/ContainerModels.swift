@@ -73,14 +73,6 @@ public enum ContainerFileFormat: String, Sendable, Codable, CaseIterable {
     case cmaf = "CMAF"
     case other = "Other"
 
-    public var supportsAtomInspection: Bool {
-        switch self {
-        case .mp4, .mov, .m4v, .m4a, .fragmentedMP4, .cmaf:
-            return true
-        case .other:
-            return false
-        }
-    }
 }
 
 // MARK: - Atom Category

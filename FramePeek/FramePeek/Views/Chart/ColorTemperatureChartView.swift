@@ -120,15 +120,4 @@ struct ColorTemperatureChartView: View {
         .onChange(of: samples.count) { _, _ in recomputeDisplaySamples() }
     }
 
-    private func temperatureColor(_ temp: Double) -> Color {
-        if temp < 4000 {
-            return .orange
-        } else if temp < 5500 {
-            return .yellow
-        } else if temp < 7000 {
-            return .cyan
-        } else {
-            return .blue
-        }
-    }
 }

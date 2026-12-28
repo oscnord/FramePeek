@@ -84,18 +84,7 @@ public final class ServerViewModel {
     
     // MARK: - Server Control
     
-    public func startServer() async {
-        do {
-            try await serverManager.start()
-        } catch {
-            errorMessage = "Failed to start server: \(error.localizedDescription)"
-            showError = true
-        }
-    }
     
-    public func stopServer() async {
-        await serverManager.stop()
-    }
     
     public func toggleServer() async {
         await serverManager.toggle()

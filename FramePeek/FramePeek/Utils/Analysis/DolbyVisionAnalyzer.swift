@@ -13,58 +13,10 @@ public struct DolbyVisionConfig {
     public let elPresent: Bool        // Enhancement layer present
     public let blPresent: Bool        // Base layer present
     
-    /// Human-readable profile description
-    public var profileDescription: String {
-        switch profile {
-        case 0: return "dvav.per"
-        case 1: return "dvav.pen"
-        case 2: return "dvhe.der"
-        case 3: return "dvhe.den"
-        case 4: return "dvhe.dtr"
-        case 5: return "dvhe.stn"
-        case 6: return "dvhe.dtb"
-        case 7: return "dvhe.st (HDR10 Compatible)"
-        case 8: return "dvhe.se (HDR10/HLG Compatible)"
-        case 9: return "dvav.se (SDR Compatible)"
-        default: return "Unknown Profile \(profile)"
-        }
-    }
     
-    /// Human-readable level description
-    public var levelDescription: String {
-        switch level {
-        case 0: return "Unspecified"
-        case 1: return "Level 1 (HD 24fps)"
-        case 2: return "Level 2 (HD 30fps)"
-        case 3: return "Level 3 (HD 60fps)"
-        case 4: return "Level 4 (FHD 24fps)"
-        case 5: return "Level 5 (FHD 30fps)"
-        case 6: return "Level 6 (FHD 60fps)"
-        case 7: return "Level 7 (UHD 24fps)"
-        case 8: return "Level 8 (UHD 30fps)"
-        case 9: return "Level 9 (UHD 60fps)"
-        case 10: return "Level 10 (UHD 120fps)"
-        case 11: return "Level 11 (8K 24fps)"
-        case 12: return "Level 12 (8K 30fps)"
-        case 13: return "Level 13 (8K 60fps)"
-        default: return "Level \(level)"
-        }
-    }
     
-    /// Is this profile cross-compatible with HDR10?
-    public var isHDR10Compatible: Bool {
-        profile == 7 || profile == 8
-    }
     
-    /// Is this profile cross-compatible with HLG?
-    public var isHLGCompatible: Bool {
-        profile == 8
-    }
     
-    /// Is this profile cross-compatible with SDR?
-    public var isSDRCompatible: Bool {
-        profile == 9
-    }
     
     /// Short codec string (e.g., "dvhe.07.06")
     public var codecString: String {

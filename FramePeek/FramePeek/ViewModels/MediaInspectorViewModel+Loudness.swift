@@ -48,9 +48,4 @@ extension FramePeekViewModel {
         }
     }
 
-    func cancelLoudnessAnalysis() {
-        loudnessTask?.cancel()
-        loudnessTask = nil
-        isAnalyzingLoudness = false
-    }
 }

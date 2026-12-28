@@ -81,17 +81,6 @@ struct FormattingTests {
 
     // MARK: - resolutionCategory
 
-    @Test func resolutionCategoryClassifiesStandardResolutions() {
-        #expect(resolutionCategory(width: 1920, height: 1080) == "Full HD (1080p)")
-        #expect(resolutionCategory(width: 1280, height: 720) == "HD (720p)")
-        #expect(resolutionCategory(width: 3840, height: 2160) == "4K UHD")
-        #expect(resolutionCategory(width: 7680, height: 4320) == "8K UHD")
-    }
-
-    @Test func resolutionCategoryUsesSmallerDimension() {
-        // Vertical 1080x1920 should still classify as 1080p
-        #expect(resolutionCategory(width: 1080, height: 1920) == "Full HD (1080p)")
-    }
 
     // MARK: - gcd
 
@@ -104,11 +93,6 @@ struct FormattingTests {
 
     // MARK: - isVerticalResolution
 
-    @Test func isVerticalResolutionDetectsPortrait() {
-        #expect(isVerticalResolution(width: 1080, height: 1920) == true)
-        #expect(isVerticalResolution(width: 1920, height: 1080) == false)
-        #expect(isVerticalResolution(width: 1080, height: 1080) == false)
-    }
 
     @Test func sizeOfALinkedFileIsTheSizeOfTheFile() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

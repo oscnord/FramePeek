@@ -74,12 +74,6 @@ extension FramePeekViewModel {
         }
     }
 
-    /// Cancels color analysis
-    func cancelColorAnalysis() {
-        colorAnalysisTask?.cancel()
-        colorAnalysisTask = nil
-        isAnalyzingColor = false
-    }
     
     /// Detects HDR content type from video metadata
     func detectHDRType() async {
@@ -112,35 +106,9 @@ extension FramePeekViewModel {
         )
     }
     
-    /// Gets the latest waveform data for display
-    var latestWaveformData: WaveformData? {
-        colorAnalysis.last?.waveformData
-    }
     
-    /// Gets the latest vectorscope data for display
-    var latestVectorscopeData: VectorscopeData? {
-        colorAnalysis.last?.vectorscopeData
-    }
     
-    /// Gets waveform data at a specific time
-    func waveformDataAtTime(_ time: Double) -> WaveformData? {
-        guard let idx = binarySearchClosest(
-            in: colorAnalysis,
-            targetTime: time,
-            timeKeyPath: \.time
-        ) else { return nil }
-        return colorAnalysis[idx].waveformData
-    }
     
-    /// Gets vectorscope data at a specific time
-    func vectorscopeDataAtTime(_ time: Double) -> VectorscopeData? {
-        guard let idx = binarySearchClosest(
-            in: colorAnalysis,
-            targetTime: time,
-            timeKeyPath: \.time
-        ) else { return nil }
-        return colorAnalysis[idx].vectorscopeData
-    }
     
     /// Gets frame analysis at a specific time
     func frameAnalysisAtTime(_ time: Double) -> FrameColorAnalysis? {

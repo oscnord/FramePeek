@@ -273,14 +273,6 @@ public final class CacheManager {
         await recalculateCacheSize()
     }
 
-    public func clearWaveformCache() async {
-        if let waveformURL = waveformCacheURL {
-            try? fileManager.removeItem(at: waveformURL)
-            try? fileManager.createDirectory(at: waveformURL, withIntermediateDirectories: true)
-        }
-        await recalculateCacheSize()
-    }
-
     // MARK: - Formatted Size
 
     public var formattedCacheSize: String {
