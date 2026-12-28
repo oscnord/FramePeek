@@ -20,8 +20,6 @@
 		5573F1F92F2530340056DA23 /* FramePeekCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 5573F1E42F2530340056DA23 /* FramePeekCore.framework */; };
 		5573F1FA2F2530340056DA23 /* FramePeekCore.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 5573F1E42F2530340056DA23 /* FramePeekCore.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		5573F2712F25469A0056DA23 /* ArgumentParser in Frameworks */ = {isa = PBXBuildFile; productRef = 5573F2702F25469A0056DA23 /* ArgumentParser */; };
-		5573F2732F25469A0056DA23 /* generate-docc-reference in Frameworks */ = {isa = PBXBuildFile; productRef = 5573F2722F25469A0056DA23 /* generate-docc-reference */; };
-		5573F2752F25469A0056DA23 /* generate-manual in Frameworks */ = {isa = PBXBuildFile; productRef = 5573F2742F25469A0056DA23 /* generate-manual */; };
 		5573F2762F2546D90056DA23 /* FramePeekCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 5573F1E42F2530340056DA23 /* FramePeekCore.framework */; };
 		5573F2772F2546D90056DA23 /* FramePeekCore.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 5573F1E42F2530340056DA23 /* FramePeekCore.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		5573FF322F2552020056DA23 /* Hummingbird in Frameworks */ = {isa = PBXBuildFile; productRef = 5573FF312F2552020056DA23 /* Hummingbird */; };
@@ -423,9 +421,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				5573F2762F2546D90056DA23 /* FramePeekCore.framework in Frameworks */,
-				5573F2732F25469A0056DA23 /* generate-docc-reference in Frameworks */,
 				5573F2712F25469A0056DA23 /* ArgumentParser in Frameworks */,
-				5573F2752F25469A0056DA23 /* generate-manual in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -647,8 +643,6 @@
 			name = FramePeekCLI;
 			packageProductDependencies = (
 				5573F2702F25469A0056DA23 /* ArgumentParser */,
-				5573F2722F25469A0056DA23 /* generate-docc-reference */,
-				5573F2742F25469A0056DA23 /* generate-manual */,
 			);
 			productName = FramePeekCLI;
 			productReference = 5573F2542F2546190056DA23 /* framepeek-cli */;
@@ -1544,16 +1538,6 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 5573F26F2F25469A0056DA23 /* XCRemoteSwiftPackageReference "swift-argument-parser" */;
 			productName = ArgumentParser;
-		};
-		5573F2722F25469A0056DA23 /* generate-docc-reference */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = 5573F26F2F25469A0056DA23 /* XCRemoteSwiftPackageReference "swift-argument-parser" */;
-			productName = "generate-docc-reference";
-		};
-		5573F2742F25469A0056DA23 /* generate-manual */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = 5573F26F2F25469A0056DA23 /* XCRemoteSwiftPackageReference "swift-argument-parser" */;
-			productName = "generate-manual";
 		};
 		5573FF312F2552020056DA23 /* Hummingbird */ = {
 			isa = XCSwiftPackageProductDependency;
