@@ -71,7 +71,7 @@ public func calculateInstantaneousBitrates(
 
 // MARK: - Peak-Preserving Downsampling
 
-/// Downsamples bitrate samples while preserving all peaks above a threshold
+/// Downsamples to at most `targetCount` samples, keeping the highest peaks above a threshold
 public func downsampleWithPeakPreservation(
     samples: [BitrateSample],
     targetCount: Int,
@@ -83,14 +83,20 @@ public func downsampleWithPeakPreservation(
     let avgBitrate = samples.map(\.bitrate).reduce(0, +) / Double(samples.count)
     let threshold = avgBitrate * peakThreshold
 
-    // Detect all peaks (local maxima above threshold)
-    var peakIndices = Set<Int>()
+    var peakIndices: [Int] = []
     for i in 1..<(samples.count - 1) {
         if samples[i].bitrate > samples[i-1].bitrate &&
            samples[i].bitrate > samples[i+1].bitrate &&
            samples[i].bitrate > threshold {
-            peakIndices.insert(i)
+            peakIndices.append(i)
         }
+    }
+
+    // The first and last samples are always kept, so peaks share the rest
+    let peakBudget = targetCount - 2
+    if peakIndices.count > peakBudget {
+        peakIndices.sort { samples[$0].bitrate > samples[$1].bitrate }
+        peakIndices.removeLast(peakIndices.count - peakBudget)
     }
 
     // Always include first and last

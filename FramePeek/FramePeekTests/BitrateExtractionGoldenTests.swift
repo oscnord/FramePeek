@@ -103,4 +103,14 @@ struct BitrateExtractionGoldenTests {
         #expect(abs(mp4 - ts) / mp4 < 0.20)
         #expect(abs(mp4 - reader) / mp4 < 0.15)
     }
+
+    @Test func downsampling_neverExceedsTheTargetAndKeepsTheHighestPeak() {
+        let samples = (0..<1000).map { index in
+            BitrateSample(time: Double(index), bitrate: index == 501 ? 900 : (index.isMultiple(of: 2) ? 1 : 100))
+        }
+        let result = downsampleWithPeakPreservation(samples: samples, targetCount: 50)
+
+        #expect(result.count == 50)
+        #expect(result.contains { $0.bitrate == 900 })
+    }
 }
