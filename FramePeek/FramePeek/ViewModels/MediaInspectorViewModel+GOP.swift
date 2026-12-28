@@ -73,7 +73,7 @@ extension FramePeekViewModel {
         if let cached = getCachedGOPFrameDetails(for: segment.id) { return cached }
 
         let all = await frameIndex.value.frames
-        let details = await Task.detached { await loadFrameDetails(of: [segment], from: all, in: AVURLAsset(url: url))?.first?.frames }.value
+        let details = await Task.detached { await loadFrameDetails(of: [segment], from: all, in: AVAssetLoader.asset(at: url))?.first?.frames }.value
         guard let details else {
             return all.filter { $0.pts >= segment.startTime && $0.pts < segment.endTime }
                 .map { FrameInfo(time: $0.pts, type: $0.isKeyframe ? .i : .unknown) }
@@ -88,7 +88,7 @@ extension FramePeekViewModel {
         frameDetailPreloadTask?.cancel()
         frameDetailPreloadTask = Task.detached(priority: .userInitiated) { [weak self] in
             let frames = await frameIndex.value.frames
-            let asset = AVURLAsset(url: url)
+            let asset = AVAssetLoader.asset(at: url)
 
             for segment in segments {
                 let details = await loadFrameDetails(of: [segment], from: frames, in: asset)?.first?.frames

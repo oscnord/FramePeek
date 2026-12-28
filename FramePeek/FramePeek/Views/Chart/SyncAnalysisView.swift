@@ -55,15 +55,8 @@ struct SyncAnalysisView: View {
 
     private var headerSection: some View {
         HStack(alignment: .firstTextBaseline) {
-            VStack(alignment: .leading, spacing: DesignSystem.Spacing.xs) {
-                Text("Audio/Video Sync")
-                    .font(.headline)
-                if viewModel.syncAnalysisResult != nil || viewModel.isAnalyzingSync {
-                    Text("Measures timing alignment between audio and video tracks")
-                        .font(.caption2)
-                        .foregroundStyle(DesignSystem.Colors.Semantic.secondary)
-                }
-            }
+            Text("Audio/Video Sync")
+                .font(.headline)
             Spacer()
             if viewModel.syncAnalysisResult != nil || viewModel.isAnalyzingSync {
                 // Keeps its place while loading, so that the text beside it does not wrap later
@@ -318,25 +311,19 @@ struct SyncAnalysisView: View {
     }
 
     private var intervalsTitle: some View {
-        VStack(alignment: .leading, spacing: DesignSystem.Spacing.xs) {
-            HStack(spacing: 4) {
-                Text("Frame Intervals")
-                    .unredacted()
-                    .font(.sectionTitle)
+        HStack(spacing: 4) {
+            Text("Frame Intervals")
+                .unredacted()
+                .font(.sectionTitle)
 
-                InfoButton {
-                    InfoText(title: "Frame Intervals") {
-                        InfoTopic("X-Axis (Time)", "Represents the timeline of the video in seconds.")
-                        InfoTopic("Y-Axis (Interval in ms)", "Shows the time between consecutive video frames in milliseconds. Lower values indicate faster frame rates.")
-                        InfoTopic("Average Line", "The dashed line shows the average frame interval. Consistent intervals indicate constant frame rate (CFR), while varying intervals indicate variable frame rate (VFR).")
-                        InfoTopic("Statistics", "Min, Avg, Max show the minimum, average, and maximum frame intervals. σ (sigma) represents the standard deviation, indicating frame rate variability.")
-                    }
+            InfoButton {
+                InfoText(title: "Frame Intervals") {
+                    InfoTopic("X-Axis (Time)", "Represents the timeline of the video in seconds.")
+                    InfoTopic("Y-Axis (Interval in ms)", "Shows the time between consecutive video frames in milliseconds. Lower values indicate faster frame rates.")
+                    InfoTopic("Average Line", "The dashed line shows the average frame interval. Consistent intervals indicate constant frame rate (CFR), while varying intervals indicate variable frame rate (VFR).")
+                    InfoTopic("Statistics", "Min, Avg, Max show the minimum, average, and maximum frame intervals. σ (sigma) represents the standard deviation, indicating frame rate variability.")
                 }
             }
-            Text("Time between consecutive video frames")
-                .unredacted()
-                .font(.caption2)
-                .foregroundStyle(DesignSystem.Colors.Semantic.secondary)
         }
     }
 

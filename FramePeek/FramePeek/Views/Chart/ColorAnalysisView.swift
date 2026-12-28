@@ -83,7 +83,7 @@ struct ColorAnalysisView: View {
             if !viewModel.isAnalyzingColor && viewModel.colorSamples.isEmpty {
                 Button {
                     if let url = viewModel.currentVideoURL {
-                        let asset = AVURLAsset(url: url)
+                        let asset = AVAssetLoader.asset(at: url)
                         viewModel.startColorAnalysis(asset: asset)
                     }
                 } label: {
@@ -126,8 +126,7 @@ struct ColorAnalysisView: View {
     private var emptySection: some View {
         EmptyState(
             icon: "waveform.and.magnifyingglass",
-            title: "Click Analyze to start color analysis",
-            hint: generateWaveformData || generateVectorscopeData ? "Includes waveform, vectorscope, and color metrics" : nil
+            title: "Not analyzed"
         )
         .padding(.vertical, DesignSystem.Padding.xxl)
     }

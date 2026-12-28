@@ -10,6 +10,7 @@ extension FramePeekViewModel {
             let frames = index.frames
             let keyframeTimes = frames.filter(\.isKeyframe).map(\.pts)
             let intervals = FrameIntervals(sortedTimes: frames.map(\.pts))
+            let frameRate = usualFrameRate(of: frames)
             let allSamples = aggregateBitrate(of: frames, mode: .second)
             let stats = BitrateStats(samples: allSamples, average: averageBitrate(of: frames))
             let displaySamples = downsampleWithPeakPreservation(samples: allSamples, targetCount: maxSamples)
@@ -18,6 +19,7 @@ extension FramePeekViewModel {
                 guard let self, !Task.isCancelled else { return }
                 self.samples = displaySamples
                 self.bitrateStats = allSamples.isEmpty ? nil : stats
+                self.measuredFrameRate = frameRate
                 self.effectiveFPS = intervals.map { 1.0 / $0.average }
                 self.minInterval = intervals?.min
                 self.maxInterval = intervals?.max
@@ -25,14 +27,19 @@ extension FramePeekViewModel {
                 self.keyframeTimes = keyframeTimes
                 self.readableSeconds = presentationEnd(of: frames)
                 self.isAnalyzing = false
-                self.showBitrateRangeInInfo()
+                self.showBitrateInInfo()
             }
         }
     }
 
     /// Called when either the file info or the bitrate finishes, whichever is last
-    func showBitrateRangeInInfo() {
+    func showBitrateInInfo() {
         guard let bitrateStats else { return }
+        if extendedInfo?.trackBitrate == nil {
+            let seconds = durationSeconds
+            if let measuredFrameRate { extendedInfo?.correctFrameRate(measured: measuredFrameRate) }
+            extendedInfo?.setVideoBitrate(bitrateStats.average, seconds: seconds)
+        }
         extendedInfo?.maxBitrate = String(format: "%.0f kb/s", bitrateStats.max / 1000)
         extendedInfo?.minBitrate = String(format: "%.0f kb/s", bitrateStats.min / 1000)
     }

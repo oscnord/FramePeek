@@ -97,6 +97,15 @@ struct ExtendedVideoInfoTests {
 
 
 
+    /// macOS doesn't state the bitrate of an MPEG stream. Filling in the measured one crashed the app
+    @MainActor @Test func aMissingBitrateIsFilledInFromTheFrames() {
+        let viewModel = FramePeekViewModel()
+        viewModel.extendedInfo = makeVideoInfo()
+        viewModel.bitrateStats = BitrateStats(samples: [], average: 2_000_000)
+        viewModel.showBitrateInInfo()
+        #expect(viewModel.extendedInfo?.trackBitrate == "2000 kb/s")
+    }
+
     @Test func isHDR_detectsHDRFormats() {
         #expect(makeVideoInfo(hdrFormat: "HDR10").isHDR == true)
         #expect(makeVideoInfo(hdrFormat: "Dolby Vision").isHDR == true)

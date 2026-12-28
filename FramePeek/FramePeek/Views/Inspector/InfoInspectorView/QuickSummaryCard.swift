@@ -10,10 +10,18 @@ struct QuickSummaryCard: View {
                 GridItem(.flexible(), spacing: 10),
                 GridItem(.flexible(), spacing: 10)
             ], spacing: 10) {
-                SummaryItem(label: "Resolution", value: info.resolution, icon: "rectangle.on.rectangle")
+                if info.isAudioOnly {
+                    SummaryItem(label: "Channels", value: info.audioTracks.shared(\.channelLayout), icon: "speaker.wave.2")
+                } else {
+                    SummaryItem(label: "Resolution", value: info.resolution, icon: "rectangle.on.rectangle")
+                }
                 SummaryItem(label: "Duration", value: info.durationFormatted, icon: "clock")
-                SummaryItem(label: "Codec", value: info.codec, icon: "cpu")
-                SummaryItem(label: "FPS", value: info.frameRate, icon: "speedometer")
+                SummaryItem(label: "Codec", value: info.isAudioOnly ? info.audioTracks.shared(\.codecDisplayName) : info.codec, icon: "cpu")
+                if info.isAudioOnly {
+                    SummaryItem(label: "Sample Rate", value: info.audioTracks.shared(\.sampleRate), icon: "waveform.path")
+                } else {
+                    SummaryItem(label: "FPS", value: info.frameRate, icon: "speedometer")
+                }
                 SummaryItem(label: "Size", value: info.fileSize, icon: "doc")
                 SummaryItem(label: "Bitrate", value: info.overallBitrate, icon: "arrow.up.arrow.down")
             }
@@ -44,6 +52,7 @@ struct SummaryItem: View {
                     .font(.caption)
                     .fontWeight(.medium)
                     .lineLimit(1)
+                    .help(value)
             }
 
             Spacer(minLength: 0)

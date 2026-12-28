@@ -53,9 +53,6 @@ struct TimelineView: View {
                     .foregroundStyle(.secondary)
                 Text("Timeline")
                     .font(.sectionTitle)
-                Text("(affects all charts)")
-                    .font(.caption2)
-                    .foregroundStyle(DesignSystem.Colors.Semantic.tertiary)
             }
 
             Spacer()

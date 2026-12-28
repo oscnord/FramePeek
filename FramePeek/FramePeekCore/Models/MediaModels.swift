@@ -8,6 +8,8 @@ import AppKit
 
 // MARK: - Audio Track Info
 
+let atmosCodecName = "Dolby Atmos (E-AC-3)"
+
 /// Information about a single audio track
 public struct AudioTrackInfo: Codable, Sendable {
     public let index: Int
@@ -18,7 +20,9 @@ public struct AudioTrackInfo: Codable, Sendable {
     public let sampleRateHz: Double
     public let bitrateKbps: Float?
     public let languageCode: String?
-    
+
+    public var hasAtmosObjects: Bool { codecDisplayName == atmosCodecName }
+
     public init(index: Int, codec: String, codecDisplayName: String, channels: Int,
                 channelLayout: String, sampleRateHz: Double, bitrateKbps: Float?, languageCode: String?) {
         self.index = index
@@ -33,6 +37,13 @@ public struct AudioTrackInfo: Codable, Sendable {
 }
 
 // MARK: - Extended Video Info
+
+private let standardFrameRates: [Double] = [24, 30, 48, 60, 120].flatMap { [$0, $0 / 1.001] } + [25, 50, 100]
+
+/// The timestamps of an MPEG stream are rounded, so its measured rate is slightly off
+public func standardFrameRate(near rate: Double) -> Double? {
+    standardFrameRates.first { abs(rate - $0) < $0 * 0.0005 }
+}
 
 /// Comprehensive video file information
 public struct ExtendedVideoInfo: Codable, Sendable {
@@ -50,14 +61,14 @@ public struct ExtendedVideoInfo: Codable, Sendable {
     // Video basic
     public let resolution: String
     public let displayAspectRatio: String?
-    public let frameRate: String
+    public private(set) var frameRate: String
     public let codec: String
     public let codecProfile: String?
     public let codecIdInfo: String?
 
     // Video extra
     public let orientationDegrees: Int?
-    public let trackBitrate: String?
+    public private(set) var trackBitrate: String?
     public var maxBitrate: String?
     public var minBitrate: String?
     public let pixelAspectRatio: String?
@@ -66,8 +77,8 @@ public struct ExtendedVideoInfo: Codable, Sendable {
     public let frameRateMode: String?
     public let colorSpace: String?
     public let chromaSubsampling: String?
-    public let bitsPerPixelFrame: String?
-    public let videoStreamSize: String?
+    public private(set) var bitsPerPixelFrame: String?
+    public private(set) var videoStreamSize: String?
 
     // Color
     public let colorPrimaries: String?
@@ -162,6 +173,30 @@ public struct ExtendedVideoInfo: Codable, Sendable {
         self.metadataEncoder = metadataEncoder
         self.metadataDescription = metadataDescription
         self.audioTracks = audioTracks
+    }
+
+    /// Replaces a rate that no video is made in, as AVFoundation gives for a stream with gaps at its start
+    public mutating func correctFrameRate(measured: Double) {
+        guard standardFrameRate(near: nominalFrameRate ?? 0) == nil, let standard = standardFrameRate(near: measured) else { return }
+        frameRate = String(format: "%.3f FPS", standard)
+    }
+
+    /// Also works out the values that follow from the bitrate
+    public mutating func setVideoBitrate(_ bitsPerSecond: Double, seconds: Double) {
+        guard bitsPerSecond > 0 else { return }
+        trackBitrate = String(format: "%.0f kb/s", bitsPerSecond / 1000)
+
+        let size = resolution.split(separator: "x").compactMap { Double($0) }
+        if size.count == 2, size[0] > 0, size[1] > 0, let rate = nominalFrameRate, rate > 0 {
+            bitsPerPixelFrame = String(format: "%.3f", bitsPerSecond / (size[0] * size[1] * rate))
+        }
+        if let fileSizeBytes, fileSizeBytes > 0, seconds > 0 {
+            let videoMiB = bitsPerSecond * seconds / 8 / 1_048_576
+            let percentage = videoMiB * 1_048_576 / Double(fileSizeBytes) * 100
+            videoStreamSize = videoMiB >= 1024
+                ? String(format: "%.2f GiB (%.0f%%)", videoMiB / 1024, percentage)
+                : String(format: "%.2f MiB (%.0f%%)", videoMiB, percentage)
+        }
     }
 
     // MARK: - Computed Properties

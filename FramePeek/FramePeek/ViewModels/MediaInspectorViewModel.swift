@@ -3,6 +3,8 @@ import AVFoundation
 import CoreMedia
 import SwiftUI
 import FramePeekCore
+import UniformTypeIdentifiers
+
 
 @MainActor
 @Observable
@@ -12,6 +14,7 @@ final class FramePeekViewModel {
     var bitrateStats: BitrateStats?
     var extendedInfo: ExtendedVideoInfo?
     var effectiveFPS: Double?
+    var measuredFrameRate: Double?
     /// Rate that timecodes count frames at, the same as in the player
     var timecodeRate: Double? { extendedInfo?.nominalFrameRate.flatMap { $0 > 0 ? $0 : nil } ?? effectiveFPS }
     var minInterval: Double?
@@ -19,7 +22,7 @@ final class FramePeekViewModel {
     var hoveredSample: BitrateSample?
     var hoveredTimestamp: Double?  // Shared hover state for cross-chart sync
     var isAnalyzing: Bool = false
-    var durationSeconds: Double = 0
+    var durationSeconds: Double { extendedInfo?.durationSeconds ?? 0 }
     var keyframeThumbs: [KeyframeThumbnail] = []
     var hoveredKeyframeTime: Double?  // Shared hover state for syncing thumbnails and chart
     var visibleTimeRange: ClosedRange<Double>? // Zoom state
@@ -65,10 +68,10 @@ final class FramePeekViewModel {
     var keyframeTimes: [Double] = []
     var isAnalyzingSync: Bool = false
 
-    // Loudness (EBU R128)
-    var loudnessResult: LoudnessResult?
-    var shortTermLoudness: [LoudnessSample] = []
-    var isAnalyzingLoudness: Bool = false
+    // Loudness, spectrogram and channel levels by track
+    var measurements: [Int: AudioMeasurement] = [:]
+    /// The track that loudness, spectrogram and channels are shown for, counted from 1
+    var measuredTrack = 1
 
     // Color analysis (legacy) — computed from colorAnalysis with caching
     @ObservationIgnored var legacySamplesCache: [ColorSample]?
@@ -96,9 +99,19 @@ final class FramePeekViewModel {
     var containerAnalysis: ContainerAnalysisResult?
     var isAnalyzingContainer: Bool = false
 
+    /// Goes by the name of the file until it has been read, so that the right cards are there from the start
+    var isAudioOnly: Bool {
+        guard let info = extendedInfo else { return currentVideoURL.map(isNamedAsAudio) ?? false }
+        return info.isAudioOnly && durationSeconds > 0 && durationSeconds.isFinite
+    }
+
+    private func isNamedAsAudio(_ url: URL) -> Bool {
+        url.pathExtension.lowercased() == "cmfa" || UTType(filenameExtension: url.pathExtension)?.conforms(to: .audio) == true
+    }
+
     /// Returns true if a file is loaded but cannot be analyzed for bitrate/frame data
     var isFileUnanalyzable: Bool {
-        guard let info = extendedInfo else { return false }
+        guard let info = extendedInfo, !isAudioOnly else { return false }
         // File is loaded, analysis is complete, but no samples were extracted
         let hasNoSamples = samples.isEmpty && !isAnalyzing
         // Check if there's no video track (resolution is N/A or codec is Unknown)
@@ -158,7 +171,7 @@ final class FramePeekViewModel {
     @ObservationIgnored var gopTask: Task<Void, Never>?
     @ObservationIgnored var waveformTasks: [Int: Task<Void, Never>] = [:] // Dictionary of extraction tasks per track
     @ObservationIgnored var syncTask: Task<Void, Never>?
-    @ObservationIgnored var loudnessTask: Task<Void, Never>?
+    @ObservationIgnored var measurementTasks: [Int: Task<Void, Never>] = [:]
     @ObservationIgnored var colorAnalysisTask: Task<Void, Never>?
     @ObservationIgnored var containerTask: Task<Void, Never>?
 }

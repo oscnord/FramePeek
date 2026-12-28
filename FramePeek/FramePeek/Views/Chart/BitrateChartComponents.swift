@@ -52,13 +52,12 @@ struct ChartHeaderRow: View {
 
             Spacer()
 
-            // Unified tooltip on hover, or hint when not hovering
             if let time = displayTime {
                 let data = TimestampDataProvider.getData(at: time, from: viewModel)
                 UnifiedTooltip(data: data)
                     .transition(.opacity.combined(with: .scale(scale: 0.95)))
             } else {
-                Text(viewModel.samples.isEmpty ? " " : "Hover chart for details")
+                Text(" ")
                     .font(.caption)
                     .foregroundStyle(DesignSystem.Colors.Semantic.secondary)
                     .padding(.vertical, DesignSystem.Padding.sm2)

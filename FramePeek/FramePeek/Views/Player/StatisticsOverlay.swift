@@ -65,7 +65,7 @@ struct StatisticsOverlay: View {
             dragHandleIndicator
             
             // Video Section
-            if showVideoSection {
+            if showVideoSection, viewModel?.isAudioOnly != true {
                 videoSection
             }
 
@@ -80,7 +80,7 @@ struct StatisticsOverlay: View {
             }
 
             // Analysis Section
-            if showAnalysisSection {
+            if showAnalysisSection, viewModel?.isAudioOnly != true {
                 analysisSection
             }
         }

@@ -13,7 +13,7 @@ extension FramePeekViewModel {
         colorAnalysis = []
         colorAnalysisProgress = 0
 
-        let assetForColor = AVURLAsset(url: url)
+        let assetForColor = AVAssetLoader.asset(at: url)
 
         // Load settings from UserDefaults with proper defaults
         // Note: bool(forKey:) returns false for unset keys, so we need object(forKey:) for defaults
@@ -78,7 +78,7 @@ extension FramePeekViewModel {
     /// Detects HDR content type from video metadata
     func detectHDRType() async {
         guard let url = currentVideoURL,
-              let track = await AVAssetLoader.firstTrack(of: AVURLAsset(url: url), mediaType: .video) else { return }
+              let track = await AVAssetLoader.firstTrack(of: AVAssetLoader.asset(at: url), mediaType: .video) else { return }
         let contentType = await loadHDRContentType(of: track)
         let config = contentType == .dolbyVision ? await extractDolbyVisionConfig(from: track) : nil
 

@@ -9,7 +9,6 @@ public struct VideoTrackInfo {
     public let frameRate: String
     public let nominalFrameRateValue: Float
     public let orientationDegrees: Int?
-    public let trackBitrate: String?
     public let trackBitrateValue: Float
     public let pixelAspectRatio: String?
     public let displayAspectRatio: String?
@@ -21,8 +20,12 @@ public struct VideoTrackInfo {
 public func extractVideoTrackInfo(videoTrack: AVAssetTrack, formatDescription: CMFormatDescription?) async -> VideoTrackInfo? {
     do {
         // One batched load for the required properties, one for the optional ones
-        let (naturalSize, loadedFrameRate) = try await videoTrack.load(.naturalSize, .nominalFrameRate)
+        let (naturalSize, reportedFrameRate) = try await videoTrack.load(.naturalSize, .nominalFrameRate)
         let optional = try? await videoTrack.load(.preferredTransform, .estimatedDataRate)
+        let rateScale = await AVAssetLoader.rateScale(of: videoTrack)
+        let isStream = videoTrack.asset.map(isMPEGStream) ?? false
+        let standardRate = isStream ? standardFrameRate(near: Double(reportedFrameRate)).map(Float.init) : nil
+        let loadedFrameRate = standardRate ?? reportedFrameRate * rateScale
 
         // The natural size of an MP4 or MOV already has the pixel shape applied
         let coded = formatDescription.map(CMVideoFormatDescriptionGetDimensions)
@@ -38,9 +41,7 @@ public func extractVideoTrackInfo(videoTrack: AVAssetTrack, formatDescription: C
         let orientationDegrees: Int? = normalized != 0 ? normalized : nil
 
         // Track bitrate
-        let estimated = optional?.1 ?? 0
-        let trackBitrateValue = estimated
-        let trackBitrate: String? = estimated > 0 ? String(format: "%.0f kb/s", estimated / 1000.0) : nil
+        let trackBitrateValue = (optional?.1 ?? 0) * rateScale
 
         // Format description for PAR and clean aperture
         var pixelAspectRatio: String?
@@ -92,7 +93,6 @@ public func extractVideoTrackInfo(videoTrack: AVAssetTrack, formatDescription: C
             frameRate: frameRate,
             nominalFrameRateValue: loadedFrameRate,
             orientationDegrees: orientationDegrees,
-            trackBitrate: trackBitrate,
             trackBitrateValue: trackBitrateValue,
             pixelAspectRatio: pixelAspectRatio,
             displayAspectRatio: displayAspectRatio,

@@ -2,85 +2,64 @@ import SwiftUI
 import FramePeekCore
 
 struct WaveformContainerView: View {
-    var viewModel: FramePeekViewModel
+    let viewModel: FramePeekViewModel
 
-    private var audioTracks: [AudioTrackInfo] {
-        viewModel.extendedInfo?.audioTracks ?? []
-    }
-
-    private var hasTracks: Bool {
-        !audioTracks.isEmpty
+    private var tracks: [AudioTrackInfo] {
+        viewModel.extendedInfo?.audioTracks ?? [.placeholder]
     }
 
     var body: some View {
-        @Bindable var viewModel = viewModel
-        Group {
-            if hasTracks {
-                VStack(spacing: DesignSystem.Spacing.sm) {
-                    // Header with controls
-                    headerView
-
-                    // Scrollable waveform tracks
-                    ScrollView(.vertical, showsIndicators: true) {
-                        VStack(spacing: DesignSystem.Spacing.sm) {
-                            ForEach(audioTracks, id: \.index) { track in
-                                CollapsibleWaveformTrack(
-                                    trackInfo: track,
-                                    duration: viewModel.durationSeconds,
-                                    viewModel: viewModel,
-                                    expandedTracks: $viewModel.expandedWaveformTracks
-                                )
-                            }
-                        }
-                        .padding(.horizontal, DesignSystem.Padding.lg)
-                        .padding(.vertical, DesignSystem.Padding.lg)
-                    }
-                    .frame(maxHeight: audioTracks.count <= 3 ? 400 : nil) // Limit height for few tracks
-                }
-                .card()
-                .padding(DesignSystem.Padding.lg) // Match chart outer padding
+        VStack(alignment: .leading, spacing: DesignSystem.Spacing.md) {
+            header
+            if tracks.count == 1 {
+                singleTrack(tracks[0])
+            } else {
+                ForEach(tracks, id: \.index) { CollapsibleWaveformTrack(track: $0, viewModel: viewModel) }
             }
         }
+        .padding(DesignSystem.Padding.lg)
+        .card()
+        .padding(.horizontal, DesignSystem.Padding.lg)
     }
 
-    private var headerView: some View {
-        HStack {
-            HStack(spacing: DesignSystem.Spacing.md) {
-                Image(systemName: "waveform")
-                    .foregroundStyle(DesignSystem.Colors.Chart.primary)
-                Text("Audio")
-                    .font(.sectionTitle)
-                Text("(\(audioTracks.count))")
-                    .font(.caption)
-                    .foregroundStyle(DesignSystem.Colors.Semantic.secondary)
-                
-                // Refresh button - show when any waveform data exists
-                if !viewModel.waveformData.isEmpty && !viewModel.isExtractingWaveforms {
-                    Button {
-                        viewModel.refreshWaveforms()
-                    } label: {
-                        HStack(spacing: 3) {
-                            Image(systemName: "arrow.clockwise")
-                                .font(.system(size: 9))
-                            if viewModel.waveformLoadedFromCache {
-                                Text("Cached")
-                                    .font(.system(size: 10))
-                            }
-                        }
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .tinted(.secondary, radius: 4)
-                    }
-                    .buttonStyle(.plain)
-                    .help(String(localized: "Refresh waveform data"))
-                }
-            }
+    @ViewBuilder private func singleTrack(_ track: AudioTrackInfo) -> some View {
+        Text(track.displayString)
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .lineLimit(2)
+            .placeholder(viewModel.extendedInfo == nil)
+        AudioWaveformView(track: track, viewModel: viewModel, height: viewModel.isAudioOnly ? 160 : 80)
+    }
 
-            Spacer()
+    private var header: some View {
+        HStack(spacing: DesignSystem.Spacing.md) {
+            Text("Audio").font(.headline)
+            if tracks.count > 1 {
+                Text(verbatim: "(\(tracks.count))")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            if !viewModel.waveformData.isEmpty, !viewModel.isExtractingWaveforms { refreshButton }
         }
         .frame(height: 20)
-        .padding(.horizontal, DesignSystem.Padding.lg)
-        .padding(.top, DesignSystem.Padding.lg)
+    }
+
+    private var refreshButton: some View {
+        Button(action: viewModel.refreshWaveforms) {
+            HStack(spacing: 3) {
+                Image(systemName: "arrow.clockwise")
+                    .font(.system(size: 9))
+                if viewModel.waveformLoadedFromCache {
+                    Text("Cached")
+                        .font(.system(size: 10))
+                }
+            }
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .tinted(.secondary, radius: 4)
+        }
+        .buttonStyle(.plain)
+        .help(String(localized: "Refresh waveform data"))
     }
 }

@@ -184,7 +184,9 @@ public struct AnalysisEngine: Sendable {
         guard FileManager.default.fileExists(atPath: url.path) else {
             throw AnalysisError.fileNotFound(url)
         }
-        guard try await AVURLAsset(url: url).load(.isPlayable) else {
+        // macOS reads H.264 in AVI but cannot play it
+        let (isPlayable, isReadable) = try await AVAssetLoader.asset(at: url).load(.isPlayable, .isReadable)
+        guard isPlayable || isReadable else {
             throw AnalysisError.invalidMediaFile(url)
         }
 
@@ -197,9 +199,15 @@ public struct AnalysisEngine: Sendable {
 
         let (frames, sound) = try await (video, audio)
         let warnings = frames.warnings + sound.warnings
+        var info = try await metadata
+        if info?.trackBitrate == nil, let average = frames.bitrate?.stats.average {
+            let seconds = info?.durationSeconds ?? 0
+            if let frameRate = frames.frameRate { info?.correctFrameRate(measured: frameRate) }
+            info?.setVideoBitrate(average, seconds: seconds)
+        }
         let result = try await AnalysisResult(
             file: FileInfo(url: url),
-            metadata: metadata,
+            metadata: info,
             bitrate: frames.bitrate,
             gop: frames.gop,
             waveforms: options.includeWaveform ? sound.waveforms : nil,
@@ -216,6 +224,7 @@ public struct AnalysisEngine: Sendable {
 }
 
 private struct VideoResults {
+    var frameRate: Double?
     var bitrate: BitrateAnalysisOutput?
     var gop: GOPAnalysisOutput?
     var keyframes: [KeyframeOutput]?
@@ -272,7 +281,7 @@ private struct AnalysisRun: Sendable {
 
     func metadata() async throws -> ExtendedVideoInfo? {
         guard options.includeMetadata else { return nil }
-        return try await phase(.metadata) { await getExtendedInfo(url: url, asset: AVURLAsset(url: url)) }
+        return try await phase(.metadata) { await getExtendedInfo(url: url, asset: AVAssetLoader.asset(at: url)) }
     }
 
     // MARK: - Video
@@ -288,7 +297,7 @@ private struct AnalysisRun: Sendable {
             return results
         }
 
-        let asset = AVURLAsset(url: url)
+        let asset = AVAssetLoader.asset(at: url)
         var index: VideoFrameIndex?
         /// Read in the first phase that needs it, so that the wait belongs to a phase
         func frames() async -> [IndexedFrame] {
@@ -299,6 +308,7 @@ private struct AnalysisRun: Sendable {
 
         if options.includeBitrate {
             results.bitrate = try await phase(.bitrate) { bitrate(of: await frames()) }
+            results.frameRate = usualFrameRate(of: await frames())
         }
         if options.includeGOP {
             results.gop = try await phase(.gop) { await gop(of: await frames(), in: asset) }
@@ -385,8 +395,8 @@ private struct AnalysisRun: Sendable {
         if options.includeWaveform { onProgress?(.started(phase: .waveform)) }
         if options.includeLoudness { onProgress?(.started(phase: .loudness)) }
 
-        let asset = AVURLAsset(url: url)
-        let duration = (try? await asset.load(.duration).seconds) ?? 0
+        let asset = AVAssetLoader.asset(at: url)
+        let duration = await AVAssetLoader.durationSeconds(of: asset)
         let tracks = (try? await asset.loadTracks(withMediaType: .audio)) ?? []
         for (index, track) in tracks.enumerated() where options.includeWaveform || index == 0 {
             try Task.checkCancellation()
@@ -407,7 +417,7 @@ private struct AnalysisRun: Sendable {
     }
 
     private func colorSummary() async -> ColorAnalysisSummary? {
-        let asset = AVURLAsset(url: url)
+        let asset = AVAssetLoader.asset(at: url)
         guard let track = await AVAssetLoader.firstTrack(of: asset, mediaType: .video) else { return nil }
         let contentType = await loadHDRContentType(of: track)
         let config = ColorAnalysisConfig(
