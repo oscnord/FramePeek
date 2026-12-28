@@ -1,4 +1,4 @@
-import Foundation
+import AVFoundation
 
 enum MCPToolError: LocalizedError {
     case unknownTool
