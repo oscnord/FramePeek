@@ -5,46 +5,11 @@ import SwiftUI
 struct DesignSystem {
     // MARK: - Corner Radius
 
-    /// macOS version-aware corner radius values
-    /// Automatically adapts based on macOS version for optimal visual consistency
     struct CornerRadius {
-        /// Small corner radius (3 for macOS 15.0+, ~2 for older versions)
-        static var small: CGFloat {
-            if #available(macOS 15.0, *) {
-                return 3
-            } else {
-                return 2
-            }
-        }
-
-        /// Medium corner radius (6 for macOS 15.0+, ~4-5 for older versions)
-        static var medium: CGFloat {
-            if #available(macOS 15.0, *) {
-                return 6
-            } else {
-                return 4
-            }
-        }
-
-        /// Large corner radius (10 for macOS 15.0+, ~7-8 for older versions)
-        static var large: CGFloat {
-            if #available(macOS 15.0, *) {
-                return 10
-            } else {
-                return 7
-            }
-        }
-
-        /// Extra large corner radius (14 for macOS 15.0+, ~10-11 for older versions)
-        static var xlarge: CGFloat {
-            if #available(macOS 15.0, *) {
-                return 14
-            } else {
-                return 10
-            }
-        }
-
-        // Specific values for common use cases
+        static var small: CGFloat { 3 }
+        static var medium: CGFloat { 6 }
+        static var large: CGFloat { 10 }
+        static var xlarge: CGFloat { 14 }
         static var panel: CGFloat { 12 }
     }
 

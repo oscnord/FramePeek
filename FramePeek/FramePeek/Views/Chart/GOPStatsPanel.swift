@@ -92,10 +92,7 @@ struct GOPStatsPanel: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(DesignSystem.Padding.md)
-        .background(
-            RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.medium, style: .continuous)
-                .fill(DesignSystem.Materials.ultraThin)
-        )
+        .tile()
     }
 
     @ViewBuilder
@@ -145,10 +142,7 @@ struct GOPStatsPanel: View {
             }
         }
         .padding(DesignSystem.Padding.md)
-        .background(
-            RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.medium, style: .continuous)
-                .fill(DesignSystem.Materials.ultraThin)
-        )
+        .tile()
     }
 
     private func frameTypeLegend(type: FrameType, count: Int, total: Int) -> some View {

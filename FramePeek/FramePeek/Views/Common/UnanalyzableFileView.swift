@@ -90,14 +90,7 @@ struct UnanalyzableFileView: View {
             Spacer()
         }
         .padding(DesignSystem.Padding.md)
-        .background {
-            RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.medium, style: .continuous)
-                .fill(DesignSystem.Materials.thin)
-                .overlay(
-                    RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.medium, style: .continuous)
-                        .strokeBorder(.separator.opacity(0.35), lineWidth: DesignSystem.Borders.thin)
-                )
-        }
+        .card(radius: DesignSystem.CornerRadius.medium)
     }
 }
 

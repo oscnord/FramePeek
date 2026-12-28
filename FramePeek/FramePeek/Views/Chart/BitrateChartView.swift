@@ -160,12 +160,7 @@ struct BitrateChartView: View {
 
     private var emptyState: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.xlarge, style: .continuous)
-                .fill(DesignSystem.Materials.thin)
-                .overlay(
-                    RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.xlarge, style: .continuous)
-                        .strokeBorder(.separator.opacity(0.35), lineWidth: DesignSystem.Borders.thin)
-                )
+            Color.clear.card()
 
             // Check if file is loaded but can't be analyzed
             if viewModel.extendedInfo != nil {
@@ -192,12 +187,7 @@ struct BitrateChartView: View {
     private var chartCard: some View {
         @Bindable var viewModel = viewModel
         ZStack(alignment: .topLeading) {
-            RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.xlarge, style: .continuous)
-                .fill(DesignSystem.Materials.thin)
-                .overlay(
-                    RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.xlarge, style: .continuous)
-                        .strokeBorder(.separator.opacity(0.35), lineWidth: DesignSystem.Borders.thin)
-                )
+            Color.clear.card()
 
             VStack(spacing: DesignSystem.Spacing.md2) {
                 ChartHeaderRow(

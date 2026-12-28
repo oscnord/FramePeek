@@ -99,14 +99,7 @@ struct ColorAnalysisView: View {
                     contentSection
                 }
             }
-            .background(
-                RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.xlarge, style: .continuous)
-                    .fill(DesignSystem.Materials.thin)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.xlarge, style: .continuous)
-                            .strokeBorder(.separator.opacity(0.35), lineWidth: DesignSystem.Borders.thin)
-                    )
-            )
+            .card()
             .padding(DesignSystem.Padding.lg)
             .task {
                 // Detect HDR type when view appears
@@ -542,10 +535,7 @@ struct ColorSummaryItem: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(DesignSystem.Padding.sm)
-        .background(
-            RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.medium, style: .continuous)
-                .fill(DesignSystem.Materials.ultraThin)
-        )
+        .tile()
     }
 }
 

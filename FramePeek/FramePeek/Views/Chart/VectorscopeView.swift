@@ -37,14 +37,7 @@ struct VectorscopeView: View {
             }
         }
         .padding(DesignSystem.Padding.md)
-        .background(
-            RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.large, style: .continuous)
-                .fill(DesignSystem.Materials.ultraThin)
-                .overlay(
-                    RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.large, style: .continuous)
-                        .strokeBorder(.separator.opacity(0.3), lineWidth: DesignSystem.Borders.thin)
-                )
-        )
+        .tile(radius: DesignSystem.CornerRadius.large, border: .separator.opacity(0.3))
         .fixedSize()
     }
     

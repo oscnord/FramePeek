@@ -75,14 +75,7 @@ struct GOPStructureView: View {
                 }
             }
             .placeholder(isLoading)
-            .background(
-                RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.xlarge, style: .continuous)
-                    .fill(DesignSystem.Materials.thin)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.xlarge, style: .continuous)
-                            .strokeBorder(.separator.opacity(0.35), lineWidth: DesignSystem.Borders.thin)
-                    )
-            )
+            .card()
             .padding(DesignSystem.Padding.lg)
             .onAppear {
                 initializeRangeValues()

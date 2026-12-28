@@ -267,14 +267,7 @@ struct FramePeek: View {
                                             .foregroundStyle(DesignSystem.Colors.Semantic.secondary)
                                             .padding(.horizontal, DesignSystem.Padding.md)
                                             .padding(.vertical, DesignSystem.Padding.sm)
-                                            .background(
-                                                RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.medium, style: .continuous)
-                                                    .fill(DesignSystem.Materials.thin)
-                                                    .overlay(
-                                                        RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.medium, style: .continuous)
-                                                            .strokeBorder(.separator.opacity(0.35), lineWidth: DesignSystem.Borders.thin)
-                                                    )
-                                            )
+                                            .card(radius: DesignSystem.CornerRadius.medium)
                                         }
                                         .buttonStyle(.plain)
                                         .padding(.horizontal, DesignSystem.Padding.xl)

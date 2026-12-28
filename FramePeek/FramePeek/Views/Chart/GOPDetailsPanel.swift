@@ -105,14 +105,7 @@ struct GOPDetailsPanel: View {
             }
         }
         .padding(DesignSystem.Padding.lg)
-        .background(
-            RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.large, style: .continuous)
-                .fill(DesignSystem.Materials.thin)
-                .overlay(
-                    RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.large, style: .continuous)
-                        .strokeBorder(.separator.opacity(0.35), lineWidth: DesignSystem.Borders.thin)
-                )
-        )
+        .card(radius: DesignSystem.CornerRadius.large)
     }
 
     @ViewBuilder
@@ -158,10 +151,7 @@ struct GOPDetailsPanel: View {
         }
         .padding(.horizontal, DesignSystem.Padding.sm)
         .padding(.vertical, DesignSystem.Padding.xs)
-        .background(
-            RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.small, style: .continuous)
-                .fill(DesignSystem.Materials.ultraThin)
-        )
+        .tile(radius: DesignSystem.CornerRadius.small)
     }
 
     @ViewBuilder

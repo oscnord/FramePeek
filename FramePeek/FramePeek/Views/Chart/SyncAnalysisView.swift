@@ -54,14 +54,7 @@ struct SyncAnalysisView: View {
                 emptySection
             }
         }
-        .background(
-            RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.xlarge, style: .continuous)
-                .fill(DesignSystem.Materials.thin)
-                .overlay(
-                    RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.xlarge, style: .continuous)
-                        .strokeBorder(.separator.opacity(0.35), lineWidth: DesignSystem.Borders.thin)
-                )
-        )
+        .card()
         .padding(DesignSystem.Padding.lg)
     }
 
@@ -235,14 +228,7 @@ struct SyncAnalysisView: View {
         }
         .padding(.horizontal, DesignSystem.Padding.md)
         .padding(.vertical, DesignSystem.Padding.sm)
-        .background(
-            RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.medium, style: .continuous)
-                .fill(DesignSystem.Materials.ultraThin)
-                .overlay(
-                    RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.medium, style: .continuous)
-                        .strokeBorder(.separator.opacity(0.2), lineWidth: DesignSystem.Borders.thin)
-                )
-        )
+        .tile(border: .separator.opacity(0.2))
     }
 
     @ViewBuilder
@@ -351,14 +337,7 @@ struct SyncAnalysisView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(DesignSystem.Padding.md)
-        .background(
-            RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.medium, style: .continuous)
-                .fill(DesignSystem.Materials.ultraThin)
-                .overlay(
-                    RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.medium, style: .continuous)
-                        .strokeBorder(isHighlighted ? .orange.opacity(0.3) : .clear, lineWidth: DesignSystem.Borders.thin)
-                )
-        )
+        .tile(border: isHighlighted ? .orange.opacity(0.3) : .clear)
     }
 
     @ViewBuilder
@@ -382,10 +361,7 @@ struct SyncAnalysisView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(DesignSystem.Padding.sm)
-        .background(
-            RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.medium, style: .continuous)
-                .fill(DesignSystem.Materials.ultraThin)
-        )
+        .tile()
     }
 
     private var frameTimingChartSection: some View {

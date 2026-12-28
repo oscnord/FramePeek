@@ -37,14 +37,7 @@ struct WaveformContainerView: View {
                     }
                     .frame(maxHeight: audioTracks.count <= 3 ? 400 : nil) // Limit height for few tracks
                 }
-                .background(
-                    RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.xlarge, style: .continuous)
-                        .fill(DesignSystem.Materials.thin)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.xlarge, style: .continuous)
-                                .strokeBorder(.separator.opacity(0.35), lineWidth: DesignSystem.Borders.thin)
-                        )
-                )
+                .card()
                 .padding(DesignSystem.Padding.lg) // Match chart outer padding
             }
         }

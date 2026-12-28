@@ -64,17 +64,12 @@ struct CollapsibleWaveformTrack: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .background(
-                Group {
-                    if isExpanded {
-                        RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.medium, style: .continuous)
-                            .fill(DesignSystem.Materials.thin)
-                    } else {
-                        RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.medium, style: .continuous)
-                            .fill(Color.clear)
-                    }
+            .background {
+                if isExpanded {
+                    RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.medium, style: .continuous)
+                        .fill(DesignSystem.Materials.thin)
                 }
-            )
+            }
 
             // Waveform content (when expanded)
             if isExpanded {
@@ -103,10 +98,7 @@ struct CollapsibleWaveformTrack: View {
                             .padding(.vertical, DesignSystem.Padding.xl)
                     }
                 }
-                .background(
-                    RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.medium, style: .continuous)
-                        .fill(DesignSystem.Materials.ultraThin)
-                )
+                .tile()
             }
         }
     }
