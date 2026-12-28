@@ -48,6 +48,12 @@ public func formatTimeForChart(_ seconds: Double, frameRate: Double? = nil) -> S
     return String(format: "%02d:%02d:%02d:%02d", totalSeconds / 3600, totalSeconds / 60 % 60, totalSeconds % 60, totalFrames % fps)
 }
 
+/// Number of the frame shown at `seconds`, counted from zero. The start of a frame can land just
+/// below its whole number, so a twentieth of a frame is added before rounding down.
+public func frameNumber(at seconds: Double, fps: Double) -> Int {
+    Int(seconds * fps + 0.05)
+}
+
 // MARK: - Audio Channel Layout
 
 /// Converts channel count to a descriptive layout string

@@ -53,21 +53,6 @@ struct VideoPlayerView: View {
         nonmutating set { safeAreaGuidesRaw = newValue.storageString }
     }
     
-    // Frame duration for frame stepping
-    private var frameDuration: Double {
-        guard let frameRateString = viewModel?.extendedInfo?.frameRate else {
-            return 1.0 / 30.0 // Default to 30fps
-        }
-        // Parse frame rate from string like "23.976 fps" or "29.97 FPS"
-        let numericString = frameRateString
-            .replacingOccurrences(of: "fps", with: "", options: .caseInsensitive)
-            .trimmingCharacters(in: .whitespaces)
-        guard let fps = Double(numericString), fps > 0 else {
-            return 1.0 / 30.0 // Default to 30fps
-        }
-        return 1.0 / fps
-    }
-    
     // Video aspect ratio for safe area guides
     private var videoAspectRatio: CGFloat {
         guard let resolution = viewModel?.extendedInfo?.resolution else {
@@ -207,11 +192,11 @@ struct VideoPlayerView: View {
         }
         .focusable()
         .onKeyPress(.leftArrow) {
-            stepBackward()
+            step(by: -1)
             return .handled
         }
         .onKeyPress(.rightArrow) {
-            stepForward()
+            step(by: 1)
             return .handled
         }
         .onKeyPress(characters: .init(charactersIn: "gG")) { _ in
@@ -231,20 +216,9 @@ struct VideoPlayerView: View {
     
     // MARK: - Frame Stepping
     
-    private func stepForward() {
-        guard let player = player else { return }
-        player.pause()
-        let newTime = min(manager.precisePlaybackTime + frameDuration, duration)
-        let cmTime = CMTime(seconds: newTime, preferredTimescale: 600)
-        player.seek(to: cmTime, toleranceBefore: .zero, toleranceAfter: .zero)
-    }
-    
-    private func stepBackward() {
-        guard let player = player else { return }
-        player.pause()
-        let newTime = max(manager.precisePlaybackTime - frameDuration, 0)
-        let cmTime = CMTime(seconds: newTime, preferredTimescale: 600)
-        player.seek(to: cmTime, toleranceBefore: .zero, toleranceAfter: .zero)
+    private func step(by frames: Int) {
+        player?.pause()
+        player?.currentItem?.step(byCount: frames)
     }
     
     private func toggleSafeAreaGuidesMenu() {
@@ -404,12 +378,12 @@ struct VideoPlayerView: View {
             if let info = viewModel?.extendedInfo, let fps = info.nominalFrameRate, fps > 0 {
                 HStack(spacing: DesignSystem.Spacing.sm) {
                     // Frame number
-                    let frameNumber = Int(currentTime * fps)
-                    let totalFrames = Int(duration * fps)
+                    let currentFrame = frameNumber(at: currentTime, fps: fps)
+                    let totalFrames = frameNumber(at: duration, fps: fps)
                     Text(String(localized: "Frame"))
                         .font(.caption2)
                         .foregroundStyle(.secondary)
-                    Text("\(frameNumber.formatted())")
+                    Text("\(currentFrame.formatted())")
                         .font(.caption)
                         .monospacedDigit()
                     if totalFrames > 0 {
@@ -822,7 +796,7 @@ struct VideoPlayerView: View {
     }
 
     private func formatSMPTETimecode(_ seconds: Double, fps: Double) -> String {
-        let totalFrames = Int(seconds * fps)
+        let totalFrames = frameNumber(at: seconds, fps: fps)
         let roundedFPS = Int(fps.rounded())
         guard roundedFPS > 0 else { return "00:00:00:00" }
 

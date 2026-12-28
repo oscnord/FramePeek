@@ -120,4 +120,11 @@ struct FormattingTests {
 
         #expect(getFileSizeBytes(for: link) == 5_000)
     }
+
+    @Test(arguments: [24.0, 30.0, 60.0])
+    func frameNumberIsRightAtTheStartOfEveryFrame(rate: Double) {
+        let nominalRate = Double(Float(rate * 1000 / 1001))
+        let wrong = (0..<200_000).filter { frameNumber(at: Double($0) * 1001 / (rate * 1000), fps: nominalRate) != $0 }
+        #expect(wrong.isEmpty)
+    }
 }
