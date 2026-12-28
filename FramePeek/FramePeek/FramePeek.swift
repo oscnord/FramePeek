@@ -10,6 +10,7 @@ struct FramePeek: View {
     /// Read once, since the edge would move when the ideal width changes
     @State private var inspectorIdealWidth = ColumnLayout.inspectorWidth
     @State private var isDropTargeted = false
+    @State private var isTimelineVisible = true
 
     @AppStorage("inspector.visible") private var isInspectorVisible = true
     @AppStorage("hasSeenWelcomeV1") private var hasSeenWelcome = false
@@ -79,7 +80,7 @@ struct FramePeek: View {
                 )
                 .transition(.opacity)
             } else {
-                FileAnalysisView(viewModel: viewModel)
+                FileAnalysisView(viewModel: viewModel, isTimelineVisible: $isTimelineVisible)
                     .id(id)
                     .transition(.opacity)
             }

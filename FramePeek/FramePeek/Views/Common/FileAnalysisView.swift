@@ -4,6 +4,7 @@ import FramePeekCore
 /// Everything the main window shows about an open file: a column of cards with the timeline floating on top
 struct FileAnalysisView: View {
     let viewModel: FramePeekViewModel
+    @Binding var isTimelineVisible: Bool
 
     @State private var floatingHeight: CGFloat = 0
 
@@ -29,7 +30,7 @@ struct FileAnalysisView: View {
         }
         .softTopScrollEdge()
         .overlay(alignment: .bottom) {
-            FloatingTimeline(viewModel: viewModel)
+            FloatingTimeline(viewModel: viewModel, isTimelineVisible: $isTimelineVisible)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { floatingHeight = $0 }
         }
     }
@@ -37,8 +38,7 @@ struct FileAnalysisView: View {
 
 private struct FloatingTimeline: View {
     @Bindable var viewModel: FramePeekViewModel
-
-    @State private var isTimelineVisible = true
+    @Binding var isTimelineVisible: Bool
 
     var body: some View {
         VStack(spacing: 0) {
