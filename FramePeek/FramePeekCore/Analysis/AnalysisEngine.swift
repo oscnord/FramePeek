@@ -1,4 +1,5 @@
 import AppKit
+import CryptoKit
 import AVFoundation
 
 // MARK: - Analysis Options
@@ -450,13 +451,15 @@ public actor AnalysisEngine {
             thumbnailSize: CGSize(width: options.thumbnailSize.dimension, height: options.thumbnailSize.dimension)
         )
 
+        // Files from different folders can share a name and an output directory
+        let pathHash = SHA256.hash(data: Data(asset.url.path.utf8)).prefix(4).map { String(format: "%02x", $0) }.joined()
         var outputs: [ThumbnailOutput] = []
         for await batch in images {
             for thumbnail in batch where outputs.count < options.thumbnailCount {
                 guard let tiff = thumbnail.image.tiffRepresentation,
                       let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) else { continue }
                 let index = outputs.count
-                let file = directory.appendingPathComponent("\(asset.url.lastPathComponent)-\(index + 1).png")
+                let file = directory.appendingPathComponent("\(asset.url.lastPathComponent)-\(pathHash)-\(index + 1).png")
                 try png.write(to: file)
                 outputs.append(ThumbnailOutput(time: thumbnail.time, index: index, path: file.path))
             }
