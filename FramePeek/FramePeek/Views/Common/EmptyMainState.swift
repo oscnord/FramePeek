@@ -187,19 +187,7 @@ private struct ShortcutItem: View {
         HStack(spacing: DesignSystem.Spacing.xs) {
             HStack(spacing: 1) {
                 ForEach(keys, id: \.self) { key in
-                    Text(key)
-                        .font(.system(size: DesignSystem.Typography.caption, weight: .medium, design: .rounded))
-                        .foregroundStyle(DesignSystem.Colors.Semantic.secondary)
-                        .padding(.horizontal, 5)
-                        .padding(.vertical, 2)
-                        .background {
-                            RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                .fill(Color(nsColor: .controlBackgroundColor).opacity(0.8))
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                        .strokeBorder(Color(nsColor: .separatorColor).opacity(0.6), lineWidth: 0.5)
-                                )
-                        }
+                    KeyCap(key: key)
                 }
             }
             

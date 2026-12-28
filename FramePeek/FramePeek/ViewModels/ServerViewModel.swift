@@ -159,16 +159,4 @@ public final class ServerViewModel {
         
         return json
     }
-    
-    // MARK: - Clipboard
-    
-    public func copyAPIKey() {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(apiKey, forType: .string)
-    }
-    
-    public func copyServerURL() {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(serverURL, forType: .string)
-    }
 }

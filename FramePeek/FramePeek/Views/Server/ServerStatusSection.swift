@@ -7,7 +7,7 @@ struct ServerStatusSection: View {
     let uptimeTimer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     var body: some View {
-        GroupBox {
+        ServerSection(title: "Server Status") {
             VStack(alignment: .leading, spacing: DesignSystem.Spacing.lg) {
                 HStack {
                     ColorDot(color: viewModel.isRunning ? Color.green : Color.secondary.opacity(0.5), size: 12)
@@ -35,10 +35,7 @@ struct ServerStatusSection: View {
                                 .foregroundStyle(.secondary)
                             Text(viewModel.serverURL)
                                 .font(.system(.body, design: .monospaced))
-                            Button("Copy URL", systemImage: "doc.on.doc", action: viewModel.copyServerURL)
-                                .labelStyle(.iconOnly)
-                                .buttonStyle(.plain)
-                                .help(String(localized: "Copy URL"))
+                            CopyButton(title: "Copy URL", text: viewModel.serverURL)
                         }
 
                         HStack(spacing: DesignSystem.Spacing.sm) {
@@ -84,20 +81,11 @@ struct ServerStatusSection: View {
                             .foregroundStyle(.secondary)
                         Text(String(repeating: "*", count: 8))
                             .font(.system(.body, design: .monospaced))
-                        Button("Copy API Key", systemImage: "doc.on.doc", action: viewModel.copyAPIKey)
-                            .labelStyle(.iconOnly)
-                            .buttonStyle(.plain)
-                            .help(String(localized: "Copy API Key"))
+                        CopyButton(title: "Copy API Key", text: viewModel.apiKey)
                     }
                     .font(.callout)
                 }
             }
-            .padding(.horizontal, DesignSystem.Padding.lg)
-            .padding(.vertical, DesignSystem.Padding.lg3)
-        } label: {
-            Text("Server Status")
-                .font(.headline)
-                .padding(.bottom, DesignSystem.Padding.xs)
         }
         .onReceive(uptimeTimer) { _ in
             if viewModel.isRunning {

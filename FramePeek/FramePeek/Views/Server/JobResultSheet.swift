@@ -33,8 +33,7 @@ struct JobResultSheet: View {
 
                 HStack {
                     Button("Copy to Clipboard") {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(json, forType: .string)
+                        NSPasteboard.general.copy(json)
                     }
 
                     Button("Save as JSON...") {

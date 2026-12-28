@@ -4,22 +4,14 @@ struct RequestLogSection: View {
     var viewModel: ServerViewModel
 
     var body: some View {
-        GroupBox {
+        ServerSection(title: "Request Log") {
             if viewModel.requestLog.isEmpty {
-                VStack(spacing: DesignSystem.Spacing.md) {
-                    Image(systemName: "list.bullet.rectangle")
-                        .font(.largeTitle)
-                        .foregroundStyle(.secondary)
-                    Text("No requests yet")
-                        .foregroundStyle(.secondary)
-                    if viewModel.isRunning {
-                        Text("Incoming API requests will appear here")
-                            .font(.caption)
-                            .foregroundStyle(.tertiary)
-                    }
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, DesignSystem.Padding.xl2)
+                EmptyState(
+                    icon: "list.bullet.rectangle",
+                    title: "No requests yet",
+                    hint: viewModel.isRunning ? "Incoming API requests will appear here" : nil
+                )
+                .padding(.vertical, DesignSystem.Padding.md)
             } else {
                 VStack(spacing: 0) {
                     HStack(spacing: 0) {
@@ -49,25 +41,11 @@ struct RequestLogSection: View {
                         }
                     }
                 }
-                .padding(.horizontal, DesignSystem.Padding.lg)
-                .padding(.vertical, DesignSystem.Padding.lg3)
             }
-        } label: {
-            HStack {
-                Text("Request Log")
-                    .font(.headline)
-
-                Spacer()
-
-                if !viewModel.requestLog.isEmpty {
-                    Button("Clear") {
-                        viewModel.clearRequestLog()
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(.secondary)
-                }
+        } accessory: {
+            if !viewModel.requestLog.isEmpty {
+                ClearButton(action: viewModel.clearRequestLog)
             }
-            .padding(.bottom, DesignSystem.Padding.xs)
         }
     }
 }

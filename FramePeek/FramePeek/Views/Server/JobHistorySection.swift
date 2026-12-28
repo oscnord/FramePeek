@@ -4,17 +4,10 @@ struct JobHistorySection: View {
     var viewModel: ServerViewModel
 
     var body: some View {
-        GroupBox {
+        ServerSection(title: "Job History") {
             if viewModel.completedJobs.isEmpty {
-                VStack(spacing: DesignSystem.Spacing.md) {
-                    Image(systemName: "clock.arrow.circlepath")
-                        .font(.largeTitle)
-                        .foregroundStyle(.secondary)
-                    Text("No job history")
-                        .foregroundStyle(.secondary)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, DesignSystem.Padding.xl2)
+                EmptyState(icon: "clock.arrow.circlepath", title: "No job history")
+                    .padding(.vertical, DesignSystem.Padding.md)
             } else {
                 VStack(spacing: 0) {
                     ForEach(viewModel.completedJobs) { job in
@@ -25,25 +18,11 @@ struct JobHistorySection: View {
                         }
                     }
                 }
-                .padding(.horizontal, DesignSystem.Padding.lg)
-                .padding(.vertical, DesignSystem.Padding.lg3)
             }
-        } label: {
-            HStack {
-                Text("Job History")
-                    .font(.headline)
-
-                Spacer()
-
-                if !viewModel.completedJobs.isEmpty {
-                    Button("Clear") {
-                        viewModel.clearHistory()
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(.secondary)
-                }
+        } accessory: {
+            if !viewModel.completedJobs.isEmpty {
+                ClearButton(action: viewModel.clearHistory)
             }
-            .padding(.bottom, DesignSystem.Padding.xs)
         }
     }
 }
