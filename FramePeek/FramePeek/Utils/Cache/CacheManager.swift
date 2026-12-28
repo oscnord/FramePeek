@@ -107,6 +107,7 @@ public final class CacheManager {
 
     /// Generate a unique cache key based on file path, modification date, size, and cache version
     public func cacheKey(for url: URL) async -> String? {
+        let url = url.resolvingSymlinksInPath()
         do {
             let resourceValues = try url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
             guard let modDate = resourceValues.contentModificationDate,

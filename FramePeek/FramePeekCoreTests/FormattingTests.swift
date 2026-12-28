@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import FramePeekCore
 
@@ -101,5 +102,16 @@ struct FormattingTests {
         #expect(isVerticalResolution(width: 1080, height: 1920) == true)
         #expect(isVerticalResolution(width: 1920, height: 1080) == false)
         #expect(isVerticalResolution(width: 1080, height: 1080) == false)
+    }
+
+    @Test func sizeOfALinkedFileIsTheSizeOfTheFile() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("file"), link = folder.appendingPathComponent("link")
+        try Data(count: 5_000).write(to: file)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: file)
+
+        #expect(getFileSizeBytes(for: link) == 5_000)
     }
 }
