@@ -242,4 +242,25 @@ struct HLSPlaylistParserTests {
         #expect(media.segments.first?.duration == 0)
         #expect(media.warnings.contains { $0.contains("EXTINF") })
     }
+
+    @Test func byteRangeWithoutOffset_continuesAfterThePreviousRange() throws {
+        let media = try mediaPlaylist("""
+        #EXTM3U
+        #EXTINF:6,
+        #EXT-X-BYTERANGE:1000@500
+        all.ts
+        #EXTINF:6,
+        #EXT-X-BYTERANGE:200
+        all.ts
+        #EXTINF:6,
+        #EXT-X-BYTERANGE:300
+        all.ts
+        """)
+        #expect(media.segments.map { $0.byteRange?.offset } == [500, 1500, 1700])
+    }
+
+    @Test func byteRangeThatOverflows_isRejected() {
+        #expect(HLSPlaylistParser.parseByteRange("\(Int.max)@1") == nil)
+        #expect(HLSPlaylistParser.parseByteRange("-5@1") == nil)
+    }
 }

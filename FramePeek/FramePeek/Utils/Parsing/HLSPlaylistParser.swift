@@ -181,6 +181,7 @@ public enum HLSPlaylistParser {
         var keys: [HLSKey] = []
         var segments: [HLSSegment] = []
 
+        var previousRange: (uri: String, end: Int)?
         var pendingDuration: Double?
         var pendingByteRange: HLSByteRange?
         var pendingDiscontinuity = false
@@ -231,10 +232,12 @@ public enum HLSPlaylistParser {
                 if pendingDuration == nil {
                     warnings.append("Segment URI \(line) has no preceding EXTINF")
                 }
+                let byteRange = pendingByteRange.flatMap { resolveByteRange($0, uri: line, after: previousRange) }
+                previousRange = byteRange.map { (line, ($0.offset ?? 0) + $0.length) }
                 segments.append(HLSSegment(
                     uri: line,
                     duration: pendingDuration ?? 0,
-                    byteRange: pendingByteRange,
+                    byteRange: byteRange,
                     discontinuityBefore: pendingDiscontinuity
                 ))
                 pendingDuration = nil
@@ -296,6 +299,19 @@ public enum HLSPlaylistParser {
         guard let first = parts.first, let length = Int(first) else { return nil }
         let offset = parts.count == 2 ? Int(parts[1]) : nil
         if parts.count == 2 && offset == nil { return nil }
+        guard length > 0, (0...(Int.max - length)).contains(offset ?? 0) else { return nil }
         return HLSByteRange(length: length, offset: offset)
+    }
+
+    /// A range without an offset continues where the previous range of the same
+    /// resource ended (RFC 8216 section 4.3.2.2)
+    private static func resolveByteRange(
+        _ range: HLSByteRange,
+        uri: String,
+        after previous: (uri: String, end: Int)?
+    ) -> HLSByteRange? {
+        guard range.offset == nil, let previous, previous.uri == uri else { return range }
+        guard previous.end <= Int.max - range.length else { return nil }
+        return HLSByteRange(length: range.length, offset: previous.end)
     }
 }
