@@ -8,6 +8,8 @@ import AppKit
 
 // MARK: - Audio Track Info
 
+let atmosCodecName = "Dolby Atmos (E-AC-3)"
+
 /// Information about a single audio track
 public struct AudioTrackInfo: Codable, Sendable {
     public let index: Int
@@ -18,7 +20,9 @@ public struct AudioTrackInfo: Codable, Sendable {
     public let sampleRateHz: Double
     public let bitrateKbps: Float?
     public let languageCode: String?
-    
+
+    public var hasAtmosObjects: Bool { codecDisplayName == atmosCodecName }
+
     public init(index: Int, codec: String, codecDisplayName: String, channels: Int,
                 channelLayout: String, sampleRateHz: Double, bitrateKbps: Float?, languageCode: String?) {
         self.index = index
@@ -34,7 +38,6 @@ public struct AudioTrackInfo: Codable, Sendable {
 
 // MARK: - Extended Video Info
 
-/// Comprehensive video file information
 private let standardFrameRates: [Double] = [24, 30, 48, 60, 120].flatMap { [$0, $0 / 1.001] } + [25, 50, 100]
 
 /// The timestamps of an MPEG stream are rounded, so its measured rate is slightly off
@@ -42,6 +45,7 @@ public func standardFrameRate(near rate: Double) -> Double? {
     standardFrameRates.first { abs(rate - $0) < $0 * 0.0005 }
 }
 
+/// Comprehensive video file information
 public struct ExtendedVideoInfo: Codable, Sendable {
     // File / Container
     public let fileName: String

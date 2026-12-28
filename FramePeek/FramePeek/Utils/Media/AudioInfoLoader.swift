@@ -16,6 +16,7 @@ public func loadAudioInfo(asset: AVAsset) async -> [AudioTrackInfo] {
         let index = idx + 1
 
         var codec = "Unknown"
+        var hasAtmosObjects = false
         var channels = 0
         var sampleRateHz: Double = 0
 
@@ -25,6 +26,7 @@ public func loadAudioInfo(asset: AVAsset) async -> [AudioTrackInfo] {
         if let formatDesc = loaded?.0.first {
             let codecFourCC = CMFormatDescriptionGetMediaSubType(formatDesc)
             codec = fourCCToString(codecFourCC)
+            hasAtmosObjects = formatDesc.hasAtmosObjects
 
             // Check if it's an audio format description by trying to get the stream basic description
             if let asbdPtr = CMAudioFormatDescriptionGetStreamBasicDescription(formatDesc as CMAudioFormatDescription) {
@@ -43,7 +45,7 @@ public func loadAudioInfo(asset: AVAsset) async -> [AudioTrackInfo] {
             AudioTrackInfo(
                 index: index,
                 codec: codec,
-                codecDisplayName: audioCodecName(codec),
+                codecDisplayName: hasAtmosObjects ? atmosCodecName : audioCodecName(codec),
                 channels: channels,
                 channelLayout: channelLayoutDescription(channels: channels),
                 sampleRateHz: sampleRateHz,
