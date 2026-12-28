@@ -225,6 +225,7 @@ struct VideoPlayerView: View {
         player = nil
         playerURL = nil
         manager.precisePlaybackTime = 0
+        manager.currentPlaybackTime = nil
         duration = 0
     }
 }
