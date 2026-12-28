@@ -156,9 +156,7 @@ struct ServerSidebarButton: View {
                         .font(.system(size: 14))
 
                     // Status dot
-                    Circle()
-                        .fill(isRunning ? Color.green : Color.secondary.opacity(0.5))
-                        .frame(width: 6, height: 6)
+                    ColorDot(color: isRunning ? Color.green : Color.secondary.opacity(0.5), size: 6)
                         .offset(x: 2, y: -2)
                 }
 

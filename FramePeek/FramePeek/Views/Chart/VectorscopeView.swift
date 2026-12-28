@@ -8,7 +8,6 @@ struct VectorscopeView: View {
     let showReferenceBoxes: Bool
     let size: CGFloat
 
-    @State private var showInfoPopover: Bool = false
 
     init(
         vectorscopeData: VectorscopeData?,
@@ -47,50 +46,18 @@ struct VectorscopeView: View {
                 .font(.subheadline)
                 .fontWeight(.medium)
             
-            Button {
-                showInfoPopover.toggle()
-            } label: {
-                Image(systemName: "info.circle")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+            InfoButton {
+                InfoText(title: "Vectorscope", width: 280) {
+                    InfoTopic("Color Wheel", "Shows color distribution. Distance from center = saturation, angle = hue. Primary (R, G, B) and secondary (C, M, Y) colors are marked.")
+                    InfoTopic("Usage", "Check color balance and saturation. Oversaturated colors extend beyond the outer circle. Neutral images cluster at center.")
+                }
             }
-            .buttonStyle(.plain)
-            .popover(isPresented: $showInfoPopover, arrowEdge: .top) {
-                vectorscopeInfoContent
-            }
+            .padding(-DesignSystem.Padding.xs)
             
             Spacer()
         }
     }
-    
-    private var vectorscopeInfoContent: some View {
-        VStack(alignment: .leading, spacing: DesignSystem.Spacing.md) {
-            Text("Vectorscope")
-                .font(.headline)
-            
-            VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
-                Text("Color Wheel")
-                    .font(.subheadline)
-                    .fontWeight(.medium)
-                Text("Shows color distribution. Distance from center = saturation, angle = hue. Primary (R, G, B) and secondary (C, M, Y) colors are marked.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                
-                Text("Usage")
-                    .font(.subheadline)
-                    .fontWeight(.medium)
-                    .padding(.top, DesignSystem.Padding.xs)
-                Text("Check color balance and saturation. Oversaturated colors extend beyond the outer circle. Neutral images cluster at center.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .padding(DesignSystem.Padding.lg)
-        .frame(width: 280, alignment: .leading)
-    }
-    
+
     private var emptyStateView: some View {
         VStack {
             Image(systemName: "target")

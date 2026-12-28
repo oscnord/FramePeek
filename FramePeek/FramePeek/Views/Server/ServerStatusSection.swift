@@ -10,9 +10,7 @@ struct ServerStatusSection: View {
         GroupBox {
             VStack(alignment: .leading, spacing: DesignSystem.Spacing.lg) {
                 HStack {
-                    Circle()
-                        .fill(viewModel.isRunning ? Color.green : Color.secondary.opacity(0.5))
-                        .frame(width: 12, height: 12)
+                    ColorDot(color: viewModel.isRunning ? Color.green : Color.secondary.opacity(0.5), size: 12)
 
                     Text(viewModel.isRunning ? "Server Running" : "Server Offline")
                         .font(.headline)

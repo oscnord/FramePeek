@@ -16,9 +16,7 @@ struct SyncStatusIndicator: View {
     var body: some View {
         HStack(spacing: DesignSystem.Spacing.sm) {
             // Status dot
-            Circle()
-                .fill(statusColor)
-                .frame(width: 8, height: 8)
+            ColorDot(color: statusColor)
 
             // Offset or status text
             if showLabel {

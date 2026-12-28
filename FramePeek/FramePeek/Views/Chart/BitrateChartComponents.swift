@@ -38,7 +38,6 @@ struct StatPill: View {
 struct ChartHeaderRow: View {
     var viewModel: FramePeekViewModel
     @Binding var visibleTimeRange: ClosedRange<Double>?
-    @State private var showingLegend = false
 
     var body: some View {
         HStack {
@@ -47,19 +46,9 @@ struct ChartHeaderRow: View {
                     .font(.subheadline)
                     .fontWeight(.semibold)
                 
-                // Info button with legend popover
-                Button {
-                    showingLegend.toggle()
-                } label: {
-                    Image(systemName: "info.circle")
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
-                }
-                .buttonStyle(.plain)
-                .help(String(localized: "Show tooltip legend"))
-                .popover(isPresented: $showingLegend, arrowEdge: .bottom) {
-                    TooltipLegendPopover()
-                }
+                InfoButton(arrowEdge: .bottom) { TooltipLegendPopover() }
+                    .padding(-DesignSystem.Padding.xs)
+                    .help(String(localized: "Show tooltip legend"))
             }
 
             Spacer()
@@ -121,19 +110,19 @@ struct TooltipLegendPopover: View {
             // Frame types explanation
             VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
                 HStack(spacing: DesignSystem.Spacing.md) {
-                    frameTypeBadge("I", color: DesignSystem.Colors.FrameType.i)
+                    FrameTypeBadge(frameType: .i, style: .soft).frame(width: 20)
                     Text("Keyframe (full image)")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
                 HStack(spacing: DesignSystem.Spacing.md) {
-                    frameTypeBadge("P", color: DesignSystem.Colors.FrameType.p)
+                    FrameTypeBadge(frameType: .p, style: .soft).frame(width: 20)
                     Text("Predicted frame (from previous)")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
                 HStack(spacing: DesignSystem.Spacing.md) {
-                    frameTypeBadge("B", color: DesignSystem.Colors.FrameType.b)
+                    FrameTypeBadge(frameType: .b, style: .soft).frame(width: 20)
                     Text("Bidirectional frame")
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -195,21 +184,7 @@ struct TooltipLegendPopover: View {
             }
         }
     }
-    
-    @ViewBuilder
-    private func frameTypeBadge(_ type: String, color: Color) -> some View {
-        Text(type)
-            .font(.caption2)
-            .fontWeight(.semibold)
-            .foregroundStyle(color)
-            .padding(.horizontal, 4)
-            .padding(.vertical, 1)
-            .background(
-                Capsule()
-                    .fill(color.opacity(0.2))
-            )
-            .frame(width: 20)
-    }
+
 }
 
 struct KeyframeLoadingView: View {

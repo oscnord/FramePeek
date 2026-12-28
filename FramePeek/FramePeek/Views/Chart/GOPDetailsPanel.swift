@@ -125,7 +125,7 @@ struct GOPDetailsPanel: View {
     private func frameRow(frame: FrameInfo, index: Int, total: Int) -> some View {
         HStack(spacing: DesignSystem.Spacing.sm) {
             // Frame type badge
-            frameTypeBadge(type: frame.type)
+            FrameTypeBadge(frameType: frame.type, style: .solid)
 
             // Frame info
             VStack(alignment: .leading, spacing: 2) {
@@ -152,34 +152,6 @@ struct GOPDetailsPanel: View {
         .padding(.horizontal, DesignSystem.Padding.sm)
         .padding(.vertical, DesignSystem.Padding.xs)
         .tile(radius: DesignSystem.CornerRadius.small)
-    }
-
-    @ViewBuilder
-    private func frameTypeBadge(type: FrameType) -> some View {
-        let (color, label) = frameTypeInfo(type: type)
-
-        Text(label)
-            .font(.system(size: 10, weight: .bold, design: .rounded))
-            .foregroundStyle(.white)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2)
-            .background(
-                Capsule()
-                    .fill(color)
-            )
-    }
-
-    private func frameTypeInfo(type: FrameType) -> (Color, String) {
-        switch type {
-        case .i:
-            return (DesignSystem.Colors.FrameType.i, "I")
-        case .p:
-            return (DesignSystem.Colors.FrameType.p, "P")
-        case .b:
-            return (DesignSystem.Colors.FrameType.b, "B")
-        case .unknown:
-            return (.gray, "?")
-        }
     }
 
     private func formatTime(_ seconds: Double) -> String {

@@ -253,40 +253,38 @@ struct ColorAnalysisView: View {
                 GridItem(.flexible()),
                 GridItem(.flexible())
             ], spacing: DesignSystem.Spacing.md) {
-                ColorSummaryItem(
-                    label: String(localized: "Luminance"),
+                MetricTile(
+                    title: String(localized: "Luminance"),
                     value: String(format: "%.1f%%", stats.luminanceAvg * 100),
-                    icon: "sun.max",
-                    detail: String(format: String(localized: "%.0f%% - %.0f%%"), stats.luminanceMin * 100, stats.luminanceMax * 100)
+                    detail: String(format: String(localized: "%.0f%% - %.0f%%"), stats.luminanceMin * 100, stats.luminanceMax * 100),
+                    icon: "sun.max"
                 )
                 
-                ColorSummaryItem(
-                    label: String(localized: "Contrast"),
+                MetricTile(
+                    title: String(localized: "Contrast"),
                     value: formatContrastRatio(stats.contrastRatio),
-                    icon: "circle.lefthalf.filled",
-                    detail: nil
+                    icon: "circle.lefthalf.filled"
                 )
                 
-                ColorSummaryItem(
-                    label: String(localized: "Saturation"),
+                MetricTile(
+                    title: String(localized: "Saturation"),
                     value: String(format: "%.0f%%", stats.saturationAvg * 100),
-                    icon: "paintpalette",
-                    detail: nil
+                    icon: "paintpalette"
                 )
                 
                 if let cctAvg = stats.cctAvg, !isHDRContent {
-                    ColorSummaryItem(
-                        label: String(localized: "CCT"),
+                    MetricTile(
+                        title: String(localized: "CCT"),
                         value: String(format: "%.0f K", cctAvg),
-                        icon: "thermometer",
-                        detail: cctDescription(cctAvg)
+                        detail: cctDescription(cctAvg),
+                        icon: "thermometer"
                     )
                 } else {
-                    ColorSummaryItem(
-                        label: String(localized: "CCT"),
+                    MetricTile(
+                        title: String(localized: "CCT"),
                         value: isHDRContent ? "N/A" : "-",
-                        icon: "thermometer",
-                        detail: isHDRContent ? String(localized: "HDR") : nil
+                        detail: isHDRContent ? String(localized: "HDR") : nil,
+                        icon: "thermometer"
                     )
                 }
             }
@@ -494,50 +492,3 @@ private struct ScopesSectionView: View {
         .frame(height: 150)
     }
 }
-
-// MARK: - Color Summary Item with Detail
-
-struct ColorSummaryItem: View {
-    let label: String
-    let value: String
-    let icon: String
-    let detail: String?
-
-    init(label: String, value: String, icon: String, detail: String? = nil) {
-        self.label = label
-        self.value = value
-        self.icon = icon
-        self.detail = detail
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: DesignSystem.Spacing.xs) {
-                Image(systemName: icon)
-                    .font(.caption2)
-                    .foregroundStyle(DesignSystem.Colors.Semantic.secondary)
-                Text(label)
-                    .font(.caption2)
-                    .foregroundStyle(DesignSystem.Colors.Semantic.secondary)
-            }
-
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(value)
-                    .font(.system(.body, design: .monospaced))
-                    .fontWeight(.medium)
-                    .foregroundStyle(.primary)
-                if let detail = detail {
-                    Text(detail)
-                        .font(.caption2)
-                        .foregroundStyle(DesignSystem.Colors.Semantic.secondary)
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(DesignSystem.Padding.sm)
-        .tile()
-    }
-}
-
-// MARK: - Skeleton View
-

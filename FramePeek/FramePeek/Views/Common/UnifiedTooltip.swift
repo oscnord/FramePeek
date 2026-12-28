@@ -133,16 +133,7 @@ struct UnifiedTooltip: View {
                 .fontWeight(.medium)
             
             if let frameType = frameType {
-                Text(frameType.rawValue.uppercased())
-                    .font(.caption2)
-                    .fontWeight(.semibold)
-                    .foregroundStyle(colorForFrameType(frameType))
-                    .padding(.horizontal, 4)
-                    .padding(.vertical, 1)
-                    .background(
-                        Capsule()
-                            .fill(colorForFrameType(frameType).opacity(0.2))
-                    )
+                FrameTypeBadge(frameType: frameType, style: .soft)
             }
             
             if let count = frameCount {
@@ -263,15 +254,7 @@ struct UnifiedTooltip: View {
             return String(format: "+%.1fs", seconds)
         }
     }
-    
-    private func colorForFrameType(_ type: FrameType) -> Color {
-        switch type {
-        case .i: return DesignSystem.Colors.FrameType.i
-        case .p: return DesignSystem.Colors.FrameType.p
-        case .b: return DesignSystem.Colors.FrameType.b
-        case .unknown: return .secondary
-        }
-    }
+
 }
 
 // MARK: - Preview

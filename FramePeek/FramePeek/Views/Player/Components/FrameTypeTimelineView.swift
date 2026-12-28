@@ -24,15 +24,6 @@ struct FrameTypeStrip: View {
 }
 
 extension FrameType {
-    var color: Color {
-        switch self {
-        case .i: DesignSystem.Colors.FrameType.i
-        case .p: DesignSystem.Colors.FrameType.p
-        case .b: DesignSystem.Colors.FrameType.b
-        case .unknown: DesignSystem.Colors.FrameType.unknown
-        }
-    }
-
     fileprivate var barHeight: CGFloat {
         switch self {
         case .i: 1
@@ -116,7 +107,7 @@ struct FrameTypeLegend: View {
 
     private func item(_ type: FrameType, _ label: String) -> some View {
         HStack(spacing: 3) {
-            Circle().fill(type.color).frame(width: 6, height: 6)
+            ColorDot(color: type.color, size: 6)
             Text(label).font(.system(size: 9, weight: .medium)).foregroundStyle(.secondary)
         }
     }

@@ -17,7 +17,7 @@ private enum HeatmapConfig {
 
 // MARK: - GOP Duration Category
 
-private enum GOPDurationCategory {
+enum GOPDurationCategory {
     case consistent    // Within 10% of average
     case slightlyLong  // 10-30% longer
     case slightlyShort // 10-30% shorter
@@ -407,7 +407,7 @@ struct GOPHeatmapView: View {
                 p.move(to: CGPoint(x: x + 1, y: y))
                 p.addLine(to: CGPoint(x: x + 1, y: y + barHeight))
             }
-            context.stroke(iFrameLine, with: .color(FrameTypeColors.i.opacity(0.9)), lineWidth: 2)
+            context.stroke(iFrameLine, with: .color(DesignSystem.Colors.FrameType.i.opacity(0.9)), lineWidth: 2)
 
             // Frame count label (only if enough space)
             if w > 20 && !gop.isAggregated {
@@ -457,7 +457,7 @@ struct GOPHeatmapView: View {
             if gop.iFrameRatio > 0 {
                 let w = totalWidth * CGFloat(gop.iFrameRatio)
                 let rect = CGRect(x: currentX, y: 0, width: max(1, w), height: height)
-                context.fill(Path(rect), with: .color(FrameTypeColors.i))
+                context.fill(Path(rect), with: .color(DesignSystem.Colors.FrameType.i))
                 currentX += w
             }
 
@@ -465,7 +465,7 @@ struct GOPHeatmapView: View {
             if gop.pFrameRatio > 0 {
                 let w = totalWidth * CGFloat(gop.pFrameRatio)
                 let rect = CGRect(x: currentX, y: 0, width: max(1, w), height: height)
-                context.fill(Path(rect), with: .color(FrameTypeColors.p))
+                context.fill(Path(rect), with: .color(DesignSystem.Colors.FrameType.p))
                 currentX += w
             }
 
@@ -473,7 +473,7 @@ struct GOPHeatmapView: View {
             if gop.bFrameRatio > 0 {
                 let w = totalWidth * CGFloat(gop.bFrameRatio)
                 let rect = CGRect(x: currentX, y: 0, width: max(1, w), height: height)
-                context.fill(Path(rect), with: .color(FrameTypeColors.b))
+                context.fill(Path(rect), with: .color(DesignSystem.Colors.FrameType.b))
             }
         }
     }
@@ -572,9 +572,9 @@ struct GOPHeatmapView: View {
             // Frame types (if available)
             if gop.hasFrameTypes {
                 HStack(spacing: 8) {
-                    frameTypeLabel("I", ratio: gop.iFrameRatio, color: FrameTypeColors.i)
-                    frameTypeLabel("P", ratio: gop.pFrameRatio, color: FrameTypeColors.p)
-                    frameTypeLabel("B", ratio: gop.bFrameRatio, color: FrameTypeColors.b)
+                    frameTypeLabel(.i, ratio: gop.iFrameRatio)
+                    frameTypeLabel(.p, ratio: gop.pFrameRatio)
+                    frameTypeLabel(.b, ratio: gop.bFrameRatio)
                 }
                 .font(.caption2)
             }
@@ -630,10 +630,10 @@ struct GOPHeatmapView: View {
         return String(format: "%d:%02d.%03d", minutes, secs, ms)
     }
 
-    private func frameTypeLabel(_ type: String, ratio: Double, color: Color) -> some View {
+    private func frameTypeLabel(_ type: FrameType, ratio: Double) -> some View {
         HStack(spacing: 2) {
-            Circle().fill(color).frame(width: 6, height: 6)
-            Text("\(type): \(Int(ratio * 100))%")
+            ColorDot(color: type.color, size: 6)
+            Text("\(type.rawValue): \(Int(ratio * 100))%")
         }
     }
 
@@ -850,10 +850,6 @@ private struct GOPTimeAxisView: View, Equatable {
         }
     }
 }
-
-// MARK: - Frame Type Colors
-
-private typealias FrameTypeColors = DesignSystem.Colors.FrameType
 
 // MARK: - Data Preparation
 

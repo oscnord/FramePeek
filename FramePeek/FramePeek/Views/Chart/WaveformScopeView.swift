@@ -9,7 +9,6 @@ struct WaveformScopeView: View {
     let isHDR: Bool
     let height: CGFloat
 
-    @State private var showInfoPopover: Bool = false
     
     init(
         waveformData: WaveformData?,
@@ -47,61 +46,21 @@ struct WaveformScopeView: View {
                 .font(.subheadline)
                 .fontWeight(.medium)
             
-            Button {
-                showInfoPopover.toggle()
-            } label: {
-                Image(systemName: "info.circle")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+            InfoButton {
+                InfoText(title: "Waveform Scope", width: 280) {
+                    InfoTopic("X-Axis", "Horizontal position in the frame, from left to right edge.")
+                    InfoTopic("Y-Axis", "Brightness levels. 0% is black, 100% is peak white. Values above 100 IRE indicate super-whites.")
+                    InfoTopic("Usage", "Check exposure and broadcast-safe limits. Clipping appears as flat lines at top or bottom.")
+                }
             }
-            .buttonStyle(.plain)
-            .popover(isPresented: $showInfoPopover, arrowEdge: .top) {
-                waveformInfoContent
-            }
+            .padding(-DesignSystem.Padding.xs)
             
             Spacer()
 
             scaleLabel
         }
     }
-    
-    private var waveformInfoContent: some View {
-        VStack(alignment: .leading, spacing: DesignSystem.Spacing.md) {
-            Text("Waveform Scope")
-                .font(.headline)
-            
-            VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
-                Text("X-Axis")
-                    .font(.subheadline)
-                    .fontWeight(.medium)
-                Text("Horizontal position in the frame, from left to right edge.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                
-                Text("Y-Axis")
-                    .font(.subheadline)
-                    .fontWeight(.medium)
-                    .padding(.top, DesignSystem.Padding.xs)
-                Text("Brightness levels. 0% is black, 100% is peak white. Values above 100 IRE indicate super-whites.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                
-                Text("Usage")
-                    .font(.subheadline)
-                    .fontWeight(.medium)
-                    .padding(.top, DesignSystem.Padding.xs)
-                Text("Check exposure and broadcast-safe limits. Clipping appears as flat lines at top or bottom.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .padding(DesignSystem.Padding.lg)
-        .frame(width: 280, alignment: .leading)
-    }
-    
+
     private var scaleLabel: some View {
         Text(scale.displayName)
             .font(.caption2)

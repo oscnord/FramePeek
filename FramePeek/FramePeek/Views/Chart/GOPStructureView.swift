@@ -3,7 +3,6 @@ import FramePeekCore
 
 struct GOPStructureView: View {
     var viewModel: FramePeekViewModel
-    @State private var showGOPInfoPopover = false
     @State private var selectedRangeStart: Double = 0
     @State private var selectedRangeEnd: Double = 60
     @State private var showRangePicker = false
@@ -121,19 +120,7 @@ struct GOPStructureView: View {
                             .font(.headline)
                             .unredacted()
 
-                        Button {
-                            showGOPInfoPopover.toggle()
-                        } label: {
-                            Image(systemName: "info.circle")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .padding(DesignSystem.Padding.xs)
-                        }
-                        .buttonStyle(.plain)
-                        .unredacted()
-                        .popover(isPresented: $showGOPInfoPopover, arrowEdge: .top) {
-                            gopInfoPopoverContent
-                        }
+                        InfoButton { infoText }
                     }
 
                     VStack(alignment: .leading, spacing: 4) {
@@ -184,13 +171,13 @@ struct GOPStructureView: View {
                 }
                 
                 // GOP duration legend
-                ColorLegendView(preset: .gopDuration, showTitle: true, compact: false)
+                ColorLegend.gopDuration
                 
                 // Frame type legend (if frame types are available)
                 if hasFrameTypes {
                     Divider()
                         .frame(height: 12)
-                    ColorLegendView(preset: .frameTypes, showTitle: true, compact: false)
+                    ColorLegend.frameTypes
                 }
                 
                 Spacer()
@@ -350,77 +337,19 @@ struct GOPStructureView: View {
 
     // MARK: - Info Popover
 
-    private var gopInfoPopoverContent: some View {
-        VStack(alignment: .leading, spacing: DesignSystem.Spacing.md) {
-            Text("GOP Structure")
-                .font(.headline)
-                .fontWeight(.semibold)
-
-        VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
-                Text("What is a GOP?")
-                .font(.subheadline)
-                    .fontWeight(.medium)
-                Text("A Group of Pictures (GOP) is a sequence of video frames between two I-frames (keyframes). The GOP structure determines how frames are encoded and affects video quality, file size, and seeking performance.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-
-                Text("Frame Types")
-                    .font(.subheadline)
-                    .fontWeight(.medium)
-                    .padding(.top, DesignSystem.Padding.xs)
-                VStack(alignment: .leading, spacing: 4) {
-                    frameTypeExplanation(type: .i, color: DesignSystem.Colors.FrameType.i, description: "Keyframes that can be decoded independently. They mark the start of each GOP and are essential for seeking.")
-                    frameTypeExplanation(type: .p, color: DesignSystem.Colors.FrameType.p, description: "Frames that reference the previous I or P-frame. More efficient than I-frames but require previous frames to decode.")
-                    frameTypeExplanation(type: .b, color: DesignSystem.Colors.FrameType.b, description: "Frames that reference both previous and future frames. Most efficient compression but require buffering.")
-                }
-
-                Text("Pattern Types")
-                    .font(.subheadline)
-                    .fontWeight(.medium)
-                    .padding(.top, DesignSystem.Padding.xs)
-                VStack(alignment: .leading, spacing: 4) {
-                    patternExplanation(label: "Fixed", color: .green, description: "GOPs have consistent duration, indicating predictable encoding.")
-                    patternExplanation(label: "Variable", color: .orange, description: "GOP durations vary moderately, common in adaptive encoding.")
-                    patternExplanation(label: "Irregular", color: .red, description: "GOP durations vary significantly, may indicate encoding issues.")
-                }
+    private var infoText: some View {
+        InfoText(title: "GOP Structure", width: 360) {
+            InfoTopic("What is a GOP?", "A Group of Pictures (GOP) is a sequence of video frames between two I-frames (keyframes). The GOP structure determines how frames are encoded and affects video quality, file size, and seeking performance.")
+            InfoTopic(title: "Frame Types") {
+                InfoColor(color: DesignSystem.Colors.FrameType.i, name: "I-frames", text: "Keyframes that can be decoded independently. They mark the start of each GOP and are essential for seeking.")
+                InfoColor(color: DesignSystem.Colors.FrameType.p, name: "P-frames", text: "Frames that reference the previous I or P-frame. More efficient than I-frames but require previous frames to decode.")
+                InfoColor(color: DesignSystem.Colors.FrameType.b, name: "B-frames", text: "Frames that reference both previous and future frames. Most efficient compression but require buffering.")
+            }
+            InfoTopic(title: "Pattern Types") {
+                InfoColor(color: .green, name: "Fixed", text: "GOPs have consistent duration, indicating predictable encoding.")
+                InfoColor(color: .orange, name: "Variable", text: "GOP durations vary moderately, common in adaptive encoding.")
+                InfoColor(color: .red, name: "Irregular", text: "GOP durations vary significantly, may indicate encoding issues.")
             }
         }
-        .padding(DesignSystem.Padding.lg)
-        .frame(width: 360, alignment: .leading)
-    }
-
-    @ViewBuilder
-    private func frameTypeExplanation(type: FrameType, color: Color, description: String) -> some View {
-        HStack(spacing: 6) {
-            Circle()
-                .fill(color)
-                .frame(width: 8, height: 8)
-            Text("\(type.rawValue)-frames")
-                .font(.caption)
-                .fontWeight(.medium)
-        }
-        Text(description)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.leading, 18)
-    }
-
-    @ViewBuilder
-    private func patternExplanation(label: String, color: Color, description: String) -> some View {
-                    HStack(spacing: 6) {
-            Circle()
-                .fill(color)
-                .frame(width: 8, height: 8)
-            Text(label)
-                            .font(.caption)
-                            .fontWeight(.medium)
-                        }
-        Text(description)
-            .font(.caption)
-                    .foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.leading, 18)
     }
 }

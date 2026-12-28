@@ -5,7 +5,6 @@ import FramePeekCore
 struct SyncAnalysisView: View {
     @Environment(\.openWindow) private var openWindow
     var viewModel: FramePeekViewModel
-    @State private var showFrameIntervalInfoPopover = false
 
     private var timing: FrameTiming? { viewModel.frameTiming }
 
@@ -72,7 +71,7 @@ struct SyncAnalysisView: View {
             Spacer()
             if viewModel.syncAnalysisResult != nil || viewModel.isAnalyzingSync {
                 // Keeps its place while loading, so that the text beside it does not wrap later
-                syncStatusBadge(viewModel.syncAnalysisResult?.overallSyncStatus ?? .inSync)
+                statusBadge(viewModel.syncAnalysisResult?.overallSyncStatus ?? .inSync)
                     .opacity(viewModel.syncAnalysisResult == nil ? 0 : 1)
                     .accessibilityHidden(viewModel.syncAnalysisResult == nil)
             }
@@ -105,43 +104,22 @@ struct SyncAnalysisView: View {
         .padding(.bottom, DesignSystem.Padding.lg)
     }
 
-    @ViewBuilder
-    private func syncStatusBadge(_ status: SyncStatus) -> some View {
-        let (color, icon) = statusAppearance(status)
-        HStack(spacing: 4) {
-            Image(systemName: icon)
-                .font(.caption2)
-            Text(status.displayName)
-                .font(.caption)
-                .fontWeight(.medium)
-        }
-        .foregroundStyle(color)
-        .padding(.horizontal, 8)
-        .padding(.vertical, 4)
-        .background(color.opacity(0.15))
-        .clipShape(Capsule())
-        .overlay(
-            Capsule()
-                .strokeBorder(color.opacity(0.4), lineWidth: DesignSystem.Borders.thin)
-        )
-    }
-
-    private func statusAppearance(_ status: SyncStatus) -> (Color, String) {
+    private func statusBadge(_ status: SyncStatus) -> Badge {
         switch status {
         case .inSync:
-            return (.green, "checkmark.circle.fill")
+            return Badge(title: status.displayName, icon: "checkmark.circle.fill", color: .green)
         case .minorOffset:
-            return (.yellow, "exclamationmark.circle.fill")
+            return Badge(title: status.displayName, icon: "exclamationmark.circle.fill", color: .yellow)
         case .significantOffset:
-            return (.orange, "exclamationmark.triangle.fill")
+            return Badge(title: status.displayName, icon: "exclamationmark.triangle.fill", color: .orange)
         case .durationMismatch:
-            return (.red, "clock.badge.exclamationmark.fill")
+            return Badge(title: status.displayName, icon: "clock.badge.exclamationmark.fill", color: .red)
         case .noAudio:
-            return (.secondary, "speaker.slash.fill")
+            return Badge(title: status.displayName, icon: "speaker.slash.fill", color: .secondary)
         case .noVideo:
-            return (.secondary, "video.slash.fill")
+            return Badge(title: status.displayName, icon: "video.slash.fill", color: .secondary)
         case .analysisError:
-            return (.red, "xmark.circle.fill")
+            return Badge(title: status.displayName, icon: "xmark.circle.fill", color: .red)
         }
     }
 
@@ -160,27 +138,45 @@ struct SyncAnalysisView: View {
                     .foregroundStyle(DesignSystem.Colors.Semantic.secondary)
                     .padding(.vertical, DesignSystem.Padding.sm)
             } else if result.audioTracks.count == 1, let track = result.audioTracks.first {
-            HStack(spacing: DesignSystem.Spacing.md) {
-                primaryMetricCard(
-                    title: "A/V Sync Offset",
+                HStack(spacing: DesignSystem.Spacing.md) {
+                    MetricTile(
+                        title: "A/V Sync Offset",
                         value: String(format: "%.1f ms", track.syncOffsetMs),
-                        subtitle: track.syncOffsetMs > 0 ? "audio ahead" : (track.syncOffsetMs < 0 ? "video ahead" : "in sync"),
-                        isHighlighted: abs(track.syncOffsetMs) > 40,
-                        icon: abs(track.syncOffsetMs) > 40 ? "exclamationmark.triangle.fill" : "checkmark.circle.fill"
-                )
+                        detail: offsetDirection(track),
+                        icon: isOffsetLarge(track) ? "exclamationmark.triangle.fill" : "checkmark.circle.fill",
+                        iconColor: metricIconColor(isWarning: isOffsetLarge(track)),
+                        isWarning: isOffsetLarge(track),
+                        size: .large
+                    )
 
-                primaryMetricCard(
-                    title: "Duration Δ",
+                    MetricTile(
+                        title: "Duration Δ",
                         value: String(format: "%.1f ms", track.durationDifferenceMs),
-                        subtitle: abs(track.durationDifferenceMs) < 1 ? "identical" : nil,
-                        isHighlighted: abs(track.durationDifferenceMs) > 100,
-                        icon: abs(track.durationDifferenceMs) > 100 ? "clock.badge.exclamationmark.fill" : "checkmark.circle.fill"
+                        detail: abs(track.durationDifferenceMs) < 1 ? "identical" : nil,
+                        icon: isDurationOff(track) ? "clock.badge.exclamationmark.fill" : "checkmark.circle.fill",
+                        iconColor: metricIconColor(isWarning: isDurationOff(track)),
+                        isWarning: isDurationOff(track),
+                        size: .large
                     )
                 }
             } else {
                 compactTracksView(result)
             }
         }
+    }
+
+    private func offsetDirection(_ track: AudioTrackSyncInfo) -> String {
+        if track.syncOffsetMs == 0 { return "in sync" }
+        return track.syncOffsetMs > 0 ? "audio ahead" : "video ahead"
+    }
+
+    private func isOffsetLarge(_ track: AudioTrackSyncInfo) -> Bool { abs(track.syncOffsetMs) > 40 }
+
+    private func isDurationOff(_ track: AudioTrackSyncInfo) -> Bool { abs(track.durationDifferenceMs) > 100 }
+
+    private func metricIconColor(isWarning: Bool) -> Color {
+        if viewModel.isAnalyzingSync { return .secondary }
+        return isWarning ? .orange : .green
     }
 
     @ViewBuilder
@@ -215,14 +211,14 @@ struct SyncAnalysisView: View {
                 compactMetric(
                     label: "Offset",
                     value: String(format: "%.1f ms", track.syncOffsetMs),
-                    subtitle: track.syncOffsetMs > 0 ? "audio ahead" : (track.syncOffsetMs < 0 ? "video ahead" : "in sync"),
-                    isHighlighted: abs(track.syncOffsetMs) > 40
+                    subtitle: offsetDirection(track),
+                    isHighlighted: isOffsetLarge(track)
                 )
 
                 compactMetric(
                     label: "Duration Δ",
                     value: String(format: "%.1f ms", track.durationDifferenceMs),
-                    isHighlighted: abs(track.durationDifferenceMs) > 100
+                    isHighlighted: isDurationOff(track)
                 )
             }
         }
@@ -273,95 +269,26 @@ struct SyncAnalysisView: View {
                 GridItem(.flexible()),
                 GridItem(.flexible())
             ], spacing: DesignSystem.Spacing.md) {
-                metricCard(
+                MetricTile(
                     title: "Frame Rate",
                     value: frameRateInfo,
-                    subtitle: frameRateMode,
-                    isHighlighted: viewModel.syncAnalysisResult?.isVariableFrameRate ?? false
+                    detail: frameRateMode,
+                    isWarning: viewModel.syncAnalysisResult?.isVariableFrameRate ?? false
                 )
 
-                metricCard(
-                    title: "Video Duration",
-                    value: formatDuration(result.videoDuration)
-                )
+                MetricTile(title: "Video Duration", value: formatDuration(result.videoDuration))
 
                 if result.audioTracks.count == 1, let track = result.audioTracks.first {
-                metricCard(
-                    title: "Audio Duration",
-                        value: formatDuration(track.audioDuration)
-                    )
+                    MetricTile(title: "Audio Duration", value: formatDuration(track.audioDuration))
                 } else {
-                    metricCard(
-                        title: "Audio Tracks",
-                        value: "\(result.audioTracks.count)"
-                    )
+                    MetricTile(title: "Audio Tracks", value: "\(result.audioTracks.count)")
                 }
 
-                metricCard(
-                    title: "Frames Analyzed",
-                    value: "\(result.videoFrameCount.formatted())"
-                )
+                MetricTile(title: "Frames Analyzed", value: result.videoFrameCount.formatted())
             }
             .lineLimit(1)
             .minimumScaleFactor(0.7)
         }
-    }
-
-    @ViewBuilder
-    private func primaryMetricCard(title: String, value: String, subtitle: String? = nil, isHighlighted: Bool = false, icon: String? = nil) -> some View {
-        VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
-            HStack(spacing: DesignSystem.Spacing.xs) {
-                if let icon = icon {
-                    Image(systemName: icon)
-                        .font(.caption2)
-                        .foregroundStyle(viewModel.isAnalyzingSync ? Color.secondary : isHighlighted ? .orange : .green)
-                }
-                Text(title)
-                    .unredacted()
-                    .font(.caption)
-                    .foregroundStyle(DesignSystem.Colors.Semantic.secondary)
-            }
-
-            HStack(alignment: .firstTextBaseline, spacing: DesignSystem.Spacing.xs) {
-                Text(value)
-                    .font(.system(.title3, design: .monospaced))
-                    .fontWeight(.semibold)
-                    .foregroundStyle(isHighlighted ? .orange : .primary)
-
-                if let subtitle = subtitle {
-                    Text(subtitle)
-                        .font(.caption)
-                        .foregroundStyle(isHighlighted ? .orange.opacity(0.8) : DesignSystem.Colors.Semantic.secondary)
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(DesignSystem.Padding.md)
-        .tile(border: isHighlighted ? .orange.opacity(0.3) : .clear)
-    }
-
-    @ViewBuilder
-    private func metricCard(title: String, value: String, subtitle: String? = nil, isHighlighted: Bool = false) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title)
-                .unredacted()
-                .font(.caption2)
-                .foregroundStyle(DesignSystem.Colors.Semantic.secondary)
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(value)
-                    .font(.system(.body, design: .monospaced))
-                    .fontWeight(.medium)
-                    .foregroundStyle(isHighlighted ? .orange : .primary)
-                if let subtitle = subtitle {
-                    Text(subtitle)
-                        .font(.caption2)
-                        .foregroundStyle(isHighlighted ? .orange.opacity(0.8) : DesignSystem.Colors.Semantic.secondary)
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(DesignSystem.Padding.sm)
-        .tile()
     }
 
     private var frameTimingChartSection: some View {
@@ -407,61 +334,13 @@ struct SyncAnalysisView: View {
                     .font(.subheadline)
                     .fontWeight(.semibold)
 
-                Button {
-                    showFrameIntervalInfoPopover.toggle()
-                } label: {
-                    Image(systemName: "info.circle")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .padding(DesignSystem.Padding.xs)
-                }
-                .buttonStyle(.plain)
-                .unredacted()
-                .popover(isPresented: $showFrameIntervalInfoPopover, arrowEdge: .top) {
-                    VStack(alignment: .leading, spacing: DesignSystem.Spacing.md) {
-                        Text("Frame Intervals")
-                            .font(.headline)
-                            .fontWeight(.semibold)
-
-                        VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
-                            Text("X-Axis (Time)")
-                                .font(.subheadline)
-                                .fontWeight(.medium)
-                            Text("Represents the timeline of the video in seconds.")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-
-                            Text("Y-Axis (Interval in ms)")
-                                .font(.subheadline)
-                                .fontWeight(.medium)
-                                .padding(.top, DesignSystem.Padding.xs)
-                            Text("Shows the time between consecutive video frames in milliseconds. Lower values indicate faster frame rates.")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-
-                            Text("Average Line")
-                                .font(.subheadline)
-                                .fontWeight(.medium)
-                                .padding(.top, DesignSystem.Padding.xs)
-                            Text("The dashed line shows the average frame interval. Consistent intervals indicate constant frame rate (CFR), while varying intervals indicate variable frame rate (VFR).")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-
-                            Text("Statistics")
-                                .font(.subheadline)
-                                .fontWeight(.medium)
-                                .padding(.top, DesignSystem.Padding.xs)
-                            Text("Min, Avg, Max show the minimum, average, and maximum frame intervals. σ (sigma) represents the standard deviation, indicating frame rate variability.")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
+                InfoButton {
+                    InfoText(title: "Frame Intervals") {
+                        InfoTopic("X-Axis (Time)", "Represents the timeline of the video in seconds.")
+                        InfoTopic("Y-Axis (Interval in ms)", "Shows the time between consecutive video frames in milliseconds. Lower values indicate faster frame rates.")
+                        InfoTopic("Average Line", "The dashed line shows the average frame interval. Consistent intervals indicate constant frame rate (CFR), while varying intervals indicate variable frame rate (VFR).")
+                        InfoTopic("Statistics", "Min, Avg, Max show the minimum, average, and maximum frame intervals. σ (sigma) represents the standard deviation, indicating frame rate variability.")
                     }
-                    .padding(DesignSystem.Padding.lg)
-                    .frame(width: 320, alignment: .leading)
                 }
             }
             Text("Time between consecutive video frames")
@@ -482,22 +361,7 @@ struct SyncAnalysisView: View {
 
     @ViewBuilder private var variableRateBadge: some View {
         if viewModel.syncAnalysisResult?.isVariableFrameRate == true {
-            HStack(spacing: DesignSystem.Spacing.xs) {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .font(.caption2)
-                Text("VFR")
-                    .font(.caption)
-                    .fontWeight(.medium)
-            }
-            .foregroundStyle(.orange)
-            .padding(.horizontal, DesignSystem.Padding.sm)
-            .padding(.vertical, DesignSystem.Padding.xs)
-            .background(.orange.opacity(0.15))
-            .clipShape(Capsule())
-            .overlay(
-                Capsule()
-                    .strokeBorder(.orange.opacity(0.4), lineWidth: DesignSystem.Borders.thin)
-            )
+            Badge(title: "VFR", icon: "exclamationmark.triangle.fill", color: .orange)
         }
     }
 

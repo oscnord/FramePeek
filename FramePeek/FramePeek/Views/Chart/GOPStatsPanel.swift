@@ -29,37 +29,41 @@ struct GOPStatsPanel: View {
         VStack(alignment: .leading, spacing: DesignSystem.Spacing.md) {
             // Summary cards
             LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: frameTypeStats == nil ? 3 : 4), spacing: DesignSystem.Spacing.md) {
-                summaryCard(
+                MetricTile(
                     title: "Total GOPs",
                     value: "\(stats.gopCount)",
                     icon: "rectangle.split.3x1",
-                    color: .blue
+                    iconColor: .blue,
+                    size: .large
                 )
 
                 if let pattern = patternInfo {
-                    summaryCard(
+                    MetricTile(
                         title: "Pattern",
                         value: pattern.label,
                         icon: "waveform.path",
-                        color: pattern.color
+                        iconColor: pattern.color,
+                        size: .large
                     )
                 }
 
                 if let avg = stats.avgDuration {
-                    summaryCard(
+                    MetricTile(
                         title: "Avg Duration",
                         value: String(format: "%.2fs", avg),
                         icon: "clock",
-                        color: .orange
+                        iconColor: .orange,
+                        size: .large
                     )
                 }
 
                 if let frameStats = frameTypeStats, frameStats.total > 0 {
-                    summaryCard(
+                    MetricTile(
                         title: "Frames",
                         value: "\(frameStats.total)",
                         icon: "photo.stack",
-                        color: .purple
+                        iconColor: .purple,
+                        size: .large
                     )
                 }
             }
@@ -72,27 +76,6 @@ struct GOPStatsPanel: View {
                     .padding(.top, DesignSystem.Padding.xs)
             }
         }
-    }
-
-    @ViewBuilder
-    private func summaryCard(title: String, value: String, icon: String, color: Color) -> some View {
-        VStack(alignment: .leading, spacing: DesignSystem.Spacing.xs) {
-            HStack(spacing: 4) {
-                Image(systemName: icon)
-                    .font(.caption2)
-                    .foregroundStyle(color)
-                Text(title)
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-            }
-            .unredacted()
-            Text(value)
-                .font(.system(.title3, design: .monospaced))
-                .fontWeight(.semibold)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(DesignSystem.Padding.md)
-        .tile()
     }
 
     @ViewBuilder
@@ -146,19 +129,8 @@ struct GOPStatsPanel: View {
     }
 
     private func frameTypeLegend(type: FrameType, count: Int, total: Int) -> some View {
-        let color: Color = {
-            switch type {
-            case .i: return DesignSystem.Colors.FrameType.i
-            case .p: return DesignSystem.Colors.FrameType.p
-            case .b: return DesignSystem.Colors.FrameType.b
-            case .unknown: return DesignSystem.Colors.FrameType.unknown
-            }
-        }()
-
-        return HStack(spacing: 4) {
-            Circle()
-                .fill(color)
-                .frame(width: 8, height: 8)
+        HStack(spacing: 4) {
+            ColorDot(color: type.color)
             Text(type.rawValue)
                 .font(.caption)
                 .fontWeight(.medium)
