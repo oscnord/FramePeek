@@ -14,12 +14,15 @@ public func loadFrameTypes(of frames: ArraySlice<IndexedFrame>, in asset: AVURLA
     defer { try? file?.close() }
 
     return frames.map { frame in
-        if frame.isKeyframe { return .i }
-        if let type = frame.type { return type }
-        guard let file, let start = frame.fileOffset, !Task.isCancelled else { return .unknown }
-        return parser.frameType(frameSize: Int(frame.size)) { offset, buffer in
-            pread(file.fileDescriptor, buffer.baseAddress, buffer.count, off_t(start) + off_t(offset))
-        }
+        let type = frame.type ?? frameType(of: frame, in: file, parser: parser)
+        return type == .unknown && frame.isKeyframe ? .i : type
+    }
+}
+
+private func frameType(of frame: IndexedFrame, in file: FileHandle?, parser: FrameTypeParser) -> FrameType {
+    guard let file, let start = frame.fileOffset, !Task.isCancelled else { return .unknown }
+    return parser.frameType(frameSize: Int(frame.size)) { offset, buffer in
+        pread(file.fileDescriptor, buffer.baseAddress, buffer.count, off_t(start) + off_t(offset))
     }
 }
 

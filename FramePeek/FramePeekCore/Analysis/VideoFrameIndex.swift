@@ -5,6 +5,8 @@ import CoreMedia
 public struct IndexedFrame: Sendable {
     /// Seconds on the asset's timeline, the clock AVPlayer uses
     public let pts: Double
+    /// Seconds on screen, or zero when the container does not say
+    public var duration = 0.0
     public let size: Int64
     public let isKeyframe: Bool
     /// Where the frame starts in the asset's own file, when the container says so
@@ -15,7 +17,8 @@ public struct IndexedFrame: Sendable {
 
 private let cancellationCheckInterval = 4096
 
-/// Lists every presented frame of the first video track in decode order.
+/// Lists every presented frame of the first video track in presentation order.
+/// Media that several edits play appears once for each of them.
 ///
 /// Sample cursors answer from the container's own index without reading media
 /// data. MPEG-TS has no such index, so its video track is read once.
@@ -24,10 +27,11 @@ public func loadVideoFrameIndex(of asset: AVAsset) async -> [IndexedFrame] {
 
     if let cursor = track.makeSampleCursorAtFirstSampleInDecodeOrder(),
        cursor.currentSampleStorageRange.length > 0 {
-        return indexFrames(from: cursor, assetURL: (asset as? AVURLAsset)?.url, edits: await loadEdits(of: track))
+        let edits = await loadEdits(of: track)
+        return indexFrames(from: cursor, assetURL: (asset as? AVURLAsset)?.url, edits: edits).sorted { $0.pts < $1.pts }
     }
     let parser = await AVAssetLoader.firstFormatDescription(of: track).flatMap(FrameTypeParser.init)
-    return indexFramesByReading(track, of: asset, typeParser: parser)
+    return indexFramesByReading(track, of: asset, typeParser: parser).sorted { $0.pts < $1.pts }
 }
 
 /// Maps media time to timeline time. MP4 edit lists shift a track, delay it or trim it.
@@ -36,10 +40,16 @@ func loadEdits(of track: AVAssetTrack) async -> [CMTimeMapping] {
     return segments.filter { !$0.isEmpty }.map(\.timeMapping)
 }
 
-private func timelineSeconds(of mediaTime: CMTime, edits: [CMTimeMapping]) -> Double? {
-    guard !edits.isEmpty else { return mediaTime.seconds }
-    guard let edit = edits.first(where: { $0.source.containsTime(mediaTime) }) else { return nil }
-    return CMTimeMapTimeFromRangeToRange(mediaTime, fromRange: edit.source, toRange: edit.target).seconds
+/// When each edit presents a sample, in seconds on the timeline
+private func presentations(of sample: CMTimeRange, edits: [CMTimeMapping]) -> [(start: Double, end: Double)] {
+    guard !edits.isEmpty else { return [(sample.start.seconds, sample.end.seconds)] }
+    return edits.filter { $0.source.containsTime(sample.start) }.map { edit in
+        let end = CMTimeMinimum(sample.end, edit.source.end)
+        return (
+            CMTimeMapTimeFromRangeToRange(sample.start, fromRange: edit.source, toRange: edit.target).seconds,
+            CMTimeMapTimeFromRangeToRange(end, fromRange: edit.source, toRange: edit.target).seconds
+        )
+    }
 }
 
 private func indexFrames(from cursor: AVSampleCursor, assetURL: URL?, edits: [CMTimeMapping]) -> [IndexedFrame] {
@@ -50,14 +60,19 @@ private func indexFrames(from cursor: AVSampleCursor, assetURL: URL?, edits: [CM
         steps += 1
         if steps.isMultiple(of: cancellationCheckInterval), Task.isCancelled { return [] }
 
-        guard let pts = timelineSeconds(of: cursor.presentationTimeStamp, edits: edits), pts.isFinite else { continue }
+        let sample = CMTimeRange(start: cursor.presentationTimeStamp, duration: cursor.currentSampleDuration)
         let storage = cursor.currentSampleStorageRange
-        frames.append(IndexedFrame(
-            pts: pts,
-            size: storage.length,
-            isKeyframe: cursor.currentSampleSyncInfo.sampleIsFullSync.boolValue,
-            fileOffset: isInAssetFile ? storage.offset : nil
-        ))
+        let sync = cursor.currentSampleSyncInfo
+        for (start, end) in presentations(of: sample, edits: edits) where start.isFinite {
+            frames.append(IndexedFrame(
+                pts: start,
+                duration: end > start ? end - start : 0,
+                size: storage.length,
+                // Partial sync marks the I frames of open groups of pictures
+                isKeyframe: sync.sampleIsFullSync.boolValue || sync.sampleIsPartialSync.boolValue,
+                fileOffset: isInAssetFile ? storage.offset : nil
+            ))
+        }
     } while cursor.stepInDecodeOrder(byCount: 1) == 1
     return frames
 }
@@ -82,8 +97,10 @@ private func indexFramesByReading(
     while !Task.isCancelled, let sample = output.copyNextSampleBuffer() {
         let pts = sample.outputPresentationTimeStamp.seconds
         guard sample.numSamples > 0, pts.isFinite, pts >= 0 else { continue }
+        let duration = sample.outputDuration.seconds
         frames.append(IndexedFrame(
             pts: pts,
+            duration: duration.isFinite ? duration : 0,
             size: Int64(sample.totalSampleSize),
             isKeyframe: isSyncSample(sample),
             type: typeParser.flatMap { frameType(of: sample, parser: $0) }
@@ -107,11 +124,12 @@ private func frameType(of sample: CMSampleBuffer, parser: FrameTypeParser) -> Fr
     }
 }
 
-/// A sample without the NotSync attachment is a sync sample
+/// A sample without the NotSync attachment is a sync sample. Partial sync marks
+/// the I frames of open groups of pictures.
 func isSyncSample(_ sample: CMSampleBuffer) -> Bool {
-    guard let attachments = CMSampleBufferGetSampleAttachmentsArray(sample, createIfNecessary: false) as? [[CFString: Any]],
-          let notSync = attachments.first?[kCMSampleAttachmentKey_NotSync] as? Bool else { return true }
-    return !notSync
+    let attachments = CMSampleBufferGetSampleAttachmentsArray(sample, createIfNecessary: false) as? [[CFString: Any]]
+    guard let first = attachments?.first, first[kCMSampleAttachmentKey_NotSync] as? Bool == true else { return true }
+    return first[kCMSampleAttachmentKey_PartialSync] as? Bool == true
 }
 
 // MARK: - Frame intervals

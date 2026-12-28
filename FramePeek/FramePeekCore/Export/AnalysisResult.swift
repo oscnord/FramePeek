@@ -129,27 +129,16 @@ public struct BitrateStats: Codable, Sendable {
         self.stdDev = stdDev
     }
     
-    public init(samples: [BitrateSample]) {
-        let bitrates = samples.map { $0.bitrate }
-        self.min = bitrates.min() ?? 0
-        self.max = bitrates.max() ?? 0
-        self.average = Self.weightedAverage(of: samples)
-        
-        if bitrates.count > 1 {
-            let mean = self.average
-            let sumOfSquaredDiffs = bitrates.reduce(0) { $0 + pow($1 - mean, 2) }
-            self.stdDev = sqrt(sumOfSquaredDiffs / Double(bitrates.count))
-        } else {
-            self.stdDev = nil
-        }
-    }
-
-    /// Samples can cover different lengths of time, such as GOPs or a partial last second
-    private static func weightedAverage(of samples: [BitrateSample]) -> Double {
-        guard !samples.isEmpty else { return 0 }
-        let duration = samples.reduce(0) { $0 + $1.duration }
-        guard duration > 0 else { return samples.reduce(0) { $0 + $1.bitrate } / Double(samples.count) }
-        return samples.reduce(0) { $0 + $1.bitrate * $1.duration } / duration
+    /// - Parameter average: of the whole file, since samples can overlap
+    public init(samples: [BitrateSample], average: Double) {
+        let bitrates = samples.map(\.bitrate)
+        let squares = bitrates.reduce(0) { $0 + ($1 - average) * ($1 - average) }
+        self.init(
+            min: bitrates.min() ?? 0,
+            max: bitrates.max() ?? 0,
+            average: average,
+            stdDev: bitrates.count > 1 ? sqrt(squares / Double(bitrates.count)) : nil
+        )
     }
 }
 

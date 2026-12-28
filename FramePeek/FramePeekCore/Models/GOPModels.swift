@@ -86,7 +86,7 @@ public struct GOPSegment: Identifiable, Equatable, Sendable, Codable {
     public let id: UUID
     public let startTime: Double
     public let endTime: Double
-    /// Position in the frame index, in decode order
+    /// Position in the frame index
     public let frameRange: Range<Int>
     /// Loaded on demand
     public let frames: [FrameInfo]?

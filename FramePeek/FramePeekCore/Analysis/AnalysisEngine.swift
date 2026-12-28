@@ -290,7 +290,7 @@ public actor AnalysisEngine {
         if options.includeKeyframes {
             try Task.checkCancellation()
             onProgress?(.started(phase: .keyframes))
-            keyframes = await frames().filter(\.isKeyframe).map(\.pts).sorted().enumerated().map {
+            keyframes = await frames().filter(\.isKeyframe).map(\.pts).enumerated().map {
                 KeyframeOutput(time: $1, index: $0)
             }
             onProgress?(.phaseComplete(phase: .keyframes))
@@ -376,12 +376,10 @@ public actor AnalysisEngine {
     
     /// Statistics cover every bucket; `maxSamples` only thins the returned series.
     private func extractBitrate(frames: [IndexedFrame], options: AnalysisOptions) -> BitrateAnalysisOutput {
-        let frames = frames.sorted { $0.pts < $1.pts }
-        let averageFPS = FrameIntervals(sortedTimes: frames.map(\.pts)).map { 1.0 / $0.average }
-        let samples = aggregateBitrate(of: frames, mode: options.bitrateMode, averageFPS: averageFPS)
+        let samples = aggregateBitrate(of: frames, mode: options.bitrateMode)
         return BitrateAnalysisOutput(
             mode: options.bitrateMode,
-            stats: BitrateStats(samples: samples),
+            stats: BitrateStats(samples: samples, average: averageBitrate(of: frames)),
             samples: downsampleWithPeakPreservation(samples: samples, targetCount: max(options.maxSamples, 2))
                 .map { BitrateSampleOutput(sample: $0) }
         )

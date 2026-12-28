@@ -14,7 +14,7 @@ struct FrameTypeGoldenTests {
         let asset = AVURLAsset(url: url)
         let frames = await loadVideoFrameIndex(of: asset)
         let types = try #require(await loadFrameTypes(of: frames[...], in: asset))
-        return zip(frames, types).sorted { $0.0.pts < $1.0.pts }.map(\.1.rawValue).joined()
+        return types.map(\.rawValue).joined()
     }
 
     /// MPEG-TS takes a different route: its frames are typed while it is read
