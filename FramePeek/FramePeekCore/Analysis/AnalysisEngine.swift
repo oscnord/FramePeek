@@ -16,7 +16,15 @@ public struct AnalysisOptions: Sendable {
     public var includeKeyframes: Bool
     public var includeThumbnails: Bool
     public var includeLoudness: Bool
-    
+    public var includeChannels: Bool
+    public var includeAtmos: Bool
+
+    // Audio options
+    /// The track to measure, counted from 1. Waveforms are always of all tracks
+    public var audioTrack: Int
+    /// When to give the Atmos positions for, in seconds
+    public var atmosTime: Double?
+
     // Bitrate options
     public var bitrateMode: BitrateVisualizationMode
     public var maxSamples: Int
@@ -41,6 +49,10 @@ public struct AnalysisOptions: Sendable {
         includeKeyframes: Bool = false,
         includeThumbnails: Bool = false,
         includeLoudness: Bool = false,
+        includeChannels: Bool = false,
+        includeAtmos: Bool = false,
+        audioTrack: Int = 1,
+        atmosTime: Double? = nil,
         bitrateMode: BitrateVisualizationMode = .second,
         maxSamples: Int = 2000,
         gopDetectFrameTypes: Bool = true,
@@ -59,6 +71,10 @@ public struct AnalysisOptions: Sendable {
         self.includeKeyframes = includeKeyframes
         self.includeThumbnails = includeThumbnails
         self.includeLoudness = includeLoudness
+        self.includeChannels = includeChannels
+        self.includeAtmos = includeAtmos
+        self.audioTrack = audioTrack
+        self.atmosTime = atmosTime
         self.bitrateMode = bitrateMode
         self.maxSamples = maxSamples
         self.gopDetectFrameTypes = gopDetectFrameTypes
@@ -69,6 +85,8 @@ public struct AnalysisOptions: Sendable {
         self.thumbnailOutputDirectory = thumbnailOutputDirectory
     }
     
+    var measuresOneAudioTrack: Bool { includeLoudness || includeChannels || includeAtmos }
+
     /// Convenience initializer for metadata-only analysis
     public static var metadataOnly: AnalysisOptions {
         AnalysisOptions(includeMetadata: true)
@@ -101,6 +119,8 @@ public enum AnalysisPhase: String, Codable, CaseIterable, Sendable {
     case sync
     case color
     case loudness
+    case channels
+    case atmos
     case thumbnails
 
     public var displayName: String {
@@ -113,6 +133,8 @@ public enum AnalysisPhase: String, Codable, CaseIterable, Sendable {
         case .sync: return "A/V Sync Analysis"
         case .color: return "Color Analysis"
         case .loudness: return "Loudness Measurement"
+        case .channels: return "Channel Levels"
+        case .atmos: return "Dolby Atmos"
         case .thumbnails: return "Thumbnail Generation"
         }
     }
@@ -142,6 +164,7 @@ public enum AnalysisError: Error, LocalizedError {
     case invalidMediaFile(URL)
     case noVideoTrack
     case noAudioTrack
+    case missingAudioTrack(Int, count: Int)
     case cancelled
     case analysisError(phase: AnalysisPhase, underlying: Error)
     
@@ -155,6 +178,8 @@ public enum AnalysisError: Error, LocalizedError {
             return "No video track found in file"
         case .noAudioTrack:
             return "No audio track found in file"
+        case .missingAudioTrack(let track, let count):
+            return "There is no audio track \(track): the file has \(count)"
         case .cancelled:
             return "Analysis was cancelled"
         case .analysisError(let phase, let error):
@@ -190,15 +215,24 @@ public struct AnalysisEngine: Sendable {
             throw AnalysisError.invalidMediaFile(url)
         }
 
+        if options.measuresOneAudioTrack, options.audioTrack != 1 {
+            let count = await AVAssetLoader.tracks(of: AVAssetLoader.asset(at: url), mediaType: .audio).count
+            guard options.audioTrack >= 1, options.audioTrack <= count else {
+                throw AnalysisError.missingAudioTrack(options.audioTrack, count: count)
+            }
+        }
+
         // They read different parts of the file, so none has to wait for another
         let run = AnalysisRun(url: url, options: options, onProgress: onProgress)
         async let metadata = run.metadata()
         async let video = run.video()
         async let audio = run.audio()
         async let color = run.color()
+        async let atmos = run.atmos()
 
         let (frames, sound) = try await (video, audio)
-        let warnings = frames.warnings + sound.warnings
+        let objects = try await atmos
+        let warnings = frames.warnings + sound.warnings + objects.warnings
         var info = try await metadata
         if info?.trackBitrate == nil, let average = frames.bitrate?.stats.average {
             let seconds = info?.durationSeconds ?? 0
@@ -216,6 +250,8 @@ public struct AnalysisEngine: Sendable {
             keyframes: frames.keyframes,
             thumbnails: frames.thumbnails,
             loudness: sound.loudness,
+            channels: sound.channels,
+            atmos: objects.atmos,
             warnings: warnings.isEmpty ? nil : warnings
         )
         try Task.checkCancellation()
@@ -236,23 +272,29 @@ private struct VideoResults {
 private struct AudioResults {
     var waveforms: [String: [WaveformSampleOutput]] = [:]
     var loudness: LoudnessResult?
+    var channels: ChannelsOutput?
     var warnings: [String] = []
 
     mutating func add(_ track: AVAssetTrack, index: Int, of asset: AVAsset, duration: Double, options: AnalysisOptions) async {
         let wantsWaveform = options.includeWaveform && duration > 0
-        let wantsLoudness = options.includeLoudness && index == 0
+        let isMeasured = index + 1 == options.audioTrack
+        let wantsLoudness = options.includeLoudness && isMeasured
+        let wantsChannels = options.includeChannels && isMeasured
         let updates = analyzeAudio(
             asset: asset,
             track: track,
             waveform: wantsWaveform ? (duration, options.maxSamples) : nil,
-            measuringLoudness: wantsLoudness
+            measuringLoudness: wantsLoudness,
+            scopeDuration: wantsChannels ? duration : nil
         )
 
         var samples: [WaveformSampleOutput] = []
+        var scope: AudioScope?
         var isFinished = false
         for await update in updates {
             samples += update.waveform.map { WaveformSampleOutput(sample: $0) }
             loudness = update.loudness ?? loudness
+            scope = update.scope
             isFinished = update.isFinished
         }
 
@@ -263,7 +305,16 @@ private struct AudioResults {
         if wantsLoudness, loudness == nil {
             warnings.append("Loudness was not measured: the audio track could not be read to the end")
         }
+        if wantsChannels, isFinished { channels = scope.map { ChannelsOutput(track: index + 1, scope: $0) } }
+        if wantsChannels, !isFinished {
+            warnings.append("The channel levels were not measured: the audio track could not be read to the end")
+        }
     }
+}
+
+private struct AtmosResults {
+    var atmos: AtmosOutput?
+    var warnings: [String] = []
 }
 
 private struct AnalysisRun: Sendable {
@@ -388,25 +439,40 @@ private struct AnalysisRun: Sendable {
 
     // MARK: - Audio
 
-    /// Loudness is that of the first track, which is read once for both
+    /// Every track is read once, for its waveform and for what is measured of the chosen one
     func audio() async throws -> AudioResults {
         var results = AudioResults()
-        guard options.includeWaveform || options.includeLoudness else { return results }
+        let measurements = [options.includeLoudness ? AnalysisPhase.loudness : nil, options.includeChannels ? .channels : nil].compactMap(\.self)
+        guard options.includeWaveform || !measurements.isEmpty else { return results }
         if options.includeWaveform { onProgress?(.started(phase: .waveform)) }
-        if options.includeLoudness { onProgress?(.started(phase: .loudness)) }
+        measurements.forEach { onProgress?(.started(phase: $0)) }
 
         let asset = AVAssetLoader.asset(at: url)
         let duration = await AVAssetLoader.durationSeconds(of: asset)
         let tracks = (try? await asset.loadTracks(withMediaType: .audio)) ?? []
-        for (index, track) in tracks.enumerated() where options.includeWaveform || index == 0 {
+        for (index, track) in tracks.enumerated() where options.includeWaveform || index + 1 == options.audioTrack {
             try Task.checkCancellation()
             await results.add(track, index: index, of: asset, duration: duration, options: options)
-            if index == 0, options.includeLoudness { onProgress?(.phaseComplete(phase: .loudness)) }
+            if index + 1 == options.audioTrack { measurements.forEach { onProgress?(.phaseComplete(phase: $0)) } }
         }
 
         if options.includeWaveform { onProgress?(.phaseComplete(phase: .waveform)) }
-        if tracks.isEmpty, options.includeLoudness { onProgress?(.phaseComplete(phase: .loudness)) }
+        if tracks.isEmpty { measurements.forEach { onProgress?(.phaseComplete(phase: $0)) } }
         return results
+    }
+
+    func atmos() async throws -> AtmosResults {
+        guard options.includeAtmos else { return AtmosResults() }
+        return try await phase(.atmos) {
+            let asset = AVAssetLoader.asset(at: url)
+            guard let track = await AVAssetLoader.tracks(of: asset, mediaType: .audio).dropFirst(options.audioTrack - 1).first,
+                  await AVAssetLoader.firstFormatDescription(of: track)?.hasAtmosObjects == true else { return AtmosResults() }
+            guard let objects = await readAtmosObjects(of: track, in: asset) else {
+                return AtmosResults(warnings: ["The Dolby Atmos positions could not be read"])
+            }
+            let duration = await AVAssetLoader.durationSeconds(of: asset)
+            return AtmosResults(atmos: AtmosOutput(track: options.audioTrack, atmos: objects, duration: duration, time: options.atmosTime))
+        }
     }
 
     // MARK: - Color

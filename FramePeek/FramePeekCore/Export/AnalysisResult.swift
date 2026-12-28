@@ -40,8 +40,14 @@ public struct AnalysisResult: Codable, Sendable {
     /// Generated thumbnail paths
     public let thumbnails: [ThumbnailOutput]?
 
-    /// EBU R128 loudness measurement (first audio track)
+    /// EBU R128 loudness measurement of the chosen audio track, normally the first
     public let loudness: LoudnessResult?
+
+    /// Level of every channel of the chosen audio track
+    public let channels: ChannelsOutput?
+
+    /// Where the objects of the chosen audio track are. `nil` unless it is Dolby Atmos
+    public let atmos: AtmosOutput?
 
     /// Reasons why some results are incomplete, such as a damaged file
     public let warnings: [String]?
@@ -58,6 +64,8 @@ public struct AnalysisResult: Codable, Sendable {
         keyframes: [KeyframeOutput]? = nil,
         thumbnails: [ThumbnailOutput]? = nil,
         loudness: LoudnessResult? = nil,
+        channels: ChannelsOutput? = nil,
+        atmos: AtmosOutput? = nil,
         warnings: [String]? = nil
     ) {
         self.version = Self.schemaVersion
@@ -72,6 +80,8 @@ public struct AnalysisResult: Codable, Sendable {
         self.keyframes = keyframes
         self.thumbnails = thumbnails
         self.loudness = loudness
+        self.channels = channels
+        self.atmos = atmos
         self.warnings = warnings
     }
 }
@@ -309,6 +319,99 @@ public struct AudioSyncOutput: Codable, Sendable {
         self.syncOffsetMs = info.syncOffsetMs
         self.durationDifferenceMs = info.durationDifferenceMs
         self.status = info.syncStatus.rawValue
+    }
+}
+
+// MARK: - Channels
+
+/// Channel levels of one audio track for JSON export
+public struct ChannelsOutput: Codable, Sendable {
+    public struct Channel: Codable, Sendable {
+        /// `nil` when the order of the channels isn't known
+        public let name: String?
+        public let averageDB: Double?
+        public let peakDB: Double?
+        public let isSilent: Bool
+    }
+
+    /// Counted from 1, like `AudioTrackInfo.index`
+    public let track: Int
+    public let channels: [Channel]
+    /// From -1, left and right are opposite, to 1, they are the same. Only for two channels that aren't silent
+    public let stereoCorrelation: Double?
+    public let lowestStereoCorrelation: Double?
+
+    init(track: Int, scope: AudioScope) {
+        let names = channelNames(count: scope.channels.count)
+        self.track = track
+        channels = scope.channels.enumerated().map { index, level in
+            Channel(name: names?[index], averageDB: level.averageDB.ifFinite, peakDB: level.peakDB.ifFinite, isSilent: level.isSilent)
+        }
+        stereoCorrelation = scope.overallCorrelation
+        lowestStereoCorrelation = scope.correlation.filter(\.isFinite).min().map(Double.init)
+    }
+}
+
+/// In the order that `loudnessSettings` asks the decoder for
+private func channelNames(count: Int) -> [String]? {
+    switch count {
+    case 1: ["Mono"]
+    case 2: ["Left", "Right"]
+    case 6: ["Left", "Right", "Center", "LFE", "Left surround", "Right surround"]
+    default: nil
+    }
+}
+
+extension Double {
+    /// JSON has no infinity
+    var ifFinite: Double? { isFinite ? self : nil }
+}
+
+// MARK: - Dolby Atmos
+
+/// Object positions of one Dolby Atmos track for JSON export
+public struct AtmosOutput: Codable, Sendable {
+    /// `x` from 0 at the left to 1 at the right, `y` from 0 at the front to 1 at the back,
+    /// `z` from -1 at the floor over 0 at ear level to 1 at the ceiling
+    public struct Position: Codable, Sendable {
+        public let x: Float
+        public let y: Float
+        public let z: Float
+    }
+
+    public struct Object: Codable, Sendable {
+        /// Counted from 1
+        public let index: Int
+        /// At `time`, `nil` when the object is off
+        public let position: Position?
+        public let secondsAbove: Double
+        /// Without the time at the front left, which is both the left channel and where unused objects rest
+        public let secondsAround: Double
+        public let moveCount: Int
+    }
+
+    /// Counted from 1, like `AudioTrackInfo.index`
+    public let track: Int
+    /// The moment asked for, or else the one with the most objects above the listener
+    public let time: Double
+    public let objectsAbove: Int
+    public let objects: [Object]
+
+    init(track: Int, atmos: AtmosObjects, duration: Double, time: Double?) {
+        let time = time?.ifFinite ?? atmos.busiestMoment
+        self.track = track
+        self.time = time
+        objects = atmos.moves.indices.map { object in
+            let stays = atmos.stays(of: object, until: duration)
+            return Object(
+                index: object + 1,
+                position: atmos.position(of: object, at: time).map { Position(x: $0.x, y: $0.y, z: $0.z) },
+                secondsAbove: stays.filter(\.isAbove).reduce(0) { $0 + $1.end - $1.start },
+                secondsAround: stays.filter { !$0.isAbove }.reduce(0) { $0 + $1.end - $1.start },
+                moveCount: max(atmos.moves[object].count - 1, 0)
+            )
+        }
+        objectsAbove = atmos.moves.indices.count { atmos.position(of: $0, at: time)?.isAbove == true }
     }
 }
 

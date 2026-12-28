@@ -61,6 +61,7 @@ struct AnalyzeRequestTests {
         let options = try options(#"{"all": true}"#)
         #expect(options.includeMetadata && options.includeBitrate && options.includeGOP && options.includeWaveform)
         #expect(options.includeSync && options.includeColor && options.includeKeyframes && options.includeLoudness)
+        #expect(options.includeChannels && options.includeAtmos)
         #expect(!options.includeThumbnails)
     }
 

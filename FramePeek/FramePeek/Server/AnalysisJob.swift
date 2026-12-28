@@ -77,6 +77,8 @@ struct AnalysisJob: Identifiable, Sendable {
         statuses[.keyframes] = options.includeKeyframes ? .pending : .skipped
         statuses[.sync] = options.includeSync ? .pending : .skipped
         statuses[.loudness] = options.includeLoudness ? .pending : .skipped
+        statuses[.channels] = options.includeChannels ? .pending : .skipped
+        statuses[.atmos] = options.includeAtmos ? .pending : .skipped
         statuses[.color] = options.includeColor ? .pending : .skipped
         statuses[.thumbnails] = options.includeThumbnails ? .pending : .skipped
         
@@ -259,11 +261,15 @@ struct AnalyzePathRequest: Codable, Sendable {
         var gopFrameTypes: Bool?
         var gopMaxSeconds: Double?
         var loudness: Bool?
+        var channels: Bool?
+        var atmos: Bool?
+        var audioTrack: Int?
+        var atmosTime: Double?
         
         /// Convert to FramePeekCore AnalysisOptions
         func toAnalysisOptions() -> AnalysisOptions {
             let runAll = all ?? false
-            let runInfo = info ?? (!runAll && bitrate != true && gop != true && waveform != true && sync != true && color != true && keyframes != true && thumbnails != true && loudness != true)
+            let runInfo = info ?? (!runAll && bitrate != true && gop != true && waveform != true && sync != true && color != true && keyframes != true && thumbnails != true && loudness != true && channels != true && atmos != true)
             
             var mode: BitrateVisualizationMode = .second
             if let modeStr = bitrateMode {
@@ -284,6 +290,10 @@ struct AnalyzePathRequest: Codable, Sendable {
                 includeKeyframes: runAll || (keyframes ?? false),
                 includeThumbnails: thumbnails ?? false,
                 includeLoudness: runAll || (loudness ?? false),
+                includeChannels: runAll || (channels ?? false),
+                includeAtmos: runAll || (atmos ?? false),
+                audioTrack: audioTrack ?? 1,
+                atmosTime: atmosTime,
                 bitrateMode: mode,
                 maxSamples: min(max(maxSamples ?? 2000, 1), 20_000),
                 gopDetectFrameTypes: gopFrameTypes ?? true,

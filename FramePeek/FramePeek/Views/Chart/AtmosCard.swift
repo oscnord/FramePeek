@@ -84,32 +84,6 @@ private extension Color {
     }
 }
 
-private extension AtmosObjects.Position {
-    /// Nearer to the ceiling than to the ears
-    var isAbove: Bool { z >= 0.5 }
-}
-
-private extension AtmosObjects {
-    /// When the most objects are above the listener
-    var busiestMoment: Double {
-        var changes: [(time: Double, change: Int)] = []
-        for moves in moves {
-            var wasAbove = false
-            for move in moves where (move.position?.isAbove ?? false) != wasAbove {
-                wasAbove.toggle()
-                changes.append((move.time, wasAbove ? 1 : -1))
-            }
-        }
-        var above = 0, most = 0, moment = 0.0
-        for change in changes.sorted(by: { $0.time < $1.time }) {
-            above += change.change
-            guard above > most else { continue }
-            (most, moment) = (above, change.time)
-        }
-        return moment
-    }
-}
-
 /// Reads the position in the player, which changes on every tick, so it's a view of its own
 private struct AtmosRoomAtMoment: View {
     let objects: AtmosObjects
@@ -301,8 +275,8 @@ private struct AtmosLanes: View {
         Canvas { context, size in
             let widthOfSecond = size.width / (domain.upperBound - domain.lowerBound)
             let laneHeight = size.height / CGFloat(max(objects.moves.count, 1))
-            for (object, moves) in objects.moves.enumerated() {
-                for stay in stays(of: moves, until: end) where stay.end > domain.lowerBound && stay.start < domain.upperBound {
+            for object in objects.moves.indices {
+                for stay in objects.stays(of: object, until: end) where stay.end > domain.lowerBound && stay.start < domain.upperBound {
                     let lane = CGRect(
                         x: (stay.start - domain.lowerBound) * widthOfSecond, y: CGFloat(object) * laneHeight + 1,
                         width: max((stay.end - stay.start) * widthOfSecond, 0.5), height: laneHeight - 2
@@ -315,25 +289,4 @@ private struct AtmosLanes: View {
         .clipShape(RoundedRectangle(cornerRadius: DesignSystem.CornerRadius.small, style: .continuous))
         .accessibilityHidden(true)
     }
-}
-
-private struct Stay {
-    let start: Double
-    var end: Double
-    let isAbove: Bool
-}
-
-/// Joins the moves between which an object stays above or around the listener
-private func stays(of moves: [AtmosObjects.Move], until end: Double) -> [Stay] {
-    var stays: [Stay] = []
-    for (index, move) in moves.enumerated() {
-        guard let position = move.position, position != .zero else { continue }
-        let moveEnd = index + 1 < moves.count ? moves[index + 1].time : end
-        if let last = stays.last, last.end == move.time, last.isAbove == position.isAbove {
-            stays[stays.count - 1].end = moveEnd
-        } else {
-            stays.append(Stay(start: move.time, end: moveEnd, isAbove: position.isAbove))
-        }
-    }
-    return stays
 }

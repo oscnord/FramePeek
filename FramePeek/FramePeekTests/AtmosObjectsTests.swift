@@ -60,6 +60,32 @@ struct AtmosObjectsTests {
         #expect(objects.position(of: 1, at: 6) == nil)
     }
 
+    @Test func theSummaryCountsWhatIsAboveAndLeavesOutTheRest() {
+        let atmos = AtmosObjects(moves: [
+            [.init(time: 0, position: [0, 0, 0]), .init(time: 10, position: [0, 0, 1]), .init(time: 12, position: [1, 0, 0.8]), .init(time: 15, position: nil)],
+            [.init(time: 0, position: [1, 0, 0]), .init(time: 14, position: [1, 0, 0.6])]
+        ])
+
+        let summary = AtmosOutput(track: 1, atmos: atmos, duration: 20, time: nil)
+        #expect(summary.time == 14)
+        #expect(summary.objectsAbove == 2)
+        #expect(summary.objects.map(\.secondsAbove) == [5, 6])
+        #expect(summary.objects.map(\.secondsAround) == [0, 14])
+
+        let end = AtmosOutput(track: 1, atmos: atmos, duration: 20, time: 16)
+        #expect(end.objectsAbove == 1)
+        #expect(end.objects[0].position == nil)
+    }
+
+    /// One leaving as another arrives is one object above, not two
+    @Test func theBusiestMomentIsNotASwap() {
+        let atmos = AtmosObjects(moves: [
+            [.init(time: 5, position: [0, 0, 1])],
+            [.init(time: 0, position: [0, 0, 1]), .init(time: 5, position: nil), .init(time: 8, position: [0, 0, 1])]
+        ])
+        #expect(atmos.busiestMoment == 8)
+    }
+
     private func read(_ packet: [UInt8]) -> [AtmosObjects.Position?]? {
         packet.withUnsafeBytes { atmosPositions(inPacket: $0) }
     }

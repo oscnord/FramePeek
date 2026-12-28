@@ -338,11 +338,11 @@ public final class LoudnessMeter {
         let truePeakDBTP: Double? = peak > 0 ? 20.0 * log10(Double(peak)) : nil
 
         return LoudnessResult(
-            integratedLUFS: integrated,
-            loudnessRangeLU: loudnessRange,
-            truePeakDBTP: truePeakDBTP,
-            maxMomentaryLUFS: maxMomentary,
-            maxShortTermLUFS: maxShortTerm,
+            integratedLUFS: integrated?.ifFinite,
+            loudnessRangeLU: loudnessRange?.ifFinite,
+            truePeakDBTP: truePeakDBTP?.ifFinite,
+            maxMomentaryLUFS: maxMomentary?.ifFinite,
+            maxShortTermLUFS: maxShortTerm?.ifFinite,
             channelCount: channelCount,
             sampleRate: sampleRate
         )
