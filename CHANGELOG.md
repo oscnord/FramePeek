@@ -1,5 +1,49 @@
 # Changelog
 
+## [2.0.0](https://github.com/oscnord/FramePeek/compare/v1.5.0...v2.0.0) (2026-12-28)
+
+
+### ⚠ BREAKING CHANGES
+
+* the CLI exits with an error when a file fails, and the CLI and server leave out metadata when only loudness is asked for. The server answers 429 when 100 jobs are waiting and turns away web pages from other sites.
+
+### Features
+
+* **cli:** measure color and write thumbnails ([ed94131](https://github.com/oscnord/FramePeek/commit/ed941319aa614e23593683d250b0b751075b30bb))
+* open files without the page jumping ([ed94131](https://github.com/oscnord/FramePeek/commit/ed941319aa614e23593683d250b0b751075b30bb))
+* **player:** show and hide the safe area guides with G ([ed94131](https://github.com/oscnord/FramePeek/commit/ed941319aa614e23593683d250b0b751075b30bb))
+* **player:** show the real frame types of the current group ([ed94131](https://github.com/oscnord/FramePeek/commit/ed941319aa614e23593683d250b0b751075b30bb))
+* say when a file is damaged or cut short, in the app, CLI and server ([ed94131](https://github.com/oscnord/FramePeek/commit/ed941319aa614e23593683d250b0b751075b30bb))
+* **sync:** show where the picture freezes ([ed94131](https://github.com/oscnord/FramePeek/commit/ed941319aa614e23593683d250b0b751075b30bb))
+
+
+### Bug Fixes
+
+* **analysis:** stop files with several audio tracks from freezing the app ([ed94131](https://github.com/oscnord/FramePeek/commit/ed941319aa614e23593683d250b0b751075b30bb))
+* **bitrate:** cover the whole file and match ffprobe ([ed94131](https://github.com/oscnord/FramePeek/commit/ed941319aa614e23593683d250b0b751075b30bb))
+* **charts:** show the same timecodes as the player ([ed94131](https://github.com/oscnord/FramePeek/commit/ed941319aa614e23593683d250b0b751075b30bb))
+* **cli:** start the released command line tool again ([ed94131](https://github.com/oscnord/FramePeek/commit/ed941319aa614e23593683d250b0b751075b30bb))
+* **color:** measure frames in their own color space ([ed94131](https://github.com/oscnord/FramePeek/commit/ed941319aa614e23593683d250b0b751075b30bb))
+* **files:** open recent files after a restart ([ed94131](https://github.com/oscnord/FramePeek/commit/ed941319aa614e23593683d250b0b751075b30bb))
+* **gop:** read the right groups, keyframes and frame types ([ed94131](https://github.com/oscnord/FramePeek/commit/ed941319aa614e23593683d250b0b751075b30bb))
+* **loudness:** measure 5.1 audio by the standard, also in WAV, FLAC and Opus ([ed94131](https://github.com/oscnord/FramePeek/commit/ed941319aa614e23593683d250b0b751075b30bb))
+* **metadata:** report the right resolution, aspect ratio, chroma format and bit depth ([ed94131](https://github.com/oscnord/FramePeek/commit/ed941319aa614e23593683d250b0b751075b30bb))
+* **player:** keep the info panel inside the window and step exactly one frame ([ed94131](https://github.com/oscnord/FramePeek/commit/ed941319aa614e23593683d250b0b751075b30bb))
+* **server:** send complete webhooks and fail a job whose result cannot be saved ([ed94131](https://github.com/oscnord/FramePeek/commit/ed941319aa614e23593683d250b0b751075b30bb))
+* **sync:** measure offsets and frame intervals on the playback clock ([ed94131](https://github.com/oscnord/FramePeek/commit/ed941319aa614e23593683d250b0b751075b30bb))
+
+
+### Performance
+
+* analyse a two-hour MP4 in 4.8 s instead of 12.9 s ([ed94131](https://github.com/oscnord/FramePeek/commit/ed941319aa614e23593683d250b0b751075b30bb))
+* **color:** analyse a two-minute clip in 1.7 s instead of 7.4 s ([ed94131](https://github.com/oscnord/FramePeek/commit/ed941319aa614e23593683d250b0b751075b30bb))
+* **player:** use 9% of the main thread for 4K playback instead of 27 to 45% ([ed94131](https://github.com/oscnord/FramePeek/commit/ed941319aa614e23593683d250b0b751075b30bb))
+
+
+### Refactoring
+
+* overhaul analysis, player, window and server ([#61](https://github.com/oscnord/FramePeek/issues/61)) ([ed94131](https://github.com/oscnord/FramePeek/commit/ed941319aa614e23593683d250b0b751075b30bb))
+
 ## [1.5.0](https://github.com/oscnord/FramePeek/compare/v1.4.0...v1.5.0) (2026-09-17)
 
 
