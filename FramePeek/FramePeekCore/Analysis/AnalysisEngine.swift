@@ -288,35 +288,40 @@ private struct AnalysisRun: Sendable {
         }
 
         let asset = AVURLAsset(url: url)
-        let index = await loadVideoFrameIndex(of: asset)
-        let frames = index.frames
-        if let problem = index.problem { results.warnings.append(problem.description) }
+        var index: VideoFrameIndex?
+        /// Read in the first phase that needs it, so that the wait belongs to a phase
+        func frames() async -> [IndexedFrame] {
+            let loaded = if let index { index } else { await loadVideoFrameIndex(of: asset) }
+            index = loaded
+            return loaded.frames
+        }
 
         if options.includeBitrate {
-            results.bitrate = try await phase(.bitrate) { bitrate(of: frames) }
+            results.bitrate = try await phase(.bitrate) { bitrate(of: await frames()) }
         }
         if options.includeGOP {
-            results.gop = try await phase(.gop) { await gop(of: frames, in: asset) }
+            results.gop = try await phase(.gop) { await gop(of: await frames(), in: asset) }
         }
         if options.includeKeyframes {
             results.keyframes = try await phase(.keyframes) {
-                frames.filter(\.isKeyframe).enumerated().map { KeyframeOutput(time: $1.pts, index: $0) }
+                await frames().filter(\.isKeyframe).enumerated().map { KeyframeOutput(time: $1.pts, index: $0) }
             }
         }
         if options.includeSync {
             results.sync = try await phase(.sync) {
-                await analyzeAudioVideoSync(asset: asset, frames: frames).map { SyncAnalysisOutput(result: $0) }
+                await analyzeAudioVideoSync(asset: asset, frames: await frames()).map { SyncAnalysisOutput(result: $0) }
             }
         }
         if let directory = options.thumbnailOutputDirectory, wantsThumbnails {
             results.thumbnails = try await phase(.thumbnails) {
                 do {
-                    return try await writeThumbnails(of: asset, at: frames.filter(\.isKeyframe).map(\.pts), to: directory)
+                    return try await writeThumbnails(of: asset, at: await frames().filter(\.isKeyframe).map(\.pts), to: directory)
                 } catch {
                     throw AnalysisError.analysisError(phase: .thumbnails, underlying: error)
                 }
             }
         }
+        if let problem = index?.problem { results.warnings.append(problem.description) }
         return results
     }
 
