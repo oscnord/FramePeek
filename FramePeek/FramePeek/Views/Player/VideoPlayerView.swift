@@ -357,17 +357,17 @@ struct VideoPlayerView: View {
         ) { PlaybackTimeReader { currentTime in
             // Current time / Duration / Remaining
             HStack(spacing: DesignSystem.Spacing.sm) {
-                Text(formatTime(currentTime))
+                Text(formatClock(currentTime))
                     .font(.caption)
                     .monospacedDigit()
                 if duration > 0 {
                     Text("/")
                         .foregroundStyle(.tertiary)
-                    Text(formatTime(duration))
+                    Text(formatClock(duration))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .monospacedDigit()
-                    Text("(-\(formatTime(duration - currentTime)))")
+                    Text("(-\(formatClock(duration - currentTime)))")
                         .font(.caption2)
                         .foregroundStyle(.tertiary)
                         .monospacedDigit()
@@ -401,7 +401,7 @@ struct VideoPlayerView: View {
                     Text("TC:")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
-                    Text(formatSMPTETimecode(currentTime, fps: fps))
+                    Text(formatTimecode(frame: frameNumber(at: currentTime, fps: fps), fps: fps))
                         .font(.system(size: 10, design: .monospaced))
                 }
             }
@@ -418,7 +418,7 @@ struct VideoPlayerView: View {
                     )
 
                     if let bitrate = getBitrateAtTime(currentTime, samples: viewModel.samples) {
-                        Text(formatBitrateMbps(bitrate))
+                        Text(formatBitrate(bitrate))
                             .font(.caption)
                             .monospacedDigit()
                     }
@@ -730,43 +730,6 @@ struct VideoPlayerView: View {
     }
 
     // MARK: - Helper Functions
-
-    private func formatTime(_ seconds: Double) -> String {
-        let totalSeconds = Int(seconds)
-        let hours = totalSeconds / 3600
-        let minutes = (totalSeconds % 3600) / 60
-        let secs = totalSeconds % 60
-
-        if hours > 0 {
-            return String(format: "%d:%02d:%02d", hours, minutes, secs)
-        } else {
-            return String(format: "%d:%02d", minutes, secs)
-        }
-    }
-
-    private func formatBitrate(_ bitrate: Double) -> String {
-        let kbps = bitrate / 1000.0
-        return String(format: "%.0f kb/s", kbps)
-    }
-
-    private func formatBitrateMbps(_ bitrate: Double) -> String {
-        let mbps = bitrate / 1_000_000.0
-        return String(format: "%.1f Mb/s", mbps)
-    }
-
-    private func formatSMPTETimecode(_ seconds: Double, fps: Double) -> String {
-        let totalFrames = frameNumber(at: seconds, fps: fps)
-        let roundedFPS = Int(fps.rounded())
-        guard roundedFPS > 0 else { return "00:00:00:00" }
-
-        let frames = totalFrames % roundedFPS
-        let totalSeconds = totalFrames / roundedFPS
-        let secs = totalSeconds % 60
-        let mins = (totalSeconds / 60) % 60
-        let hours = totalSeconds / 3600
-
-        return String(format: "%02d:%02d:%02d:%02d", hours, mins, secs, frames)
-    }
 
     /// Gets the amplitude at the current time from waveform samples
     private func getAmplitudeAtTime(_ time: Double, samples: [WaveformSample]) -> Double? {

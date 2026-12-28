@@ -44,14 +44,14 @@ struct IncompleteFileNotice: View {
 
     private var title: String {
         if problem == .clockJumps { return String(localized: "The stream's clock jumps") }
-        let end = clock(readableSeconds)
+        let end = formatClock(readableSeconds)
         guard durationSeconds > readableSeconds else {
             switch problem {
             case .cutShort: return String(localized: "File cut short: the video ends at \(end)")
             case .unreadable, .clockJumps: return String(localized: "Video unreadable after \(end)")
             }
         }
-        let total = clock(durationSeconds)
+        let total = formatClock(durationSeconds)
         switch problem {
         case .cutShort: return String(localized: "File cut short: the video ends at \(end) of \(total)")
         case .unreadable, .clockJumps: return String(localized: "Video unreadable after \(end) of \(total)")
@@ -64,9 +64,5 @@ struct IncompleteFileNotice: View {
         case .clockJumps: String(localized: "Frames may be missing and times may be wrong")
         case .unreadable(let count): String(localized: "Only the first \(count) frames could be read")
         }
-    }
-
-    private func clock(_ seconds: Double) -> String {
-        Duration.seconds(seconds.rounded(.down)).formatted(.time(pattern: seconds >= 3600 ? .hourMinuteSecond : .minuteSecond))
     }
 }

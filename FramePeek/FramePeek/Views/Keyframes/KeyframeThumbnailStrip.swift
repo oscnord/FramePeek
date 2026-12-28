@@ -24,7 +24,7 @@ struct KeyframeThumbnailStrip: View {
                         HStack(spacing: DesignSystem.Spacing.md) {
                             Text("\(index + 1)/\(filteredThumbs.count)")
                                 .fontWeight(.medium)
-                            Text(formatTime(thumb.time))
+                            Text(formatTimeForChart(thumb.time, frameRate: frameRate))
                                 .monospacedDigit()
                             if let gopInterval = gopInterval(for: index) {
                                 Text("GOP: \(gopInterval, specifier: "%.2f")s")
@@ -51,10 +51,6 @@ struct KeyframeThumbnailStrip: View {
             .padding(.top, DesignSystem.Padding.sm)
             strip
         }
-    }
-
-    private func formatTime(_ time: Double) -> String {
-        formatTimeForChart(time, frameRate: frameRate)
     }
 
     private func gopInterval(for index: Int) -> Double? {

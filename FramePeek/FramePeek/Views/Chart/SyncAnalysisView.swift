@@ -18,10 +18,6 @@ struct SyncAnalysisView: View {
             : "\((ms / 1000).formatted(.number.precision(.fractionLength(1)))) s"
     }
 
-    private func clock(_ seconds: Double) -> String {
-        Duration.seconds(seconds.rounded()).formatted(.time(pattern: seconds >= 3600 ? .hourMinuteSecond : .minuteSecond))
-    }
-
     private var frameRateInfo: String {
         if let metadataFrameRate = viewModel.extendedInfo?.frameRate,
            metadataFrameRate != "N/A",
@@ -276,10 +272,10 @@ struct SyncAnalysisView: View {
                     isWarning: viewModel.syncAnalysisResult?.isVariableFrameRate ?? false
                 )
 
-                MetricTile(title: "Video Duration", value: formatDuration(result.videoDuration))
+                MetricTile(title: "Video Duration", value: formatPreciseClock(result.videoDuration))
 
                 if result.audioTracks.count == 1, let track = result.audioTracks.first {
-                    MetricTile(title: "Audio Duration", value: formatDuration(track.audioDuration))
+                    MetricTile(title: "Audio Duration", value: formatPreciseClock(track.audioDuration))
                 } else {
                     MetricTile(title: "Audio Tracks", value: "\(result.audioTracks.count)")
                 }
@@ -380,7 +376,7 @@ struct SyncAnalysisView: View {
             let longest = freezes.sorted { $0.duration > $1.duration }.prefix(3).sorted { $0.start < $1.start }
             ForEach(longest, id: \.start) { freeze in
                 if freeze.start != longest.first?.start { Text("·").foregroundStyle(.secondary) }
-                Button("\(intervalText(freeze.duration * 1000)) at \(clock(freeze.start))") { play(from: freeze.start - 1) }
+                Button("\(intervalText(freeze.duration * 1000)) at \(formatClock(freeze.start.rounded()))") { play(from: freeze.start - 1) }
                     .buttonStyle(.link)
                     .help(String(localized: "Play from just before the freeze"))
             }
@@ -423,19 +419,6 @@ struct SyncAnalysisView: View {
             )
             .foregroundStyle(DesignSystem.Colors.Chart.primary)
             .lineStyle(StrokeStyle(lineWidth: DesignSystem.Borders.medium))
-        }
-    }
-
-    private func formatDuration(_ seconds: Double) -> String {
-        let hours = Int(seconds) / 3600
-        let minutes = (Int(seconds) % 3600) / 60
-        let secs = Int(seconds) % 60
-        let ms = Int((seconds.truncatingRemainder(dividingBy: 1)) * 1000)
-
-        if hours > 0 {
-            return String(format: "%d:%02d:%02d.%03d", hours, minutes, secs, ms)
-        } else {
-            return String(format: "%02d:%02d.%03d", minutes, secs, ms)
         }
     }
 }

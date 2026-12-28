@@ -41,8 +41,8 @@ struct GOPDetailsPanel: View {
 
             // Metrics
             VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
-                metricRow(label: String(localized: "Start Time"), value: formatTime(segment.startTime))
-                metricRow(label: String(localized: "End Time"), value: formatTime(segment.endTime))
+                metricRow(label: String(localized: "Start Time"), value: formatPreciseClock(segment.startTime))
+                metricRow(label: String(localized: "End Time"), value: formatPreciseClock(segment.endTime))
                 metricRow(label: String(localized: "Duration"), value: String(format: "%.3f s", segment.duration))
 
                 metricRow(label: String(localized: "Frame Count"), value: "\(segment.frameCount)")
@@ -133,7 +133,7 @@ struct GOPDetailsPanel: View {
                     .font(.caption)
                     .fontWeight(.medium)
 
-                Text(formatTime(frame.time))
+                Text(formatPreciseClock(frame.time))
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
@@ -143,7 +143,7 @@ struct GOPDetailsPanel: View {
 
             // Frame size (if available)
             if let size = frame.size {
-                Text(formatSize(size))
+                Text(size.formatted(.byteCount(style: .binary)))
                     .font(.caption2)
                     .foregroundStyle(.tertiary)
                     .monospacedDigit()
@@ -152,25 +152,5 @@ struct GOPDetailsPanel: View {
         .padding(.horizontal, DesignSystem.Padding.sm)
         .padding(.vertical, DesignSystem.Padding.xs)
         .tile(radius: DesignSystem.CornerRadius.small)
-    }
-
-    private func formatTime(_ seconds: Double) -> String {
-        let totalSeconds = Int(seconds)
-        let hours = totalSeconds / 3600
-        let minutes = (totalSeconds % 3600) / 60
-        let secs = totalSeconds % 60
-        let ms = Int((seconds - Double(totalSeconds)) * 1000)
-
-        if hours > 0 {
-            return String(format: "%d:%02d:%02d.%03d", hours, minutes, secs, ms)
-        } else {
-            return String(format: "%d:%02d.%03d", minutes, secs, ms)
-        }
-    }
-
-    private func formatSize(_ bytes: Int64) -> String {
-        let formatter = ByteCountFormatter()
-        formatter.countStyle = .binary
-        return formatter.string(fromByteCount: bytes)
     }
 }

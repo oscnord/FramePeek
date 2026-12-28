@@ -47,6 +47,11 @@ struct FormattingTests {
         #expect(formatTimeForChart(10, frameRate: 0.5) == "00:00:10:00")
     }
 
+    @Test func preciseClockKeepsTheMilliseconds() {
+        #expect(formatPreciseClock(2.36) == "0:02.360")
+        #expect(formatPreciseClock(3600.9996) == "1:00:01.000")
+    }
+
     // MARK: - channelLayoutDescription
 
     @Test func channelLayoutDescriptionForKnownCounts() {

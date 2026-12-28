@@ -94,7 +94,7 @@ struct UnifiedTooltip: View {
             Image(systemName: "clock")
                 .font(.system(size: 10))
                 .foregroundStyle(.secondary)
-            Text(formatTime(data.timestamp))
+            Text(formatPreciseClock(data.timestamp))
                 .monospacedDigit()
                 .fontWeight(.medium)
         }
@@ -215,30 +215,7 @@ struct UnifiedTooltip: View {
     }
     
     // MARK: - Formatting Helpers
-    
-    private func formatTime(_ seconds: Double) -> String {
-        let totalSeconds = Int(seconds)
-        let hours = totalSeconds / 3600
-        let minutes = (totalSeconds % 3600) / 60
-        let secs = totalSeconds % 60
-        let ms = Int((seconds - Double(totalSeconds)) * 1000)
-        
-        if hours > 0 {
-            return String(format: "%d:%02d:%02d.%03d", hours, minutes, secs, ms)
-        } else {
-            return String(format: "%d:%02d.%03d", minutes, secs, ms)
-        }
-    }
-    
-    private func formatBitrate(_ bps: Double) -> String {
-        let kbps = bps / 1000.0
-        if kbps >= 1000 {
-            return String(format: "%.1f Mb/s", kbps / 1000.0)
-        } else {
-            return String(format: "%.0f kb/s", kbps)
-        }
-    }
-    
+
     private func formatDecibels(_ amplitude: Double) -> String {
         if amplitude <= 0 {
             return "-∞ dB"

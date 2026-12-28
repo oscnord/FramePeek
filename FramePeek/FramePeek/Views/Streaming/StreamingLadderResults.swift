@@ -42,13 +42,13 @@ struct StreamingLadderResults: View {
                 .width(min: 120, ideal: 200)
 
                 TableColumn(String(localized: "Declared")) { variant in
-                    Text(bitrateText(Double(variant.declaredBandwidth)))
+                    Text(formatBitrate(Double(variant.declaredBandwidth), decimals: 2))
                         .monospacedDigit()
                 }
                 .width(min: 80, ideal: 90)
 
                 TableColumn(String(localized: "Measured")) { variant in
-                    Text(variant.measuredAverageBitrate.map(bitrateText) ?? "–")
+                    Text(variant.measuredAverageBitrate.map { formatBitrate($0, decimals: 2) } ?? "–")
                         .monospacedDigit()
                 }
                 .width(min: 80, ideal: 90)
@@ -90,7 +90,7 @@ struct StreamingLadderResults: View {
     private func peakCell(_ variant: StreamingVariantReport) -> some View {
         if let peak = variant.measuredPeakBitrate {
             let exceeds = variant.declaredBandwidth > 0 && peak > Double(variant.declaredBandwidth) * 1.01
-            Text(bitrateText(peak))
+            Text(formatBitrate(peak, decimals: 2))
                 .monospacedDigit()
                 .foregroundStyle(exceeds ? .red : .primary)
                 .help(exceeds
@@ -99,13 +99,6 @@ struct StreamingLadderResults: View {
         } else {
             Text("–")
         }
-    }
-
-    private func bitrateText(_ bps: Double) -> String {
-        if bps >= 1_000_000 {
-            return String(format: "%.2f Mb/s", bps / 1_000_000)
-        }
-        return String(format: "%.0f kb/s", bps / 1_000)
     }
 }
 

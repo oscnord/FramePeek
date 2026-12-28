@@ -531,7 +531,7 @@ struct GOPHeatmapView: View {
                     Image(systemName: "clock")
                         .font(.system(size: 9))
                         .foregroundStyle(.tertiary)
-                    Text("\(formatTimeCompact(gop.startTime)) → \(formatTimeCompact(gop.endTime))")
+                    Text("\(formatPreciseClock(gop.startTime)) → \(formatPreciseClock(gop.endTime))")
                         .font(.system(size: 10, design: .monospaced))
                 }
                 .foregroundStyle(.secondary)
@@ -620,14 +620,6 @@ struct GOPHeatmapView: View {
         } else {
             return (String(format: "%d%%", Int(variance * 100)), Color(red: 0.9, green: 0.7, blue: 0.3))
         }
-    }
-    
-    private func formatTimeCompact(_ seconds: Double) -> String {
-        let totalSeconds = Int(seconds)
-        let minutes = totalSeconds / 60
-        let secs = totalSeconds % 60
-        let ms = Int((seconds - Double(totalSeconds)) * 1000)
-        return String(format: "%d:%02d.%03d", minutes, secs, ms)
     }
 
     private func frameTypeLabel(_ type: FrameType, ratio: Double) -> some View {
@@ -818,7 +810,7 @@ private struct GOPTimeAxisView: View, Equatable {
                     context.stroke(tickPath, with: .color(DesignSystem.Colors.Chart.axisTick), lineWidth: 1)
 
                     // Label
-                    let text = formatTime(time)
+                    let text = formatClock(time)
                     let textX: CGFloat
                     if i == 0 {
                         textX = 0
@@ -834,19 +826,6 @@ private struct GOPTimeAxisView: View, Equatable {
                     )
                 }
             }
-        }
-    }
-
-    private func formatTime(_ seconds: Double) -> String {
-        let totalSeconds = Int(seconds)
-        let hours = totalSeconds / 3600
-        let minutes = (totalSeconds % 3600) / 60
-        let secs = totalSeconds % 60
-
-        if hours > 0 {
-            return String(format: "%d:%02d:%02d", hours, minutes, secs)
-        } else {
-            return String(format: "%d:%02d", minutes, secs)
         }
     }
 }

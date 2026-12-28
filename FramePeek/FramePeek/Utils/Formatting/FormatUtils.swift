@@ -42,19 +42,37 @@ public func formatDuration(seconds: Double) -> String {
 ///   - seconds: Time in seconds
 ///   - frameRate: Optional frame rate (FPS). If nil, defaults to 30 fps
 public func formatTimeForChart(_ seconds: Double, frameRate: Double? = nil) -> String {
-    let fps = max(1, Int((frameRate ?? 30).rounded()))
-    let totalFrames = Int((seconds * Double(fps)).rounded())
-    let totalSeconds = totalFrames / fps
-    return String(format: "%02d:%02d:%02d:%02d", totalSeconds / 3600, totalSeconds / 60 % 60, totalSeconds % 60, totalFrames % fps)
+    let fps = max(1, (frameRate ?? 30).rounded())
+    return formatTimecode(frame: Int((seconds * fps).rounded()), fps: fps)
+}
+
+/// Timecode HH:MM:SS:FF of a frame counted from zero
+public func formatTimecode(frame: Int, fps: Double) -> String {
+    let fps = max(1, Int(fps.rounded()))
+    let seconds = frame / fps
+    return String(format: "%02d:%02d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60, frame % fps)
+}
+
+/// Position on a clock, in whole seconds that have passed: 0:10 or 1:00:10
+public func formatClock(_ seconds: Double) -> String {
+    guard seconds.isFinite else { return "0:00" }
+    let whole = Int(seconds)
+    return whole >= 3600
+        ? String(format: "%d:%02d:%02d", whole / 3600, whole / 60 % 60, whole % 60)
+        : String(format: "%d:%02d", whole / 60, whole % 60)
+}
+
+/// Position on a clock with milliseconds: 0:10.040
+public func formatPreciseClock(_ seconds: Double) -> String {
+    guard seconds.isFinite else { return "0:00.000" }
+    let milliseconds = Int((seconds * 1000).rounded())
+    return formatClock(Double(milliseconds / 1000)) + String(format: ".%03d", milliseconds % 1000)
 }
 
 /// Formats a time for a chart axis: 0:10, 1:00:10, or 0:10.5 between whole seconds
 public func formatAxisTime(_ seconds: Double) -> String {
     let tenths = Int((seconds * 10).rounded())
-    let whole = tenths / 10
-    let clock = whole >= 3600
-        ? String(format: "%d:%02d:%02d", whole / 3600, whole / 60 % 60, whole % 60)
-        : String(format: "%d:%02d", whole / 60, whole % 60)
+    let clock = formatClock(Double(tenths / 10))
     return tenths % 10 == 0 ? clock : clock + ".\(tenths % 10)"
 }
 
@@ -62,6 +80,13 @@ public func formatAxisTime(_ seconds: Double) -> String {
 public func timeAxisStep(for duration: Double) -> Double {
     let step = duration / 7
     return [0.1, 0.5, 1, 5, 10, 30, 60, 300, 600, 1800, 3600].first { step < $0 } ?? 3600 * ceil(step / 3600)
+}
+
+/// 850 kb/s or 12.5 Mb/s
+public func formatBitrate(_ bitsPerSecond: Double, decimals: Int = 1) -> String {
+    bitsPerSecond >= 1_000_000
+        ? String(format: "%.\(decimals)f Mb/s", bitsPerSecond / 1_000_000)
+        : String(format: "%.0f kb/s", bitsPerSecond / 1000)
 }
 
 /// Number of the frame shown at `seconds`, counted from zero. The start of a frame can land just
