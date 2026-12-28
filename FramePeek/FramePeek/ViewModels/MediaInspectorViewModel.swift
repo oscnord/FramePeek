@@ -67,7 +67,7 @@ final class FramePeekViewModel {
 
     // Sync analysis
     var syncAnalysisResult: SyncAnalysisResult?
-    var frameTimingSamples: [FrameTimingSample] = []
+    var frameTiming: FrameTiming?
     /// Set when the file is damaged or cut short
     var videoProblem: VideoIndexProblem?
     /// Where the frames that could be read end

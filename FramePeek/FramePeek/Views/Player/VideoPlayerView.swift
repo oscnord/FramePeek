@@ -137,11 +137,11 @@ struct VideoPlayerView: View {
                     }
                     .onChange(of: manager.seekTime) { _, newValue in
                         // Handle seek request (clamped and frame-exact, matching step buttons)
-                        if let seekTime = newValue, let player = player {
-                            let clamped = duration > 0 ? min(max(seekTime, 0), duration) : max(seekTime, 0)
-                            let time = CMTime(seconds: clamped, preferredTimescale: 600)
-                            player.seek(to: time, toleranceBefore: .zero, toleranceAfter: .zero)
-                        }
+                        guard let seekTime = newValue, let player, playerURL == manager.activeViewModel?.currentVideoURL else { return }
+                        let clamped = duration > 0 ? min(max(seekTime, 0), duration) : max(seekTime, 0)
+                        let time = CMTime(seconds: clamped, preferredTimescale: 600)
+                        player.seek(to: time, toleranceBefore: .zero, toleranceAfter: .zero)
+                        manager.startTime = nil
                     }
 
                 // Safe area guides overlay
@@ -689,6 +689,10 @@ struct VideoPlayerView: View {
         let newPlayer = AVPlayer(url: url)
         self.player = newPlayer
         self.playerURL = url
+        if let start = manager.startTime {
+            newPlayer.seek(to: CMTime(seconds: start, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+            manager.startTime = nil
+        }
 
         // Reset audio track selection
         selectedAudioTrackIndex = 0

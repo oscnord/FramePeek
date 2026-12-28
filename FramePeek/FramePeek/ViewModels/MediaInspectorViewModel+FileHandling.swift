@@ -222,7 +222,7 @@ extension FramePeekViewModel {
         isExtractingWaveforms = false
         expandedWaveformTracks = []
         syncAnalysisResult = nil
-        frameTimingSamples = []
+        frameTiming = nil
         videoProblem = nil
         readableSeconds = 0
         isAnalyzingSync = false

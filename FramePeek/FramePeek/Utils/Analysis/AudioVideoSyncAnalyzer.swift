@@ -124,16 +124,39 @@ private func syncStatus(offsetMs: Double, durationDifferenceMs: Double) -> SyncS
 
 // MARK: - Frame timing chart
 
-/// Time between frames, thinned for display. Each point is the longest interval
-/// of its stretch of the file, so a single dropped frame stays visible.
-public func frameTimingSamples(of frames: [IndexedFrame], maxSamples: Int) -> [FrameTimingSample] {
+/// A frame that stays on screen much longer than the others
+public struct FrameFreeze: Sendable, Equatable {
+    public let start: Double
+    public let end: Double
+    public var duration: Double { end - start }
+}
+
+public struct FrameTiming: Sendable {
+    /// Time between frames, thinned for display, without the freezes. Each point is the longest
+    /// interval of its stretch of the file, so a single dropped frame stays visible.
+    public let samples: [FrameTimingSample]
+    public let freezes: [FrameFreeze]
+    /// Of every interval, freezes included
+    public let intervals: FrameIntervals
+    public let medianMs: Double
+}
+
+private let shortestFreezeSeconds = 1.0
+
+public func frameTiming(of frames: [IndexedFrame], maxSamples: Int) -> FrameTiming? {
     let times = frames.map(\.pts)
-    let samples = zip(times, times.dropFirst())
+    guard let intervals = FrameIntervals(sortedTimes: times) else { return nil }
+
+    let steps = zip(times, times.dropFirst()).filter { $1 > $0 }
+    let median = steps.map { $1 - $0 }.sorted()[steps.count / 2]
+    let shortestFreeze = max(shortestFreezeSeconds, median * 10)
+    let freezes = steps.filter { $1 - $0 >= shortestFreeze }.map { FrameFreeze(start: $0, end: $1) }
+    let samples = steps.filter { $1 - $0 < shortestFreeze }
         .map { FrameTimingSample(time: $1, intervalMs: ($1 - $0) * 1000) }
-        .filter { $0.intervalMs > 0 && $0.intervalMs < 1000 }
 
     let stretch = max(1, Int((Double(samples.count) / Double(maxSamples)).rounded(.up)))
-    return stride(from: 0, to: samples.count, by: stretch).compactMap { start in
+    let thinned = stride(from: 0, to: samples.count, by: stretch).compactMap { start in
         samples[start..<min(start + stretch, samples.count)].max { $0.intervalMs < $1.intervalMs }
     }
+    return FrameTiming(samples: thinned, freezes: freezes, intervals: intervals, medianMs: median * 1000)
 }

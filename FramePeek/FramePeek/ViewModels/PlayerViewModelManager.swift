@@ -10,6 +10,8 @@ final class PlayerViewModelManager {
 
     var activeViewModel: FramePeekViewModel?
     var seekTime: Double?
+    /// Where a player that is not open yet starts
+    @ObservationIgnored var startTime: Double?
 
     /// Position in the player, for the main window. Changes a few times a second,
     /// so read it only in small views: whatever reads it is rebuilt every time.
