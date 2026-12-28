@@ -269,13 +269,15 @@ struct GOPHeatmapView: View {
     // MARK: - Main Heatmap View
 
     private var mainHeatmapView: some View {
-        GeometryReader { geo in
+        // Read here: a read inside Canvas's drawing closure doesn't redraw it
+        let gops = cachedDisplayGOPs
+        return GeometryReader { geo in
             let width = geo.size.width
 
             ZStack(alignment: .topLeading) {
                 // GOP blocks layer
                 Canvas { context, size in
-                    drawGOPBlocks(context: context, size: size)
+                    drawGOPBlocks(gops, context: context, size: size)
                 }
                 .frame(height: HeatmapConfig.rowHeight)
                 .drawingGroup()
@@ -283,7 +285,7 @@ struct GOPHeatmapView: View {
                 // Frame types layer (if available)
                 if hasFrameTypes {
                     Canvas { context, size in
-                        drawFrameTypes(context: context, size: size)
+                        drawFrameTypes(gops, context: context, size: size)
                     }
                     .frame(height: HeatmapConfig.frameTypeRowHeight)
                     .offset(y: HeatmapConfig.rowHeight + 8)
@@ -345,7 +347,7 @@ struct GOPHeatmapView: View {
         }
     }
 
-    private func drawGOPBlocks(context: GraphicsContext, size: CGSize) {
+    private func drawGOPBlocks(_ gops: [DisplayGOP], context: GraphicsContext, size: CGSize) {
         let width = size.width
         let height = size.height
         let domain = effectiveDomain
@@ -355,9 +357,9 @@ struct GOPHeatmapView: View {
         let chartTop: CGFloat = HeatmapConfig.labelHeight
         let chartHeight = height - chartTop
 
-        let maxFrames = max(1, cachedDisplayGOPs.map(\.frameCount).max() ?? 1)
+        let maxFrames = max(1, gops.map(\.frameCount).max() ?? 1)
 
-        for gop in cachedDisplayGOPs {
+        for gop in gops {
             let startRatio = (gop.startTime - domain.start) / domainDuration
             let endRatio = (gop.endTime - domain.start) / domainDuration
 
@@ -430,13 +432,13 @@ struct GOPHeatmapView: View {
         }
     }
 
-    private func drawFrameTypes(context: GraphicsContext, size: CGSize) {
+    private func drawFrameTypes(_ gops: [DisplayGOP], context: GraphicsContext, size: CGSize) {
         let width = size.width
         let height = size.height
         let domain = effectiveDomain
         let domainDuration = max(0.001, domain.end - domain.start)
 
-        for gop in cachedDisplayGOPs {
+        for gop in gops {
             guard gop.hasFrameTypes else { continue }
 
             let startRatio = (gop.startTime - domain.start) / domainDuration
