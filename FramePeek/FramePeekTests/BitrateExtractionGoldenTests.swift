@@ -31,6 +31,17 @@ struct BitrateExtractionGoldenTests {
         #expect(gopRanges(in: frames).map(\.count) == [30, 30, 30])
     }
 
+    /// AVFoundation silently stops at the join
+    @Test func joinedTransportStreamsAreReported() async throws {
+        let stream = try Data(contentsOf: fixtureURL("golden.ts"))
+        let joined = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).ts")
+        try (stream + stream).write(to: joined)
+        defer { try? FileManager.default.removeItem(at: joined) }
+
+        #expect(await loadVideoFrameIndex(of: AVURLAsset(url: joined)).problem != nil)
+        #expect(await loadVideoFrameIndex(of: AVURLAsset(url: fixtureURL("golden.ts"))).problem == nil)
+    }
+
     @Test func framesHiddenByAnEditListAreLeftOut() async throws {
         let frames = await loadVideoFrameIndex(of: AVURLAsset(url: fixtureURL("trimmed.mov"))).frames
         let firstTime = try #require(frames.map(\.pts).min())

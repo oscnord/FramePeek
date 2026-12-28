@@ -120,10 +120,21 @@ private func indexFramesByReading(
         ))
     }
     guard !Task.isCancelled else { return VideoFrameIndex() }
+    frames.sort { $0.pts < $1.pts }
+    guard isComplete else {
+        return VideoFrameIndex(frames: frames, problem: "The video track could only be read up to frame \(frames.count)")
+    }
+    let clockJumps = await !canTime(track) && (asset as? AVURLAsset).map { transportStreamClockJumps(in: $0.url) } == true
     return VideoFrameIndex(
-        frames: frames.sorted { $0.pts < $1.pts },
-        problem: isComplete ? nil : "The video track could only be read up to frame \(frames.count)"
+        frames: frames,
+        problem: clockJumps ? "The stream's clock jumps, so frames may be missing and times may be wrong" : nil
     )
+}
+
+/// AVFoundation can never time a transport stream whose clock jumps, but also
+/// fails on some intact ones
+private func canTime(_ track: AVAssetTrack) async -> Bool {
+    (try? await track.load(.timeRange)) != nil
 }
 
 private func frameType(of sample: CMSampleBuffer, parser: FrameTypeParser) -> FrameType? {

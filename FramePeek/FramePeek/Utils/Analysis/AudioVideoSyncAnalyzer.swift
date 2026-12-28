@@ -30,12 +30,7 @@ public func analyzeAudioVideoSync(asset: AVAsset, frames: [IndexedFrame]) async 
 
     var tracks: [AudioTrackSyncInfo] = []
     for (index, track) in audioTracks.enumerated() {
-        guard let duration = await presentedSeconds(of: track) else { continue }
-        tracks.append(syncInfo(
-            trackIndex: index,
-            audio: TrackTiming(start: await audioStart(of: track), duration: duration),
-            video: video
-        ))
+        tracks.append(syncInfo(trackIndex: index, audio: await audioTiming(of: track), video: video))
     }
 
     return SyncAnalysisResult(
@@ -59,8 +54,13 @@ private func videoTiming(of track: AVAssetTrack?, frames: [IndexedFrame]) async 
     return TrackTiming(
         start: await startOfCutFrame(of: track) ?? first,
         // AVFoundation cannot time every transport stream
-        duration: await presentedSeconds(of: track) ?? presentationEnd(of: frames)
+        duration: await presentedSeconds(of: track) ?? presentationEnd(of: frames) - first
     )
+}
+
+private func audioTiming(of track: AVAssetTrack) async -> TrackTiming? {
+    guard let duration = await presentedSeconds(of: track) else { return nil }
+    return TrackTiming(start: await audioStart(of: track), duration: duration)
 }
 
 /// Where the first edit starts on the timeline, if it cuts into a frame. That
@@ -91,9 +91,20 @@ private func audioStart(of track: AVAssetTrack) async -> Double {
     return edit.target.start.seconds + max(0, firstSample - trimmed)
 }
 
-private func syncInfo(trackIndex: Int, audio: TrackTiming, video: TrackTiming?) -> AudioTrackSyncInfo {
-    let offsetMs = video.map { (audio.start - $0.start) * 1000 } ?? 0
-    let durationDifferenceMs = video.map { abs(audio.duration - $0.duration) * 1000 } ?? 0
+/// - Parameter audio: nil when AVFoundation cannot time the track
+private func syncInfo(trackIndex: Int, audio: TrackTiming?, video: TrackTiming?) -> AudioTrackSyncInfo {
+    guard let audio, let video else {
+        return AudioTrackSyncInfo(
+            trackIndex: trackIndex,
+            audioFirstPTS: audio?.start ?? 0,
+            audioDuration: audio?.duration ?? 0,
+            syncOffsetMs: 0,
+            durationDifferenceMs: 0,
+            syncStatus: audio == nil ? .analysisError : .noVideo
+        )
+    }
+    let offsetMs = (audio.start - video.start) * 1000
+    let durationDifferenceMs = abs(audio.duration - video.duration) * 1000
     return AudioTrackSyncInfo(
         trackIndex: trackIndex,
         audioFirstPTS: audio.start,

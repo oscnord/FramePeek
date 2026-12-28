@@ -319,27 +319,11 @@ public struct SyncAnalysisResult: Codable, Sendable {
         self.audioTracks = audioTracks
     }
 
+    /// The worst status of any audio track
     public var overallSyncStatus: SyncStatus {
-        if audioTracks.isEmpty {
-            return .noAudio
-        }
-
-        let statuses = audioTracks.map { $0.syncStatus }
-
-        if statuses.contains(.durationMismatch) {
-            return .durationMismatch
-        }
-        if statuses.contains(.significantOffset) {
-            return .significantOffset
-        }
-        if statuses.contains(.minorOffset) {
-            return .minorOffset
-        }
-        if statuses.allSatisfy({ $0 == .inSync }) {
-            return .inSync
-        }
-
-        return .inSync
+        guard !audioTracks.isEmpty else { return .noAudio }
+        let worstFirst: [SyncStatus] = [.analysisError, .durationMismatch, .significantOffset, .minorOffset, .noVideo]
+        return worstFirst.first { status in audioTracks.contains { $0.syncStatus == status } } ?? .inSync
     }
 
     public var isVariableFrameRate: Bool {
