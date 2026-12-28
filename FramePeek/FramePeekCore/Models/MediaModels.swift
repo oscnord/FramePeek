@@ -94,6 +94,17 @@ public struct ExtendedVideoInfo: Codable, Sendable {
     // Audio
     public let audioTracks: [AudioTrackInfo]
     
+    /// Width divided by height of the picture as the player shows it
+    public var displayedAspectRatio: Double? {
+        let size = resolution.split(separator: "x").compactMap { Double($0) }
+        guard size.count == 2, size[0] > 0, size[1] > 0 else { return nil }
+        let pixel = (pixelAspectRatio ?? "").split(separator: ":").compactMap { Double($0) }
+        let pixelRatio = pixel.count == 2 && pixel[0] > 0 && pixel[1] > 0 ? pixel[0] / pixel[1] : 1
+        let ratio = size[0] / size[1] * pixelRatio
+        let isOnItsSide = orientationDegrees == 90 || orientationDegrees == 270
+        return isOnItsSide ? 1 / ratio : ratio
+    }
+
     public init(
         fileName: String, fileSize: String, fileSizeBytes: UInt64?, overallBitrate: String,
         duration: String, durationFormatted: String, containerFormat: String?, containerFormatProfile: String?,

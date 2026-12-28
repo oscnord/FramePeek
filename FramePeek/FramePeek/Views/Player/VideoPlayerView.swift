@@ -28,19 +28,8 @@ struct VideoPlayerView: View {
         Set(storageString: safeAreaGuidesRaw)
     }
 
-    // Video aspect ratio for safe area guides
     private var videoAspectRatio: CGFloat {
-        guard let resolution = viewModel?.extendedInfo?.resolution else {
-            return 16.0 / 9.0 // Default to 16:9
-        }
-        let components = resolution.split(separator: "×")
-        if components.count == 2,
-           let width = Double(components[0]),
-           let height = Double(components[1]),
-           height > 0 {
-            return CGFloat(width / height)
-        }
-        return 16.0 / 9.0
+        viewModel?.extendedInfo?.displayedAspectRatio ?? 16 / 9
     }
 
     var body: some View {
@@ -188,7 +177,7 @@ struct VideoPlayerView: View {
             }
 
             // Check for audio track changes every ~2s instead of every 0.1s tick
-            if seconds - lastAudioTrackCheckTime >= 2.0 {
+            if abs(seconds - lastAudioTrackCheckTime) >= 2.0 {
                 lastAudioTrackCheckTime = seconds
                 Task { @MainActor in
                     await updateSelectedAudioTrack()
