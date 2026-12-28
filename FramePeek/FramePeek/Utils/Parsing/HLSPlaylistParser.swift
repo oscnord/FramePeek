@@ -76,9 +76,11 @@ public struct HLSMediaPlaylist: Codable, Sendable {
 /// Line-based RFC 8216 playlist parser. Total: malformed input produces
 /// warnings on the result, never traps or throws.
 public enum HLSPlaylistParser {
+    /// Rejects inf, nan and absurd values that callers could not convert to Int
+    private static let validDurations = 0.0...86_400.0
 
     public static func parse(_ text: String) -> HLSPlaylist {
-        let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
+        let lines = text.split(whereSeparator: \.isNewline)
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty }
 
@@ -197,8 +199,8 @@ public enum HLSPlaylistParser {
                 hasEndList = true
             } else if line.hasPrefix("#EXTINF:") {
                 let value = line.dropFirst("#EXTINF:".count)
-                let durationPart = value.split(separator: ",", maxSplits: 1)[0]
-                pendingDuration = Double(durationPart)
+                let durationPart = value.prefix { $0 != "," }
+                pendingDuration = Double(durationPart).flatMap { validDurations.contains($0) ? $0 : nil }
                 if pendingDuration == nil {
                     warnings.append("Unparseable EXTINF duration \"\(durationPart)\"")
                 }
