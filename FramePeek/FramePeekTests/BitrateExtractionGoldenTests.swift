@@ -22,7 +22,7 @@ struct BitrateExtractionGoldenTests {
 
     /// Mirrors the app's consumption contract: progressive batches append,
     /// the finished update supplies rawFrames for the authoritative
-    /// re-aggregation (its appendedSamples are a redundant full flush)
+    /// re-aggregation
     private func extractSamples(_ name: String, preferAccuracy: Bool = false) async -> [BitrateSample] {
         let url = fixtureURL(name)
         let asset = AVURLAsset(url: url)
@@ -102,6 +102,35 @@ struct BitrateExtractionGoldenTests {
         #expect(abs(mp4 - fmp4) / mp4 < 0.15)
         #expect(abs(mp4 - ts) / mp4 < 0.20)
         #expect(abs(mp4 - reader) / mp4 < 0.15)
+    }
+
+    // MARK: - AnalysisEngine output
+
+    private func engineBitrate(mode: BitrateVisualizationMode = .second, maxSamples: Int = 2000) async throws -> BitrateAnalysisOutput {
+        let options = AnalysisOptions(
+            includeMetadata: false,
+            includeBitrate: true,
+            bitrateMode: mode,
+            maxSamples: maxSamples
+        )
+        let result = try await AnalysisEngine().analyze(url: fixtureURL("golden-h264.mp4"), options: options)
+        return try #require(result.bitrate)
+    }
+
+    @Test func engine_maxSamplesThinsTheSeriesWithoutCuttingTheFileShort() async throws {
+        let full = try await engineBitrate()
+        let thinned = try await engineBitrate(maxSamples: 3)
+
+        #expect(full.samples.count == 5)
+        #expect(thinned.samples.count == 3)
+        #expect(thinned.samples.last?.time == full.samples.last?.time)
+        #expect(thinned.stats.average == full.stats.average)
+        #expect(thinned.stats.max == full.stats.max)
+    }
+
+    @Test func engine_frameModeReturnsOneSamplePerFrame() async throws {
+        let output = try await engineBitrate(mode: .frame)
+        #expect(output.samples.count == 150)
     }
 
     @Test func downsampling_neverExceedsTheTargetAndKeepsTheHighestPeak() {

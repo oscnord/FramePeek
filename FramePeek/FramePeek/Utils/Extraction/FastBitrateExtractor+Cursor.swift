@@ -229,6 +229,7 @@ public func extractWithCursor(
 
     if !pending.isEmpty {
         continuation.yield(makeUpdate())
+        pending.removeAll()
     }
 
     continuation.yield(makeFinalUpdate())

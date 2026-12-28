@@ -262,13 +262,7 @@ public actor AnalysisEngine {
         if options.includeBitrate {
             try Task.checkCancellation()
             onProgress?(.started(phase: .bitrate))
-            let samples = await extractBitrate(asset: asset, options: options)
-            let stats = BitrateStats(samples: samples)
-            bitrateOutput = BitrateAnalysisOutput(
-                mode: options.bitrateMode,
-                stats: stats,
-                samples: samples.map { BitrateSampleOutput(sample: $0) }
-            )
+            bitrateOutput = await extractBitrate(asset: asset, options: options)
             onProgress?(.phaseComplete(phase: .bitrate))
         }
 
@@ -375,30 +369,31 @@ public actor AnalysisEngine {
         return await getExtendedInfo(url: url, asset: asset)
     }
     
-    private func extractBitrate(asset: AVAsset, options: AnalysisOptions) async -> [BitrateSample] {
-        // Build frame sampling options from analysis options
-        let samplingOptions = FrameSamplingOptions(
-            minEmitIntervalSeconds: 0.1,
-            maxSamples: options.maxSamples,
-            emitEveryNSamples: 100,
-            preferAccuracy: options.preferAccuracy,
-            visualizationMode: options.bitrateMode
-        )
-        
-        // Collect all samples from the async stream
-        var allSamples: [BitrateSample] = []
-        let stream = extractBitratesFast(asset: asset, options: samplingOptions)
-        
-        for await update in stream {
-            allSamples.append(contentsOf: update.appendedSamples)
-            if update.isFinished {
-                break
-            }
+    /// Statistics cover every bucket; `maxSamples` only thins the returned series.
+    private func extractBitrate(asset: AVAsset, options: AnalysisOptions) async -> BitrateAnalysisOutput {
+        let samplingOptions = FrameSamplingOptions.everyFrame(preferAccuracy: options.preferAccuracy)
+
+        var rawFrames: [RawFrame] = []
+        var averageFPS: Double?
+        for await update in extractBitratesFast(asset: asset, options: samplingOptions) where update.isFinished {
+            rawFrames = update.rawFrames
+            averageFPS = update.averageFPS
         }
-        
-        return allSamples
+
+        let samples = aggregateFrames(
+            rawFrames: rawFrames,
+            mode: options.bitrateMode,
+            averageFPS: averageFPS,
+            maxSamples: .max
+        )
+        return BitrateAnalysisOutput(
+            mode: options.bitrateMode,
+            stats: BitrateStats(samples: samples),
+            samples: downsampleWithPeakPreservation(samples: samples, targetCount: max(options.maxSamples, 2))
+                .map { BitrateSampleOutput(sample: $0) }
+        )
     }
-    
+
     private func extractGOP(asset: AVAsset, url: URL, options: AnalysisOptions) async -> GOPAnalysisResult {
         // Build GOP options from analysis options
         let gopOptions = GOPOptions(
