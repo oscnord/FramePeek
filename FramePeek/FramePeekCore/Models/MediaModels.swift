@@ -346,7 +346,7 @@ public struct SyncAnalysisResult: Codable, Sendable {
 
     public var isVariableFrameRate: Bool {
         guard let variance = frameIntervalVariance, let avg = averageVideoFrameInterval else { return false }
-        return variance > avg * 0.1
+        return variance.squareRoot() > avg * 0.05
     }
 
     public var primaryTrackSyncOffsetMs: Double {

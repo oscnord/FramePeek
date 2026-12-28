@@ -1,325 +1,109 @@
-import Foundation
 import AVFoundation
 import CoreMedia
-
-// MARK: - Constants
+import Foundation
 
 private enum SyncThresholds {
-    static let durationMismatchMs: Double = 1000  // 1 second difference = duration mismatch
-    static let significantOffsetMs: Double = 100  // 100ms = significant offset
-    static let minorOffsetMs: Double = 40         // 40ms = minor offset (perceptible)
-    static let gapThresholdSeconds: Double = 0.5  // 500ms gap detection
+    static let durationMismatchMs = 1000.0
+    static let significantOffsetMs = 100.0
+    /// Offsets become perceptible around here
+    static let minorOffsetMs = 40.0
+    static let gapSeconds = 0.5
 }
 
-// MARK: - Streaming Sync Analysis
+/// Audio encoders prepend up to this much silence, which an edit list then skips
+private let maxAudioPrimingSeconds = 0.1
 
-/// Progressive update from sync analysis: chart batches while scanning,
-/// the aggregate result once at the end
-public struct SyncAnalysisUpdate: Sendable {
-    public let frameTimingSamples: [FrameTimingSample]?
-    public let result: SyncAnalysisResult?
-}
+// MARK: - Sync analysis
 
-/// Analyzes audio/video synchronization with one pass over the video track,
-/// producing both the frame-timing chart samples and the aggregate result.
-public func analyzeSyncStream(
-    asset: AVAsset,
-    maxChartSamples: Int = 500
-) -> AsyncStream<SyncAnalysisUpdate> {
-    AsyncStream { continuation in
-        let task = Task.detached(priority: .userInitiated) {
-            let result = await runSyncAnalysis(asset: asset, maxChartSamples: maxChartSamples) { batch in
-                continuation.yield(SyncAnalysisUpdate(frameTimingSamples: batch, result: nil))
-            }
-            continuation.yield(SyncAnalysisUpdate(frameTimingSamples: nil, result: result))
-            continuation.finish()
-        }
+/// Compares the start and length of every audio track with the video track.
+/// Returns nil when the file has neither video nor audio.
+/// - Parameter frames: all frames of the first video track
+public func analyzeAudioVideoSync(asset: AVAsset, frames: [IndexedFrame]) async -> SyncAnalysisResult? {
+    let videoTrack = await AVAssetLoader.firstTrack(of: asset, mediaType: .video)
+    let audioTracks = await AVAssetLoader.tracks(of: asset, mediaType: .audio)
+    guard videoTrack != nil || !audioTracks.isEmpty else { return nil }
 
-        continuation.onTermination = { _ in task.cancel() }
-    }
-}
+    let times = frames.map(\.pts).sorted()
+    let intervals = FrameIntervals(sortedTimes: times)
+    let video = await videoTiming(of: videoTrack, firstFrame: times.first)
 
-/// Single-shot variant used by AnalysisEngine/CLI; runs the same single scan
-/// without chart batches
-public func analyzeAudioVideoSync(asset: AVAsset) async -> SyncAnalysisResult? {
-    await runSyncAnalysis(asset: asset, maxChartSamples: 0) { _ in }
-}
-
-private func runSyncAnalysis(
-    asset: AVAsset,
-    maxChartSamples: Int,
-    onChartBatch: ([FrameTimingSample]) -> Void
-) async -> SyncAnalysisResult? {
-    do {
-        let videoTracks = try await asset.loadTracks(withMediaType: .video)
-        let audioTracks = try await asset.loadTracks(withMediaType: .audio)
-
-        guard let videoTrack = videoTracks.first else {
-            // Audio-only file - return audio track info without video comparison
-            if audioTracks.isEmpty {
-                return nil
-            }
-
-            var audioTrackSyncInfos: [AudioTrackSyncInfo] = []
-            for (index, audioTrack) in audioTracks.enumerated() {
-                let audioTimeRange = try await audioTrack.load(.timeRange)
-                let audioDuration = audioTimeRange.duration.seconds
-                guard audioDuration.isFinite else { continue }
-
-                let audioFirstPTS = await getFirstSamplePTS(asset: asset, track: audioTrack) ?? audioTimeRange.start.seconds
-                guard audioFirstPTS.isFinite else { continue }
-
-                audioTrackSyncInfos.append(AudioTrackSyncInfo(
-                    trackIndex: index,
-                    audioFirstPTS: audioFirstPTS,
-                    audioDuration: audioDuration,
-                    syncOffsetMs: 0,
-                    durationDifferenceMs: 0,
-                    syncStatus: .inSync  // No video to compare against
-                ))
-            }
-
-            return SyncAnalysisResult(
-                videoFirstPTS: 0,
-                videoDuration: 0,
-                videoFrameCount: 0,
-                averageVideoFrameInterval: nil,
-                frameIntervalVariance: nil,
-                hasTimestampGaps: false,
-                audioTracks: audioTrackSyncInfos
-            )
-        }
-
-        let videoTimeRange = try await videoTrack.load(.timeRange)
-        let videoDuration = videoTimeRange.duration.seconds
-        guard videoDuration.isFinite else { return nil }
-
-        let videoFirstPTS = await getFirstSamplePTS(asset: asset, track: videoTrack) ?? videoTimeRange.start.seconds
-        guard videoFirstPTS.isFinite else { return nil }
-
-        let frameAnalysis = await scanVideoTiming(
-            asset: asset,
-            videoTrack: videoTrack,
-            maxChartSamples: maxChartSamples,
-            onChartBatch: onChartBatch
-        )
-
-        var audioTrackSyncInfos: [AudioTrackSyncInfo] = []
-
-        for (index, audioTrack) in audioTracks.enumerated() {
-            let audioTimeRange = try await audioTrack.load(.timeRange)
-            let audioDuration = audioTimeRange.duration.seconds
-            guard audioDuration.isFinite else { continue }
-
-            let audioFirstPTS = await getFirstSamplePTS(asset: asset, track: audioTrack) ?? audioTimeRange.start.seconds
-            guard audioFirstPTS.isFinite else { continue }
-
-            let ptsOffsetMs = (audioFirstPTS - videoFirstPTS) * 1000.0
-            let durationDiffMs = abs(audioDuration - videoDuration) * 1000.0
-
-            let syncStatus: SyncStatus
-            if durationDiffMs > SyncThresholds.durationMismatchMs {
-                syncStatus = .durationMismatch
-            } else if abs(ptsOffsetMs) > SyncThresholds.significantOffsetMs {
-                syncStatus = .significantOffset
-            } else if abs(ptsOffsetMs) > SyncThresholds.minorOffsetMs {
-                syncStatus = .minorOffset
-            } else {
-                syncStatus = .inSync
-            }
-
-            audioTrackSyncInfos.append(AudioTrackSyncInfo(
-                trackIndex: index,
-                audioFirstPTS: audioFirstPTS,
-                audioDuration: audioDuration,
-                syncOffsetMs: ptsOffsetMs,
-                durationDifferenceMs: durationDiffMs,
-                syncStatus: syncStatus
-            ))
-        }
-
-        return SyncAnalysisResult(
-            videoFirstPTS: videoFirstPTS,
-            videoDuration: videoDuration,
-            videoFrameCount: frameAnalysis.frameCount,
-            averageVideoFrameInterval: frameAnalysis.averageInterval,
-            frameIntervalVariance: frameAnalysis.intervalVariance,
-            hasTimestampGaps: frameAnalysis.hasGaps,
-            audioTracks: audioTrackSyncInfos
-        )
-    } catch {
-        return nil
-    }
-}
-
-/// Gets the PTS of the first sample from a track
-private func getFirstSamplePTS(asset: AVAsset, track: AVAssetTrack) async -> Double? {
-    guard let reader = try? AVAssetReader(asset: asset) else { return nil }
-
-    let output = AVAssetReaderTrackOutput(track: track, outputSettings: nil)
-    output.alwaysCopiesSampleData = false
-
-    guard reader.canAdd(output) else { return nil }
-    reader.add(output)
-
-    guard reader.startReading() else { return nil }
-
-    var firstPTS: Double?
-
-    if let sampleBuffer = output.copyNextSampleBuffer() {
-        let pts = CMSampleBufferGetPresentationTimeStamp(sampleBuffer).seconds
-        if pts.isFinite {
-            firstPTS = pts
-        }
+    var tracks: [AudioTrackSyncInfo] = []
+    for (index, track) in audioTracks.enumerated() {
+        guard let duration = await durationSeconds(of: track) else { continue }
+        tracks.append(syncInfo(
+            trackIndex: index,
+            audio: TrackTiming(start: await audioStart(of: track), duration: duration),
+            video: video
+        ))
     }
 
-    reader.cancelReading()
-    return firstPTS
-}
-
-// MARK: - Combined Video Timing Scan
-
-private struct FrameTimingAnalysis {
-    let frameCount: Int
-    let averageInterval: Double?
-    let intervalVariance: Double?
-    let hasGaps: Bool
-}
-
-/// One pass over the video track collects both the interval statistics
-/// (previously a private full scan) and the chart samples (previously a
-/// second full scan)
-private func scanVideoTiming(
-    asset: AVAsset,
-    videoTrack: AVAssetTrack,
-    maxChartSamples: Int,
-    onChartBatch: ([FrameTimingSample]) -> Void
-) async -> FrameTimingAnalysis {
-    let empty = FrameTimingAnalysis(frameCount: 0, averageInterval: nil, intervalVariance: nil, hasGaps: false)
-
-    guard let reader = try? AVAssetReader(asset: asset) else { return empty }
-
-    let output = AVAssetReaderTrackOutput(track: videoTrack, outputSettings: nil)
-    output.alwaysCopiesSampleData = false
-
-    guard reader.canAdd(output) else { return empty }
-    reader.add(output)
-
-    guard reader.startReading() else { return empty }
-
-    // Estimate frame count for the sampling cadences
-    let timeRange = (try? await videoTrack.load(.timeRange)) ?? CMTimeRange.zero
-    let duration = timeRange.duration.seconds
-    let nominalFrameRate = await AVAssetLoader.nominalFrameRate(of: videoTrack)
-    let estimatedFrameCount = Int(duration * Double(nominalFrameRate))
-
-    // Statistics want 1000-5000 intervals; the chart wants ~2x its target
-    let statsTarget = min(5000, max(1000, estimatedFrameCount / 10))
-    let statsSkipInterval = max(1, estimatedFrameCount / max(statsTarget, 1))
-    let chartTarget = maxChartSamples * 2
-    let chartSkipInterval = max(1, estimatedFrameCount / max(chartTarget, 1))
-
-    var intervals: [Double] = []
-    intervals.reserveCapacity(statsTarget)
-    var chartFrames: [(time: Double, interval: Double)] = []
-    chartFrames.reserveCapacity(chartTarget)
-
-    var previousPTS: Double?
-    var frameCount = 0
-    var frameIndex = 0
-    var hasGaps = false
-    var lastYieldTime = Date.now
-    let yieldInterval: TimeInterval = 0.2
-
-    while let sampleBuffer = output.copyNextSampleBuffer() {
-        if Task.isCancelled { break }
-
-        let pts = CMSampleBufferGetPresentationTimeStamp(sampleBuffer).seconds
-        frameCount += 1
-
-        guard pts.isFinite else {
-            frameIndex += 1
-            continue
-        }
-
-        if let prev = previousPTS {
-            let interval = pts - prev
-            if interval > 0 && interval < 10 {
-                if frameIndex % statsSkipInterval == 0 {
-                    intervals.append(interval)
-                }
-                if interval > SyncThresholds.gapThresholdSeconds {
-                    hasGaps = true
-                }
-            }
-
-            if maxChartSamples > 0, interval > 0, interval < 1,
-               frameIndex % chartSkipInterval == 0, chartFrames.count < chartTarget {
-                chartFrames.append((time: pts, interval: interval * 1000.0))
-            }
-        }
-
-        previousPTS = pts
-        frameIndex += 1
-
-        if maxChartSamples > 0, !chartFrames.isEmpty {
-            let now = Date.now
-            if now.timeIntervalSince(lastYieldTime) >= yieldInterval {
-                onChartBatch(downsampleFrameTiming(chartFrames, targetCount: min(maxChartSamples, chartFrames.count)))
-                lastYieldTime = now
-            }
-        }
-
-        // Keep cancellation responsive on long files while scanning full timeline for late gaps.
-        if frameCount % 5000 == 0 {
-            await Task.yield()
-        }
-    }
-
-    if reader.status == .reading {
-        reader.cancelReading()
-    }
-
-    if maxChartSamples > 0, !chartFrames.isEmpty {
-        onChartBatch(downsampleFrameTiming(chartFrames, targetCount: min(maxChartSamples, chartFrames.count)))
-    }
-
-    guard !intervals.isEmpty else {
-        return FrameTimingAnalysis(frameCount: frameCount, averageInterval: nil, intervalVariance: nil, hasGaps: hasGaps)
-    }
-
-    let avgInterval = intervals.reduce(0, +) / Double(intervals.count)
-    let variance = intervals.map { pow($0 - avgInterval, 2) }.reduce(0, +) / Double(intervals.count)
-
-    return FrameTimingAnalysis(
-        frameCount: frameCount,
-        averageInterval: avgInterval,
-        intervalVariance: variance,
-        hasGaps: hasGaps
+    return SyncAnalysisResult(
+        videoFirstPTS: video?.start ?? 0,
+        videoDuration: video?.duration ?? 0,
+        videoFrameCount: frames.count,
+        averageVideoFrameInterval: intervals?.average,
+        frameIntervalVariance: intervals?.variance,
+        hasTimestampGaps: (intervals?.max ?? 0) > SyncThresholds.gapSeconds,
+        audioTracks: tracks
     )
 }
 
-/// Downsamples frame timing data using uniform sampling
-private func downsampleFrameTiming(
-    _ frames: [(time: Double, interval: Double)],
-    targetCount: Int
-) -> [FrameTimingSample] {
-    guard frames.count > targetCount, targetCount >= 2 else {
-        return frames.map { FrameTimingSample(time: $0.time, intervalMs: $0.interval) }
+private struct TrackTiming {
+    let start: Double
+    let duration: Double
+}
+
+private func videoTiming(of track: AVAssetTrack?, firstFrame: Double?) async -> TrackTiming? {
+    guard let track, let duration = await durationSeconds(of: track) else { return nil }
+    return TrackTiming(start: firstFrame ?? 0, duration: duration)
+}
+
+private func durationSeconds(of track: AVAssetTrack) async -> Double? {
+    guard let seconds = try? await track.load(.timeRange).duration.seconds, seconds.isFinite else { return nil }
+    return seconds
+}
+
+private func audioStart(of track: AVAssetTrack) async -> Double {
+    let firstSample = track.makeSampleCursorAtFirstSampleInDecodeOrder()?.presentationTimeStamp.seconds ?? 0
+    guard let edit = await loadEdits(of: track).first else { return firstSample }
+
+    let skipped = edit.source.start.seconds
+    let trimmed = skipped > maxAudioPrimingSeconds ? skipped : 0
+    return edit.target.start.seconds + max(0, firstSample - trimmed)
+}
+
+private func syncInfo(trackIndex: Int, audio: TrackTiming, video: TrackTiming?) -> AudioTrackSyncInfo {
+    let offsetMs = video.map { (audio.start - $0.start) * 1000 } ?? 0
+    let durationDifferenceMs = video.map { abs(audio.duration - $0.duration) * 1000 } ?? 0
+    return AudioTrackSyncInfo(
+        trackIndex: trackIndex,
+        audioFirstPTS: audio.start,
+        audioDuration: audio.duration,
+        syncOffsetMs: offsetMs,
+        durationDifferenceMs: durationDifferenceMs,
+        syncStatus: syncStatus(offsetMs: offsetMs, durationDifferenceMs: durationDifferenceMs)
+    )
+}
+
+private func syncStatus(offsetMs: Double, durationDifferenceMs: Double) -> SyncStatus {
+    if durationDifferenceMs > SyncThresholds.durationMismatchMs { return .durationMismatch }
+    if abs(offsetMs) > SyncThresholds.significantOffsetMs { return .significantOffset }
+    if abs(offsetMs) > SyncThresholds.minorOffsetMs { return .minorOffset }
+    return .inSync
+}
+
+// MARK: - Frame timing chart
+
+/// Time between frames, thinned for display. Each point is the longest interval
+/// of its stretch of the file, so a single dropped frame stays visible.
+public func frameTimingSamples(of frames: [IndexedFrame], maxSamples: Int) -> [FrameTimingSample] {
+    let times = frames.map(\.pts).sorted()
+    let samples = zip(times, times.dropFirst())
+        .map { FrameTimingSample(time: $1, intervalMs: ($1 - $0) * 1000) }
+        .filter { $0.intervalMs > 0 && $0.intervalMs < 1000 }
+
+    let stretch = max(1, Int((Double(samples.count) / Double(maxSamples)).rounded(.up)))
+    return stride(from: 0, to: samples.count, by: stretch).compactMap { start in
+        samples[start..<min(start + stretch, samples.count)].max { $0.intervalMs < $1.intervalMs }
     }
-
-    var samples: [FrameTimingSample] = []
-    samples.reserveCapacity(targetCount)
-
-    let step = Double(frames.count) / Double(targetCount)
-
-    for i in 0..<targetCount {
-        let index = Int(Double(i) * step)
-        if index < frames.count {
-            let frame = frames[index]
-            samples.append(FrameTimingSample(time: frame.time, intervalMs: frame.interval))
-        }
-    }
-
-    return samples
 }

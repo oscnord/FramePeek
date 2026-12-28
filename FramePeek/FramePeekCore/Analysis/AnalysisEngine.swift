@@ -292,7 +292,9 @@ public actor AnalysisEngine {
         if options.includeKeyframes {
             try Task.checkCancellation()
             onProgress?(.started(phase: .keyframes))
-            keyframes = await extractKeyframes(url: url)
+            keyframes = await frames().filter(\.isKeyframe).map(\.pts).sorted().enumerated().map {
+                KeyframeOutput(time: $1, index: $0)
+            }
             onProgress?(.phaseComplete(phase: .keyframes))
         }
 
@@ -300,7 +302,7 @@ public actor AnalysisEngine {
         if options.includeSync {
             try Task.checkCancellation()
             onProgress?(.started(phase: .sync))
-            if let syncResult = await analyzeAudioVideoSync(asset: asset) {
+            if let syncResult = await analyzeAudioVideoSync(asset: asset, frames: await frames()) {
                 syncOutput = SyncAnalysisOutput(result: syncResult)
             }
             onProgress?(.phaseComplete(phase: .sync))
@@ -457,18 +459,5 @@ public actor AnalysisEngine {
         }
         
         return waveforms
-    }
-
-    private func extractKeyframes(url: URL) async -> [KeyframeOutput] {
-        // Use SyncSampleParser to get keyframe timestamps
-        guard SyncSampleParser.canUseFastParsing(for: url),
-              let syncResult = await SyncSampleParser.parseSyncSamples(from: url) else {
-            return []
-        }
-        
-        let keyframeMarkers = SyncSampleParser.keyframeTimestamps(from: syncResult)
-        return keyframeMarkers.enumerated().map { index, marker in
-            KeyframeOutput(time: marker.timestamp, index: index)
-        }
     }
 }

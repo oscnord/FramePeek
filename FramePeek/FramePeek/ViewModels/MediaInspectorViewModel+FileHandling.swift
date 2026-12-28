@@ -138,7 +138,7 @@ extension FramePeekViewModel {
                     // Start extracting waveforms for expanded tracks
                     self.startWaveformExtraction(asset: assetForInfo, audioTracks: info.audioTracks, duration: duration)
                     // Start sync analysis automatically when audio tracks are detected
-                    self.startSyncAnalysis(asset: assetForInfo, audioTracks: info.audioTracks)
+                    self.startSyncAnalysis(audioTracks: info.audioTracks)
                     // Start loudness measurement automatically when audio tracks are detected
                     self.startLoudnessAnalysis(asset: assetForInfo, audioTracks: info.audioTracks)
                 }
