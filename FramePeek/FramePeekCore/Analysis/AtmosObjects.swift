@@ -3,7 +3,7 @@ import AVFoundation
 /// Where the sounds of a Dolby Atmos track are in the room, as the mixer placed them.
 /// macOS decodes only the 5.1 mix for apps, so how loud each of them is isn't known.
 public struct AtmosObjects: Sendable {
-    /// From the left, front and ear level (0) to the right, back and ceiling (1)
+    /// From the left, front and ear level (0) to the right, back and ceiling (1). The floor is at -1
     public typealias Position = SIMD3<Float>
 
     public struct Move: Sendable {
@@ -19,6 +19,9 @@ public struct AtmosObjects: Sendable {
 
     /// Changes of position in order of time, for each object
     public private(set) var moves: [[Move]] = []
+
+    /// When the track ends, which can be before the file does
+    var end = Double.infinity
 
     public init(moves: [[Move]] = []) {
         self.moves = moves
@@ -45,6 +48,54 @@ public struct AtmosObjects: Sendable {
     }
 }
 
+extension AtmosObjects.Position {
+    /// Nearer to the ceiling than to the ears
+    public var isAbove: Bool { z >= 0.5 }
+}
+
+extension AtmosObjects {
+    /// When the most objects are above the listener
+    public var busiestMoment: Double {
+        var changes: [(time: Double, change: Int)] = []
+        for moves in moves {
+            var wasAbove = false
+            for move in moves where (move.position?.isAbove ?? false) != wasAbove {
+                wasAbove.toggle()
+                changes.append((move.time, wasAbove ? 1 : -1))
+            }
+        }
+        var above = 0, most = 0, moment = 0.0
+        for change in changes.sorted(by: { ($0.time, $0.change) < ($1.time, $1.change) }) {
+            above += change.change
+            guard above > most else { continue }
+            (most, moment) = (above, change.time)
+        }
+        return moment
+    }
+
+    public struct Stay: Sendable {
+        public let start: Double
+        public internal(set) var end: Double
+        public let isAbove: Bool
+    }
+
+    /// When an object is above or around the listener. Not when it is off or rests at the front left, where unused objects are
+    public func stays(of object: Int, until end: Double) -> [Stay] {
+        let moves = moves[object]
+        var stays: [Stay] = []
+        for (index, move) in moves.enumerated() {
+            guard let position = move.position, position != .zero else { continue }
+            let moveEnd = index + 1 < moves.count ? moves[index + 1].time : min(end, self.end)
+            if let last = stays.last, last.end == move.time, last.isAbove == position.isAbove {
+                stays[stays.count - 1].end = moveEnd
+            } else {
+                stays.append(Stay(start: move.time, end: moveEnd, isAbove: position.isAbove))
+            }
+        }
+        return stays
+    }
+}
+
 extension CMFormatDescription {
     /// macOS lists the object-based version of the codec, `ec+3`, only for tracks that have objects
     var hasAtmosObjects: Bool {
@@ -61,6 +112,8 @@ public func readAtmosObjects(of track: AVAssetTrack, in asset: AVAsset) async ->
         guard let block = try? sample.dataBuffer?.makeContiguous(), sample.numSamples > 0 else { return }
         let start = sample.presentationTimeStamp.seconds
         let packetSeconds = sample.duration.seconds / Double(sample.numSamples)
+        guard start.isFinite, packetSeconds.isFinite else { return }
+        objects.end = start + sample.duration.seconds
         try? block.withUnsafeMutableBytes { bytes in
             var offset = 0
             for packet in 0..<sample.numSamples {

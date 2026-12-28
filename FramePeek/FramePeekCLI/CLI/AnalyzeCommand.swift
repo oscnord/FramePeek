@@ -44,6 +44,12 @@ struct AnalyzeCommand: AsyncParsableCommand {
 
     @Flag(name: [.customShort("l"), .long], help: "EBU R128 loudness measurement")
     var loudness: Bool = false
+
+    @Flag(name: .long, help: "Level of every audio channel and stereo correlation")
+    var channels: Bool = false
+
+    @Flag(name: .long, help: "Dolby Atmos object positions")
+    var atmos: Bool = false
     
     @Option(name: [.customShort("t"), .long], help: "Export thumbnails to directory")
     var thumbnails: String?
@@ -73,6 +79,14 @@ struct AnalyzeCommand: AsyncParsableCommand {
     @Option(name: .long, help: "Maximum samples (default: 2000)")
     var maxSamples: Int = 2000
     
+    // MARK: - Audio Options
+
+    @Option(name: .long, help: "Audio track that --loudness, --channels and --atmos measure (default: 1)")
+    var audioTrack: Int = 1
+
+    @Option(name: .long, help: "Time in seconds to give the Atmos positions for (default: when the most objects are above)")
+    var atmosTime: Double?
+
     // MARK: - GOP Options
     
     @Flag(name: .long, inversion: .prefixedNo, help: "Detect I/P/B frame types")
@@ -127,6 +141,10 @@ struct AnalyzeCommand: AsyncParsableCommand {
         
         if maxSamples < 1 {
             throw ValidationError("--max-samples must be at least 1")
+        }
+
+        if audioTrack < 1 {
+            throw ValidationError("--audio-track must be at least 1")
         }
 
         if pretty && compact {
@@ -188,7 +206,7 @@ struct AnalyzeCommand: AsyncParsableCommand {
     // MARK: - Private Helpers
     
     private func buildAnalysisOptions() -> AnalysisOptions {
-        let includeInfo = all || info || (!bitrate && !gop && !waveform && !sync && !color && !keyframes && !loudness && thumbnails == nil)
+        let includeInfo = all || info || (!bitrate && !gop && !waveform && !sync && !color && !keyframes && !loudness && !channels && !atmos && thumbnails == nil)
         
         return AnalysisOptions(
             includeMetadata: includeInfo,
@@ -200,6 +218,10 @@ struct AnalyzeCommand: AsyncParsableCommand {
             includeKeyframes: all || keyframes,
             includeThumbnails: thumbnails != nil,
             includeLoudness: all || loudness,
+            includeChannels: all || channels,
+            includeAtmos: all || atmos,
+            audioTrack: audioTrack,
+            atmosTime: atmosTime,
             bitrateMode: bitrateMode.toFramePeekCore(),
             maxSamples: maxSamples,
             gopDetectFrameTypes: gopFrameTypes,

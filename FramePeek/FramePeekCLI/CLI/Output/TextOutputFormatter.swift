@@ -130,6 +130,30 @@ struct TextOutputFormatter: OutputFormatter {
                 }
             }
 
+            if let channels = result.channels {
+                lines.append("")
+                lines.append("CHANNELS")
+                for (index, channel) in channels.channels.enumerated() {
+                    let average = channel.isSilent ? "silent" : channel.averageDB.map { String(format: "%.1f dB", $0) } ?? "unknown"
+                    let peak = channel.isSilent ? "" : channel.peakDB.map { String(format: ", peak %.1f dB", $0) } ?? ""
+                    lines.append("  \(channel.name ?? "Channel \(index + 1)"): \(average)\(peak)")
+                }
+                if let correlation = channels.stereoCorrelation {
+                    lines.append("  Stereo Correlation: \(String(format: "%.2f", correlation))")
+                }
+            }
+
+            if let atmos = result.atmos {
+                lines.append("")
+                lines.append("DOLBY ATMOS")
+                lines.append("  Objects: \(atmos.objects.count)")
+                lines.append("  Above at \(String(format: "%.1f", atmos.time))s: \(atmos.objectsAbove)")
+                for object in atmos.objects {
+                    let position = object.position.map { String(format: "x %.2f, y %.2f, z %.2f", $0.x, $0.y, $0.z) }
+                    lines.append("    Object \(object.index): \(position ?? "off")")
+                }
+            }
+
             // Color
             if let color = result.color {
                 lines.append("")

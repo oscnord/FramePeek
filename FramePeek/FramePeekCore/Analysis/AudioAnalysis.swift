@@ -39,7 +39,7 @@ public func analyzeAudio(
                 (meter?.drainNewShortTermSamples() ?? []).map { LoudnessSample(id: $0.id, time: $0.time + (start ?? 0), lufs: $0.lufs) }
             }
 
-            let settings = measuringLoudness ? await loudnessSettings(for: track) : interleavedFloatSettings
+            let settings = measuringLoudness || scopeDuration != nil ? await loudnessSettings(for: track) : interleavedFloatSettings
             let isComplete = await readSamples(of: track, in: asset, settings: settings) { sample in
                 sample.withInterleavedFloats { floats, format in
                     let channels = Int(format.mChannelsPerFrame)
@@ -50,11 +50,10 @@ public func analyzeAudio(
                         startingAt: sample.presentationTimeStamp.seconds
                     )
                     let time = sample.presentationTimeStamp.seconds
-                    let trackStart = start ?? (time.isFinite ? max(time, 0) : 0)
-                    start = trackStart
+                    start = start ?? (time.isFinite ? max(time, 0) : 0)
                     if let scopeDuration {
-                        scope = scope ?? AudioScopeMeter(sampleRate: format.mSampleRate, channelCount: channels, duration: scopeDuration, start: trackStart)
-                        scope?.process(floats)
+                        scope = scope ?? AudioScopeMeter(sampleRate: format.mSampleRate, channelCount: channels, duration: scopeDuration)
+                        scope?.process(floats, startingAt: time)
                     }
                     guard measuringLoudness else { return }
                     let current = meter ?? LoudnessMeter(sampleRate: format.mSampleRate, channelCount: channels)

@@ -30,7 +30,7 @@ private func addStatusRoutes(to router: Router<BasicRequestContext>, jobQueue: J
         await ServerInfoResponse(
             name: "FramePeek",
             version: version,
-            capabilities: ["metadata", "bitrate", "gop", "waveform", "sync", "color", "keyframes", "thumbnails", "loudness", "mcp"],
+            capabilities: ["metadata", "bitrate", "gop", "waveform", "sync", "color", "keyframes", "thumbnails", "loudness", "channels", "atmos", "mcp"],
             activeJobs: jobQueue.activeJobs.count,
             queuedJobs: jobQueue.pendingCount
         )

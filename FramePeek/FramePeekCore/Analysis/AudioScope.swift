@@ -21,6 +21,8 @@ public struct AudioScope: Sendable {
     public internal(set) var channels: [ChannelLevel] = []
     /// One value per column from -1, opposite, to 1, the same. Only for two channels, `nan` where it is silent
     public internal(set) var correlation: [Float] = []
+    /// Of the whole track, where loud parts count more than quiet ones
+    public internal(set) var overallCorrelation: Double?
 }
 
 /// Feed it all samples of a track in order
@@ -30,13 +32,15 @@ final class AudioScopeMeter {
 
     private let channelCount: Int
     private let framesPerColumn: Double
-    private let startFrame: Double
+    private let sampleRate: Double
     private let setup = vDSP_create_fftsetup(vDSP_Length(log2(Float(size))), FFTRadix(kFFTRadix2))!
     private let window = vDSP.window(ofType: Float.self, usingSequence: .hanningDenormalized, count: size, isHalfWindow: false)
 
     private(set) var scope: AudioScope
     private var block: [Float]
     private var blockFill = 0
+    /// In frames from the start of the file
+    private var blockStart = 0.0
     private var framesRead = 0
 
     private var column = 0
@@ -46,17 +50,16 @@ final class AudioScopeMeter {
 
     private var energies: [Double]
     private var peaks: [Float]
+    private var cross = 0.0
 
     private var windowed = [Float](repeating: 0, count: size)
     private var real = [Float](repeating: 0, count: half)
     private var imaginary = [Float](repeating: 0, count: half)
     private var power = [Float](repeating: 0, count: half)
 
-    /// - Parameters:
-    ///   - duration: of the file, which the columns cover
-    ///   - start: when the track begins in it
-    init(sampleRate: Double, channelCount: Int, duration: Double, start: Double) {
-        startFrame = start * sampleRate
+    /// - Parameter duration: of the file, which the columns cover
+    init(sampleRate: Double, channelCount: Int, duration: Double) {
+        self.sampleRate = sampleRate
         self.channelCount = channelCount
         let blocks = Int(duration * sampleRate) / Self.size
         let columns = min(max(blocks, 1), 1000)
@@ -69,11 +72,13 @@ final class AudioScopeMeter {
 
     deinit { vDSP_destroy_fftsetup(setup) }
 
-    func process(_ samples: UnsafeBufferPointer<Float>) {
+    /// - Parameter time: when the samples are heard. Tracks can start late and have gaps
+    func process(_ samples: UnsafeBufferPointer<Float>, startingAt time: Double) {
         guard let start = samples.baseAddress else { return }
         let frames = samples.count / channelCount
         var read = 0
         while read < frames {
+            if blockFill == 0 { blockStart = time.isFinite ? time * sampleRate + Double(read) : blockStart + Double(Self.size) }
             let count = min(Self.size - blockFill, frames - read)
             block.withUnsafeMutableBufferPointer {
                 ($0.baseAddress! + blockFill * channelCount).update(from: start + read * channelCount, count: count * channelCount)
@@ -89,6 +94,8 @@ final class AudioScopeMeter {
         scope.channels = zip(peaks, energies).map {
             .init(peakDB: 20 * log10(Double($0)), averageDB: 10 * log10($1 / Double(max(framesRead, 1))))
         }
+        let energy = channelCount == 2 ? (energies[0] * energies[1]).squareRoot() : 0
+        scope.overallCorrelation = energy > 0 ? cross / energy : nil
         return scope
     }
 
@@ -102,7 +109,7 @@ final class AudioScopeMeter {
     }
 
     private func finishBlock() {
-        let target = min(Int((startFrame + Double(framesRead)) / framesPerColumn), scope.columns - 1)
+        let target = Int(min(max(blockStart / framesPerColumn, 0), Double(scope.columns - 1)))
         while column < target { finishColumn() }
 
         block.withUnsafeBufferPointer { samples in
@@ -120,9 +127,11 @@ final class AudioScopeMeter {
                 if energy > 0 { addSpectrum(base + channel, stride: stride) }
             }
             guard channelCount == 2 else { return }
-            var cross: Float = 0
-            vDSP_dotpr(base, stride, base + 1, stride, &cross, count)
-            if cross.isFinite { columnProducts.cross += cross }
+            var product: Float = 0
+            vDSP_dotpr(base, stride, base + 1, stride, &product, count)
+            guard product.isFinite else { return }
+            columnProducts.cross += product
+            cross += Double(product)
         }
         columnBlocks += 1
         framesRead += blockFill

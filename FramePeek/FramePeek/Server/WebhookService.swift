@@ -35,6 +35,8 @@ struct TruncatedAnalysisResult: Codable, Sendable {
     let keyframes: [KeyframeOutput]?
     let color: ColorAnalysisSummary?
     let loudness: LoudnessResult?
+    let channels: ChannelsOutput?
+    let atmos: AtmosOutput?
     let warnings: [String]?
 }
 
@@ -215,6 +217,8 @@ actor WebhookService {
                 keyframes: truncatedKeyframes,
                 color: result.color,
                 loudness: result.loudness,
+                channels: result.channels,
+                atmos: result.atmos,
                 warnings: result.warnings
             )
             
