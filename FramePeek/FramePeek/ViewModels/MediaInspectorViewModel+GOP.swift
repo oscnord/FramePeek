@@ -21,7 +21,7 @@ extension FramePeekViewModel {
             let analysis = analyzeGOPs(in: frames, overlapping: range)
 
             await MainActor.run { [weak self] in
-                // A newer file may have started loading; don't overwrite its state
+                // Another range may have been asked for since
                 guard let self, !Task.isCancelled else { return }
                 self.gopAnalysis = analysis
                 self.isAnalyzingGOP = false

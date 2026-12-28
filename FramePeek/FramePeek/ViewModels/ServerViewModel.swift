@@ -51,10 +51,6 @@ final class ServerViewModel {
         serverManager.jobQueue.completedJobs
     }
 
-    var activeJobCount: Int {
-        serverManager.jobQueue.activeJobs.count
-    }
-
     var apiKey: String {
         serverManager.configuration.apiKey
     }

@@ -71,7 +71,7 @@ extension FramePeekViewModel {
         return task
     }
 
-    // A newer file may have started loading, so cancelled tasks must leave its state alone
+    // Refreshing cancels a task and starts another, which owns the state from then on
 
     private func showWaveform(_ samples: [WaveformSample], trackIndex: Int, isFromCache: Bool) {
         guard !Task.isCancelled else { return }

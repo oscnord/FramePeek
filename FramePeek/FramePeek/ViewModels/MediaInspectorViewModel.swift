@@ -35,7 +35,7 @@ final class FramePeekViewModel {
     var codecSupportsFrameTypes: Bool = true
     @ObservationIgnored var frameDetailPreloadTask: Task<Void, Never>?
 
-    // Settings loaded from AppStorage (synced on init and when needed)
+    // Settings loaded from AppStorage (read when a file is loaded)
     var maxPointsTarget: Int = 2000
 
     // Thumbnails settings
@@ -115,10 +115,6 @@ final class FramePeekViewModel {
 
     func getCachedGOPFrameDetails(for id: UUID) -> [FrameInfo]? {
         gopFrameDetailsCache.get(id)
-    }
-
-    init() {
-        loadSettingsFromUserDefaults()
     }
 
     /// Loads settings from UserDefaults (AppStorage)

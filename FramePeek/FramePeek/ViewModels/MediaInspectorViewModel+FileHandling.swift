@@ -4,6 +4,7 @@ import SwiftUI
 import FramePeekCore
 
 extension FramePeekViewModel {
+    /// Call once: another file gets a view model of its own
     func load(_ url: URL) {
         loadSettingsFromUserDefaults()
 
@@ -13,14 +14,8 @@ extension FramePeekViewModel {
         let assetForThumbnails = AVURLAsset(url: url)
         let assetForFrames = AVURLAsset(url: url)
 
-        // cancel in-flight work
-        cancelAllTasks()
-
-        // reset state for new asset
-        resetStateForNewAsset()
-
-        // Store current video URL for player window
         currentVideoURL = url
+        isAnalyzing = true
 
         // Start all tasks in parallel with detached tasks for true background processing
         infoTask = Task.detached(priority: .userInitiated) { [weak self] in
@@ -28,7 +23,6 @@ extension FramePeekViewModel {
             let info = await getExtendedInfo(url: url, asset: assetForInfo)
             let duration = info.durationSeconds ?? 0
             await MainActor.run {
-                // A newer file may have started loading; don't overwrite its state
                 guard !Task.isCancelled else { return }
                 self.extendedInfo = info
                 self.durationSeconds = duration
@@ -39,11 +33,6 @@ extension FramePeekViewModel {
                     self.startAudioAnalysis()
                     // Start sync analysis automatically when audio tracks are detected
                     self.startSyncAnalysis(audioTracks: info.audioTracks)
-                }
-
-                // Update player window if it's open and this is the active ViewModel
-                if PlayerViewModelManager.shared.activeViewModel === self {
-                    PlayerViewModelManager.shared.setActiveViewModel(self)
                 }
             }
         }
@@ -66,86 +55,14 @@ extension FramePeekViewModel {
         startContainerAnalysis(url: url)
     }
 
-    private func cancelAllTasks() {
-        infoTask?.cancel()
-        frameIndexTask?.cancel()
-        framesTask?.cancel()
-        thumbnailTask?.cancel()
-        gopTask?.cancel()
-        syncTask?.cancel()
-        loudnessTask?.cancel()
-        colorAnalysisTask?.cancel()
-        containerTask?.cancel()
-        // Cancel all waveform extraction tasks
-        for task in waveformTasks.values {
-            task.cancel()
-        }
-        waveformTasks.removeAll()
-        infoTask = nil
-        thumbnailTask = nil
-        frameIndexTask = nil
-        framesTask = nil
-        gopTask = nil
-        syncTask = nil
-        loudnessTask = nil
-        colorAnalysisTask = nil
-        containerTask = nil
-    }
-
-    private func resetStateForNewAsset() {
-        resetCommonState()
-        isAnalyzing = true
-    }
-
     func cancelAnalysis() {
-        cancelAllTasks()
+        let tasks = [
+            infoTask, framesTask, thumbnailTask, gopTask, frameDetailPreloadTask,
+            syncTask, loudnessTask, colorAnalysisTask, containerTask
+        ]
+        tasks.forEach { $0?.cancel() }
+        waveformTasks.values.forEach { $0.cancel() }
+        frameIndexTask?.cancel()
         isAnalyzing = false
-    }
-
-    func reset() {
-        cancelAnalysis()
-        resetCommonState()
-        durationSeconds = 0
-    }
-
-    /// Resets all common state properties shared between resetStateForNewAsset and reset
-    private func resetCommonState() {
-        samples = []
-        bitrateStats = nil
-        extendedInfo = nil
-        effectiveFPS = nil
-        minInterval = nil
-        maxInterval = nil
-        hoveredSample = nil
-        hoveredKeyframeTime = nil
-        visibleTimeRange = nil
-        keyframeThumbs = []
-        isGeneratingThumbnails = false
-        gopAnalysis = nil
-        isAnalyzingGOP = false
-        currentVideoURL = nil
-        waveformData = [:]
-        isExtractingWaveforms = false
-        expandedWaveformTracks = []
-        syncAnalysisResult = nil
-        frameTiming = nil
-        videoProblem = nil
-        readableSeconds = 0
-        keyframeTimes = []
-        isAnalyzingSync = false
-        loudnessResult = nil
-        shortTermLoudness = []
-        isAnalyzingLoudness = false
-        legacySamplesCache = nil
-        legacySamplesCacheCount = 0
-        isAnalyzingColor = false
-        colorAnalysis = []
-        colorAnalysisProgress = 0
-        currentFrameAnalysis = nil
-        hdrContentType = .sdr
-        dolbyVisionConfig = nil
-        selectedGOPIndex = nil
-        containerAnalysis = nil
-        isAnalyzingContainer = false
     }
 }

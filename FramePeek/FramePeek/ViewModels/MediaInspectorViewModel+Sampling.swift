@@ -15,7 +15,6 @@ extension FramePeekViewModel {
             let displaySamples = downsampleWithPeakPreservation(samples: allSamples, targetCount: maxSamples)
 
             await MainActor.run { [weak self] in
-                // A newer file may have started loading; don't overwrite its state
                 guard let self, !Task.isCancelled else { return }
                 self.samples = displaySamples
                 self.bitrateStats = allSamples.isEmpty ? nil : stats
