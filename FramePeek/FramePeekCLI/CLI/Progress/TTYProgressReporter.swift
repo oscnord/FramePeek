@@ -9,17 +9,12 @@ struct TTYProgressReporter: ProgressReporter {
         write("Analyzing: \(file)\n")
     }
     
-    func reportProgress(file: String, phase: String, percent: Double) {
-        if verbose {
-            let bar = progressBar(percent: percent)
-            write("\r  \(phase): \(bar) \(Int(percent * 100))%")
-        }
+    func reportPhase(_ phase: String, file: String) {
+        guard verbose else { return }
+        write("  \(URL(fileURLWithPath: file).lastPathComponent): \(phase)\n")
     }
     
     func reportComplete(file: String) {
-        if verbose {
-            write("\r" + String(repeating: " ", count: 60) + "\r")
-        }
         write("  Complete: \(URL(fileURLWithPath: file).lastPathComponent)\n")
     }
     
@@ -31,11 +26,5 @@ struct TTYProgressReporter: ProgressReporter {
         if let data = string.data(using: .utf8) {
             stderr.write(data)
         }
-    }
-    
-    private func progressBar(percent: Double, width: Int = 30) -> String {
-        let filled = Int(percent * Double(width))
-        let empty = width - filled
-        return "[" + String(repeating: "=", count: filled) + String(repeating: " ", count: empty) + "]"
     }
 }

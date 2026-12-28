@@ -94,7 +94,7 @@ struct AnalyzeCommand: AsyncParsableCommand {
     @Flag(name: .long, help: "Process multiple files concurrently")
     var parallel: Bool = false
     
-    @Flag(name: .long, inversion: .prefixedNo, help: "Use cached results if available")
+    @Flag(name: .long, inversion: .prefixedNo, help: ArgumentHelp("Has no effect: nothing is cached", visibility: .hidden))
     var cache: Bool = true
     
     // MARK: - Verbosity Options
@@ -142,18 +142,15 @@ struct AnalyzeCommand: AsyncParsableCommand {
         
         if parallel && files.count > 1 {
             // Process files concurrently
-            results = await withTaskGroup(of: FileAnalysisResult.self) { group in
-                for file in files {
+            results = await withTaskGroup(of: (Int, FileAnalysisResult).self) { group in
+                for (index, file) in files.enumerated() {
                     group.addTask {
-                        await analyzeFile(file, options: analysisOptions, progress: progressReporter)
+                        (index, await analyzeFile(file, options: analysisOptions, progress: progressReporter))
                     }
                 }
-                
-                var collected: [FileAnalysisResult] = []
-                for await result in group {
-                    collected.append(result)
-                }
-                return collected
+                return await group.reduce(into: []) { $0.append($1) }
+                    .sorted { $0.0 < $1.0 }
+                    .map(\.1)
             }
         } else {
             // Process files sequentially
@@ -174,12 +171,16 @@ struct AnalyzeCommand: AsyncParsableCommand {
         } else {
             print(output)
         }
+
+        if results.contains(where: { $0.error != nil }) {
+            throw ExitCode.failure
+        }
     }
     
     // MARK: - Private Helpers
     
     private func buildAnalysisOptions() -> AnalysisOptions {
-        let includeInfo = all || info || (!bitrate && !gop && !waveform && !sync && !color && !keyframes && thumbnails == nil)
+        let includeInfo = all || info || (!bitrate && !gop && !waveform && !sync && !color && !keyframes && !loudness && thumbnails == nil)
         
         return AnalysisOptions(
             includeMetadata: includeInfo,
@@ -230,7 +231,10 @@ struct AnalyzeCommand: AsyncParsableCommand {
         progress.reportStart(file: path)
         
         do {
-            let result = try await engine.analyze(url: url, options: options)
+            let result = try await engine.analyze(url: url, options: options) { event in
+                guard case .started(let phase) = event else { return }
+                progress.reportPhase(phase.displayName, file: path)
+            }
             progress.reportComplete(file: path)
             return FileAnalysisResult(path: path, result: result, error: nil)
         } catch {
