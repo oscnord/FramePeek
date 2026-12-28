@@ -1,7 +1,6 @@
 import Foundation
 
 /// Bit-level reader for NAL unit bitstream parsing (Exp-Golomb aware).
-/// Shared by VUIParser and FrameTypeParser.
 struct BitReader {
     let bytes: [UInt8]
     var byteOffset: Int
@@ -48,16 +47,6 @@ struct BitReader {
         if leadingZeros == 0 { return 0 }
         guard let bits = readBits(leadingZeros) else { return nil }
         return (1 << leadingZeros) - 1 + bits
-    }
-
-    /// Reads a signed Exp-Golomb coded value (se(v))
-    mutating func readSE() -> Int32? {
-        guard let ue = readUE() else { return nil }
-        if ue % 2 == 0 {
-            return -Int32(ue / 2)
-        } else {
-            return Int32((ue + 1) / 2)
-        }
     }
 
     /// Skips n bits (returns false if we run out of data)

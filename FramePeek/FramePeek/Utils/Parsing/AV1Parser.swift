@@ -52,15 +52,11 @@ public func parseAV1C(_ data: Data) -> AV1ConfigSummary? {
         chroma = "Unknown"
     }
 
-    // Full range flag is in byte 3
-    let fullRange = (bytes[3] & 0b1000_0000) != 0
-
     return AV1ConfigSummary(
         profile: profile,
         level: level,
         bitDepth: bitDepth,
-        chromaSubsampling: chroma,
-        fullRange: fullRange
+        chromaSubsampling: chroma
     )
 }
 

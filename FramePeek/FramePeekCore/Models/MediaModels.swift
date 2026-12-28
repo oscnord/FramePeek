@@ -237,14 +237,12 @@ public struct AV1ConfigSummary: Codable, Sendable {
     public let level: Int
     public let bitDepth: Int
     public let chromaSubsampling: String
-    public let fullRange: Bool
     
-    public init(profile: Int, level: Int, bitDepth: Int, chromaSubsampling: String, fullRange: Bool) {
+    public init(profile: Int, level: Int, bitDepth: Int, chromaSubsampling: String) {
         self.profile = profile
         self.level = level
         self.bitDepth = bitDepth
         self.chromaSubsampling = chromaSubsampling
-        self.fullRange = fullRange
     }
 }
 

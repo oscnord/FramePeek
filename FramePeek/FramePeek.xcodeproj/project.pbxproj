@@ -205,7 +205,6 @@
 				Utils/Parsing/FrameTypeParser.swift,
 				Utils/Parsing/HLSPlaylistParser.swift,
 				Utils/Parsing/KeyframeMarker.swift,
-				Utils/Parsing/VUIParser.swift,
 			);
 			target = 5573F1E32F2530340056DA23 /* FramePeekCore */;
 		};
@@ -248,7 +247,6 @@
 				Utils/Parsing/FrameTypeParser.swift,
 				Utils/Parsing/HLSPlaylistParser.swift,
 				Utils/Parsing/KeyframeMarker.swift,
-				Utils/Parsing/VUIParser.swift,
 			);
 			target = 552AB10F2D60B9FD00A4C7B5 /* FramePeek */;
 		};
@@ -291,7 +289,6 @@
 				Utils/Parsing/FrameTypeParser.swift,
 				Utils/Parsing/HLSPlaylistParser.swift,
 				Utils/Parsing/KeyframeMarker.swift,
-				Utils/Parsing/VUIParser.swift,
 			);
 			target = CFF459FBDF0DCF76AD48F1CD /* FramePeek-AppStore */;
 		};

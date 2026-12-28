@@ -65,11 +65,9 @@ public func getExtendedInfo(url: URL, asset: AVAsset) async -> ExtendedVideoInfo
         return nil
     }()
 
-    // Determine final chroma subsampling (prefer AV1, then codec, then color)
-    let chromaSubsampling = av1Info?.chromaSubsampling ?? codecInfo?.chromaSubsampling ?? colorInfo?.chromaSubsampling
+    let chromaSubsampling = av1Info?.chromaSubsampling ?? codecInfo?.chromaSubsampling
 
-    // Determine final bit depth (prefer AV1, then color)
-    let inferredBitDepthBpc = av1Info?.inferredBitDepthBpc ?? colorInfo?.inferredBitDepthBpc
+    let inferredBitDepthBpc = av1Info?.inferredBitDepthBpc ?? codecInfo?.bitDepth ?? colorInfo?.inferredBitDepthBpc
     let bitDepthString: String? = inferredBitDepthBpc.map { "\($0)-bit" }
 
     // Calculate bits per pixel per frame
@@ -123,7 +121,7 @@ public func getExtendedInfo(url: URL, asset: AVAsset) async -> ExtendedVideoInfo
         codecIdInfo: codecInfo?.codecIdInfo,
         orientationDegrees: videoInfo?.orientationDegrees,
         trackBitrate: videoInfo?.trackBitrate,
-        maxBitrate: codecInfo?.maxBitrate,
+        maxBitrate: nil,
         minBitrate: nil,
         pixelAspectRatio: videoInfo?.pixelAspectRatio,
         cleanAperture: videoInfo?.cleanAperture,
@@ -143,7 +141,7 @@ public func getExtendedInfo(url: URL, asset: AVAsset) async -> ExtendedVideoInfo
         av1Profile: av1Info?.av1Profile,
         av1Level: av1Info?.av1Level,
         av1ChromaSubsampling: av1Info?.av1Chroma,
-        av1FullRange: av1Info?.av1Range,
+        av1FullRange: av1Info == nil ? nil : colorInfo?.colorRange,
         creationDate: metadata.creationDate,
         metadataTitle: metadata.title,
         metadataArtist: metadata.artist,

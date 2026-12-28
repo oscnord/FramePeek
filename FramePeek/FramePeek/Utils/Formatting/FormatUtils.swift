@@ -271,12 +271,6 @@ public func parseVP9Profile(_ data: Data) -> String? {
     return "\(profileName) Level \(level)"
 }
 
-// MARK: - Max Bitrate Parsing
-
-// MARK: - Max Bitrate Parsing
-// Note: Max bitrate parsing is implemented in VUIParser.swift
-// The parseAVCMaxBitrate and parseHEVCMaxBitrate functions are defined there
-
 // MARK: - Container Format Profile Parsing
 
 /// Parses container format profile from file structure

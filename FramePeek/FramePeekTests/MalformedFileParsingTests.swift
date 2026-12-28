@@ -19,32 +19,22 @@ struct MalformedFileParsingTests {
         return url
     }
 
-    // MARK: - Exp-Golomb overflow (VUIParser.readUE)
-
-    @Test func avcMaxBitrate_expGolomb32LeadingZeros_returnsNilWithoutCrashing() {
-        // avcC: version/profile/compat/level/lengthSize, numSPS=1, SPS length, SPS payload.
-        // SPS payload after the 4 header bytes hits readUE() with exactly 32 leading
-        // zero bits followed by a 1 bit and 32 more bits: (1 << 32) - 1 used to trap.
-        let sps: [UInt8] = [
-            0x67, 66, 0x00, 30,
-            0x00, 0x00, 0x00, 0x00,  // 32 leading zeros
-            0x80,                    // terminating 1 bit
-            0x00, 0x00, 0x00, 0x00,  // 32 suffix bits
-        ]
-        var avcC: [UInt8] = [0x01, 66, 0x00, 30, 0xFF, 0xE1]
-        avcC += [UInt8(sps.count >> 8), UInt8(sps.count & 0xFF)]
-        avcC += sps
-
-        #expect(parseAVCMaxBitrate(Data(avcC)) == nil)
+    /// (1 << 32) - 1 used to trap
+    @Test func expGolombWith32LeadingZerosIsRejected() {
+        var reader = BitReader([0, 0, 0, 0, 0x80, 0, 0, 0, 0])
+        #expect(reader.readUE() == nil)
     }
 
-    @Test func avcMaxBitrate_allZeroSPS_returnsNil() {
-        let sps = [UInt8](repeating: 0, count: 32)
-        var avcC: [UInt8] = [0x01, 66, 0x00, 30, 0xFF, 0xE1]
-        avcC += [UInt8(sps.count >> 8), UInt8(sps.count & 0xFF)]
-        avcC += sps
+    // MARK: - Chroma and bit depth
 
-        #expect(parseAVCMaxBitrate(Data(avcC)) == nil)
+    /// Configuration records written by x264 and x265
+    @Test func sampleFormatComesFromTheCodecConfiguration() {
+        let high422 = Data([0x01, 0x7A, 0x00, 0x0C, 0xFF, 0xE1, 0x00, 0x1A, 0x67, 0x7A, 0x00, 0x0C, 0xB6, 0xCD, 0x94, 0x14, 0x19, 0xF8, 0xDC, 0x04] as [UInt8])
+        let high444 = Data([0x01, 0xF4, 0x00, 0x0C, 0xFF, 0xE1, 0x00, 0x19, 0x67, 0xF4, 0x00, 0x0C, 0x91, 0x9B, 0x28, 0x28, 0x33, 0xF1, 0xB8, 0x08] as [UInt8])
+        let hevc422 = Data([0x01, 0x04, 0x08, 0x00, 0x00, 0x00, 0x9D, 0x08, 0x00, 0x00, 0x00, 0x00, 0x3C, 0xF0, 0x00, 0xFC, 0xFE, 0xFA, 0xFA, 0x00, 0x00, 0x0F, 0x04] as [UInt8])
+        #expect(avcSampleFormat(high422) == SampleFormat(chroma: "4:2:2", bitDepth: 10))
+        #expect(avcSampleFormat(high444) == SampleFormat(chroma: "4:4:4", bitDepth: 8))
+        #expect(hevcSampleFormat(hevc422) == SampleFormat(chroma: "4:2:2", bitDepth: 10))
     }
 
     // MARK: - av1C marker/version validation

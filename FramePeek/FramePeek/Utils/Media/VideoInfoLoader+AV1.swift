@@ -7,16 +7,14 @@ public struct AV1Info {
     public let av1Profile: String?
     public let av1Level: String?
     public let av1Chroma: String?
-    public let av1Range: String?
     public let inferredBitDepthBpc: Int?
     public let chromaSubsampling: String?
     
-    public init(av1CSize: Int?, av1Profile: String?, av1Level: String?, av1Chroma: String?, av1Range: String?, inferredBitDepthBpc: Int?, chromaSubsampling: String?) {
+    public init(av1CSize: Int?, av1Profile: String?, av1Level: String?, av1Chroma: String?, inferredBitDepthBpc: Int?, chromaSubsampling: String?) {
         self.av1CSize = av1CSize
         self.av1Profile = av1Profile
         self.av1Level = av1Level
         self.av1Chroma = av1Chroma
-        self.av1Range = av1Range
         self.inferredBitDepthBpc = inferredBitDepthBpc
         self.chromaSubsampling = chromaSubsampling
     }
@@ -34,7 +32,6 @@ public func extractAV1Info(formatDescription: CMFormatDescription?) -> AV1Info? 
     var av1Profile: String?
     var av1Level: String?
     var av1Chroma: String?
-    var av1Range: String?
     var inferredBitDepthBpc: Int?
     var chromaSubsampling: String?
 
@@ -43,7 +40,6 @@ public func extractAV1Info(formatDescription: CMFormatDescription?) -> AV1Info? 
         av1Level = "Level \(cfg.level)"
         av1Chroma = cfg.chromaSubsampling
         chromaSubsampling = cfg.chromaSubsampling
-        av1Range = cfg.fullRange ? "Full" : "Limited"
         inferredBitDepthBpc = cfg.bitDepth
     }
 
@@ -52,7 +48,6 @@ public func extractAV1Info(formatDescription: CMFormatDescription?) -> AV1Info? 
         av1Profile: av1Profile,
         av1Level: av1Level,
         av1Chroma: av1Chroma,
-        av1Range: av1Range,
         inferredBitDepthBpc: inferredBitDepthBpc,
         chromaSubsampling: chromaSubsampling
     )

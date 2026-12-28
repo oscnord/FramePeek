@@ -571,13 +571,6 @@ struct AV1ParserTests {
         #expect(result?.chromaSubsampling == "4:2:2")
     }
 
-    @Test func parseAV1C_parsesFullRange() {
-        let data = Data([0x81, 0x00, 0x00, 0b1000_0000])
-        let result = parseAV1C(data)
-
-        #expect(result?.fullRange == true)
-    }
-
     @Test func parseAV1C_returnsNilForInvalidData() {
         #expect(parseAV1C(Data()) == nil)
         #expect(parseAV1C(Data([0x81, 0x00, 0x00])) == nil) // Too short
