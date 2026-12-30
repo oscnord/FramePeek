@@ -70,11 +70,11 @@ jobs:
             CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= \
             | xcbeautify --renderer github-actions
 
-      - name: Check the bare binary starts
+      - name: Check the bare binary starts and knows its version
         run: |
           mkdir "$RUNNER_TEMP/smoke"
           cp "$RUNNER_TEMP/cli-build/framepeek-cli" "$RUNNER_TEMP/smoke/"
-          "$RUNNER_TEMP/smoke/framepeek-cli" --version
+          test "$("$RUNNER_TEMP/smoke/framepeek-cli" --version)" = "$(cat version.txt)"
 
       - uses: actions/upload-artifact@v4
         with:

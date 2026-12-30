@@ -6,13 +6,14 @@
 //
 
 import ArgumentParser
+import FramePeekCore
 
 @main
 struct FramePeekCLI: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "framepeek-cli",
         abstract: "Analyze media files from the command line",
-        version: "1.0.0",
+        version: MCPServer.serverVersion,
         subcommands: [AnalyzeCommand.self, MCPCommand.self],
         defaultSubcommand: AnalyzeCommand.self
     )
