@@ -1,5 +1,17 @@
 # Changelog
 
+## [2.3.0](https://github.com/oscnord/FramePeek/compare/v2.2.1...v2.3.0) (2026-12-30)
+
+
+### Features
+
+* open files from Finder and the Dock ([#75](https://github.com/oscnord/FramePeek/issues/75)) ([618bf20](https://github.com/oscnord/FramePeek/commit/618bf206c00be28c750b58a66ead1588ee1eb80f))
+
+
+### Bug Fixes
+
+* write decimals the same way everywhere ([#73](https://github.com/oscnord/FramePeek/issues/73)) ([9dd10c6](https://github.com/oscnord/FramePeek/commit/9dd10c6b8176a937e528066f954c36fb30731ee0))
+
 ## [2.2.1](https://github.com/oscnord/FramePeek/compare/v2.2.0...v2.2.1) (2026-12-30)
 
 
