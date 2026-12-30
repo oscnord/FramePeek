@@ -78,7 +78,7 @@ private struct RPCError: Encodable {
 /// the CLI pumps stdin/stdout through `handle`.
 public struct MCPServer: Sendable {
     public static let serverName = "framepeek"
-    public static let serverVersion = "2.2.1" // x-release-please-version
+    public static let serverVersion = "2.3.0" // x-release-please-version
     static let fallbackProtocolVersion = "2025-06-18"
 
     public init() {}
