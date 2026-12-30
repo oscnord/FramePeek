@@ -4,7 +4,7 @@
 
 **See what is really in a video file.** FramePeek is a free, native Mac app that measures bitrate, GOP structure, loudness and HLS ladders, instead of repeating what the file says about itself.
 
-![FramePeek showing the bitrate over time, keyframes, GOP structure and metadata of a video file](docs/img/app.png)
+![FramePeek showing the bitrate over time, GOP structure, color and metadata of a video file](docs/img/app.png)
 
 ```bash
 brew install --cask oscnord/tap/framepeek
