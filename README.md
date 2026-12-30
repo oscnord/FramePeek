@@ -153,8 +153,9 @@ Grab the latest signed `.dmg` from the [Releases page](https://github.com/oscnor
 ### Opening Files
 
 1. **File Dialog**: Click the "Open…" button in the toolbar or press `Cmd+O`
-2. **Drag and Drop**: Drag a video or audio file onto the main window
-3. **Supported Formats**: MP4, MOV, CMAF, AVI, MPEG, and other common media formats supported by AVFoundation
+2. **Drag and Drop**: Drag a video or audio file onto the main window or the Dock icon
+3. **Finder**: Right-click one or more files and choose Open With > FramePeek
+4. **Supported Formats**: MP4, MOV, CMAF, AVI, MPEG, and other common media formats supported by AVFoundation
 
 ### CLI Usage
 

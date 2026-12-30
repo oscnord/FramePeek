@@ -33,6 +33,12 @@ struct FramePeek: View {
         .toolbar { toolbarContent }
         .background { WindowConfigurator() }
         .sheet(item: $tabManager.sheet, content: sheet)
+        // Files from Finder and the Dock come to this window instead of a new one
+        .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
+        .onOpenURL { url in
+            TabManager.active = tabManager
+            tabManager.openInNewTab(url)
+        }
         .onChange(of: columnVisibility) { ColumnLayout.sidebarVisibility = columnVisibility }
         .onChange(of: tabManager.currentTab.id) {
             PlayerViewModelManager.shared.setActiveViewModel(viewModel)

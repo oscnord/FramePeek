@@ -78,7 +78,7 @@ FramePeekCLI/
 
 ### Opening a file (app)
 
-1. URL arrives via NSOpenPanel, drag-and-drop, or a new tab.
+1. URL arrives via NSOpenPanel, drag-and-drop, Finder or the Dock (`onOpenURL` and `AppDelegate`), or a new tab.
 2. `MediaInspectorViewModel` (+FileHandling) creates an `AVURLAsset` and kicks off independent tasks: metadata (`VideoInfoLoader.getExtendedInfo`), bitrate extraction, keyframes, and (on demand) GOP/waveform/color/sync/container analysis.
 3. Each analysis stores its `Task` handle on the ViewModel; loading a new file cancels in-flight tasks.
 
