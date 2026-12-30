@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.2.1](https://github.com/oscnord/FramePeek/compare/v2.2.0...v2.2.1) (2026-12-30)
+
+
+### Bug Fixes
+
+* **cli:** report the released version ([#67](https://github.com/oscnord/FramePeek/issues/67)) ([461a5de](https://github.com/oscnord/FramePeek/commit/461a5de854ba947049026d4133d161f47fb944c3))
+
 ## [2.2.0](https://github.com/oscnord/FramePeek/compare/v2.1.0...v2.2.0) (2026-12-28)
 
 
