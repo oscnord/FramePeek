@@ -321,10 +321,13 @@ jobs:
           mkdir -p "$RUNNER_TEMP/appcast-work"
           cp "$RUNNER_TEMP/FramePeek-$VERSION.dmg" "$RUNNER_TEMP/appcast-work/"
 
+          # Builds before 17 (2.3.0 and older) can't install updates, so they get a link to the website instead
           echo "$SPARKLE_ED_PRIVATE_KEY" | "$RUNNER_TEMP/sparkle-tools/bin/generate_appcast" \
             --ed-key-file - \
             --download-url-prefix "https://github.com/${{ github.repository }}/releases/download/$TAG/" \
             --maximum-versions 1 \
+            --link "https://www.oscarnord.com/FramePeek/" \
+            --informational-update-versions "<17" \
             -o "$RUNNER_TEMP/appcast-work/appcast.xml" \
             "$RUNNER_TEMP/appcast-work"
 
