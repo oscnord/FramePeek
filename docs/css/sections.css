@@ -1,0 +1,91 @@
+/* The app, showing the film */
+
+.app picture {
+  display: block;
+  padding: 6vw 6vw 0;
+  background: url(../img/art.jpg) 50% / cover;
+}
+.app img {
+  width: 100%;
+  height: auto;
+}
+.app figcaption {
+  margin: 0;
+  padding: 18px var(--edge);
+}
+@media (max-width: 760px) {
+  .app picture {
+    padding: 48px 32px 0;
+  }
+  .app img {
+    border-radius: 14px 14px 0 0;
+  }
+}
+
+/* Command line tool, formats and other checks */
+
+.more {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 64px 6vw;
+  align-items: start;
+  padding: 96px var(--edge);
+  background: var(--yellow);
+  color: var(--ink);
+}
+.more h2 {
+  margin-bottom: 14px;
+  font-size: 40px;
+  line-height: 44px;
+}
+.more p {
+  max-width: 600px;
+  font-size: 20px;
+  line-height: 30px;
+  text-wrap: pretty;
+}
+@media (max-width: 760px) {
+  .more {
+    grid-template-columns: 1fr;
+    gap: 44px;
+    padding-block: 64px;
+  }
+  .more h2 {
+    font-size: 30px;
+    line-height: 34px;
+  }
+}
+
+/* Open source */
+
+.open {
+  padding-top: 9vw;
+}
+.cut {
+  background: url(../img/end.jpg) 50% / cover;
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+  font-size: 22.7vw;
+  line-height: 0.76;
+  text-align: center;
+  text-transform: uppercase;
+  white-space: nowrap;
+  padding: 0.03em 0 0.06em;
+}
+.cut span {
+  display: block;
+  font-stretch: var(--wdth);
+}
+.open .intro {
+  padding-top: 36px;
+}
+.brew {
+  margin: 0 var(--edge) 6px;
+}
+.open pre {
+  width: fit-content;
+  margin: 0 var(--edge) 64px;
+  padding: 0;
+  background: none;
+}
