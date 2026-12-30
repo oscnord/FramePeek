@@ -682,3 +682,19 @@ struct DolbyVisionConfigTests {
         #expect(config == nil)
     }
 }
+
+// MARK: - TabManager Tests
+
+@MainActor
+struct TabManagerTests {
+    @Test func filesOpenedInARowEachKeepTheirTab() {
+        let manager = TabManager()
+        for name in ["a.mp4", "b.mp4", "c.mp4"] {
+            manager.openInNewTab(URL(filePath: "/nowhere/\(name)"))
+        }
+        defer { manager.tabs.forEach { $0.viewModel.close() } }
+
+        #expect(manager.tabs.map(\.displayName) == ["a.mp4", "b.mp4", "c.mp4"])
+        #expect(manager.currentTab.displayName == "c.mp4")
+    }
+}

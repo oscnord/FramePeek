@@ -73,12 +73,7 @@ final class TabManager {
 
     /// Uses an empty tab if there is one, otherwise what the settings say
     func open(_ url: URL) {
-        FileHistoryManager.shared.addFile(url)
-
-        if let empty = tabs.first(where: \.isEmpty) {
-            selection = .tab(empty.id)
-            return empty.viewModel.load(url)
-        }
+        guard !tabs.contains(where: \.isEmpty) else { return openInNewTab(url) }
 
         let behavior = UserDefaults.standard.string(forKey: "fileOpeningBehavior").flatMap(FileOpeningBehavior.init)
         switch behavior ?? .prompt {
@@ -88,11 +83,16 @@ final class TabManager {
         }
     }
 
+    /// Uses an empty tab if there is one. Never replaces a file, since Finder can open several in a row.
     func openInNewTab(_ url: URL) {
-        addTab().viewModel.load(url)
+        FileHistoryManager.shared.addFile(url)
+        let tab = tabs.first(where: \.isEmpty) ?? addTab()
+        selection = .tab(tab.id)
+        tab.viewModel.load(url)
     }
 
     func openInCurrentTab(_ url: URL) {
+        FileHistoryManager.shared.addFile(url)
         currentTab.viewModel.close()
         let tab = TabItem()
         tabs = tabs.map { $0.id == currentTab.id ? tab : $0 }
