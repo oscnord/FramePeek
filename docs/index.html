@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>FramePeek — inspect video and audio files on macOS</title>
+    <title>FramePeek: video bitrate, GOP and HLS inspector for Mac</title>
     <meta
       name="description"
       content="A macOS app that measures what is actually inside a video or audio file: bitrate over time, GOP structure, EBU R128 loudness, A/V drift and HLS ladders. Built on AVFoundation, no FFmpeg."
@@ -14,7 +14,19 @@
       property="og:description"
       content="Inspect the file, not the label. Bitrate, GOP structure, loudness and HLS ladder QC on macOS."
     />
-    <meta property="og:image" content="img/app.png" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://www.oscarnord.com/FramePeek/" />
+    <meta
+      property="og:image"
+      content="https://www.oscarnord.com/FramePeek/img/og.jpg"
+    />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="FramePeek showing the bitrate, keyframes and metadata of a video file"
+    />
+    <link rel="canonical" href="https://www.oscarnord.com/FramePeek/" />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -47,13 +59,13 @@
         <div class="hero__actions">
           <a
             class="btn btn--primary"
-            href="https://github.com/oscnord/FramePeek/releases/latest"
+            href="https://github.com/oscnord/FramePeek/releases/latest/download/FramePeek.dmg"
             >Download for macOS</a
           >
           <a class="btn btn--ghost" href="https://github.com/oscnord/FramePeek"
             >Source</a
           >
-          <span class="hero__note">macOS 15.2+ · MIT</span>
+          <span class="hero__note">macOS 15.2+ · Free, MIT</span>
         </div>
       </section>
 
@@ -153,6 +165,18 @@
         </figure>
       </section>
 
+      <section class="block shell">
+        <div class="block__head">
+          <p class="eyebrow">Audio</p>
+          <h2>See the sound, not just the level.</h2>
+          <p>
+            A spectrogram of every track shows hum, dropouts and earlier lossy
+            compression. Dolby Atmos tracks get a 3D room with the position of
+            each object over time.
+          </p>
+        </div>
+      </section>
+
       <section class="block shell" id="cli">
         <div class="block__head">
           <p class="eyebrow">Headless</p>
@@ -177,7 +201,9 @@
   "overallBitrate" : "9725 kb/s",
   "durationFormatted" : "9m 56s"
 }</b></pre>
-          <pre><span class="prompt">$</span> <b>framepeek-cli *.mp4 --all --parallel</b>
+          <pre><span class="prompt">$</span> <b>brew install oscnord/tap/framepeek-cli</b>
+
+<span class="prompt">$</span> <b>framepeek-cli *.mp4 --all --parallel</b>
 <span class="prompt">$</span> <b>framepeek-cli video.mp4 --bitrate --format csv</b>
 <span class="prompt">$</span> <b>framepeek-cli video.mp4 --loudness --pretty</b>
 
@@ -185,19 +211,20 @@
 <span class="prompt">$</span> <b>claude mcp add framepeek -- framepeek-cli mcp</b>
 
 <span class="prompt">#</span> tools: analyze_media, media_summary,
-<span class="prompt">#</span>        inspect_container, inspect_hls_ladder</pre>
+<span class="prompt">#</span>        audio_spectrogram, inspect_container,
+<span class="prompt">#</span>        inspect_hls_ladder</pre>
         </div>
       </section>
 
       <section class="close shell">
         <h2>Open a file and look.</h2>
         <p>
-          Signed and notarised. The CLI ships as a separate tarball on the same
-          release.
+          Signed and notarised. Or install it with Homebrew:
+          <code>brew install --cask oscnord/tap/framepeek</code>
         </p>
         <a
           class="btn btn--primary"
-          href="https://github.com/oscnord/FramePeek/releases/latest"
+          href="https://github.com/oscnord/FramePeek/releases/latest/download/FramePeek.dmg"
           >Download for macOS</a
         >
       </section>
