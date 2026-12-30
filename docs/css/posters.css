@@ -1,0 +1,153 @@
+/* A picture with a huge word on it. --size and --wdth make each word fill the width. */
+
+.poster {
+  position: relative;
+  overflow: hidden;
+}
+.poster img {
+  width: 100%;
+  height: auto;
+  object-fit: cover;
+}
+.word {
+  position: absolute;
+  bottom: 2.2vw;
+  left: 0;
+  width: 100%;
+  font-size: var(--size);
+  font-stretch: var(--wdth);
+  line-height: 0.7;
+  text-align: center;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .word {
+      animation: open linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 90%;
+    }
+    @keyframes open {
+      from {
+        font-stretch: 50%;
+      }
+    }
+  }
+}
+@media (max-width: 760px) {
+  .poster img {
+    height: 118vw;
+    object-position: var(--pos, 50%) 50%;
+  }
+  .hls .poster img {
+    height: auto;
+  }
+  .gop img {
+    --pos: 4%;
+  }
+}
+
+/* Each background continues the bottom edge of its picture */
+
+.bitrate {
+  background: #020852;
+}
+.gop {
+  background: #fc54bf;
+  color: var(--ink);
+}
+.loudness {
+  background: #010759;
+}
+.color {
+  background: #01064a;
+}
+.hls {
+  background: var(--blue);
+}
+
+/* The text under a poster */
+
+.row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 40px 6vw;
+  padding: 56px var(--edge) 88px;
+}
+.row p {
+  text-wrap: pretty;
+  max-width: 640px;
+  font-size: 32px;
+  line-height: 42px;
+  font-weight: 500;
+}
+.solo {
+  display: block;
+}
+.row.solo p {
+  max-width: 1000px;
+  font-size: 40px;
+  line-height: 50px;
+}
+@media (max-width: 760px) {
+  .row {
+    grid-template-columns: 1fr;
+    padding-block: 32px 64px;
+  }
+  .row p,
+  .row.solo p {
+    font-size: 23px;
+    line-height: 31px;
+  }
+}
+
+/* The film as bars, one for each second. --h is the height, --i picks the frame. */
+
+.bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  height: 260px;
+}
+.bars i {
+  flex: 1;
+  height: var(--h);
+  background: url(../img/seconds.jpg) calc(var(--i) * 100% / 9) 50% / 1000%
+    260px;
+}
+@media (max-width: 760px) {
+  .bars {
+    height: 180px;
+  }
+  .bars i {
+    background-size: 1000% 180px;
+  }
+}
+
+/* The film as GOPs. --n is the number of frames. */
+
+.gops {
+  display: flex;
+  gap: 6px;
+}
+.gops i {
+  display: flex;
+  align-items: flex-end;
+  flex: var(--n) 1 0;
+  height: 200px;
+  padding: 14px;
+  background: url(../img/shots.jpg) calc(var(--i) * 100% / 3) 50%/400% 200px;
+  color: #fff;
+  font: 900 40px/28px Anybody;
+  text-shadow: 0 0 14px #000a;
+}
+@media (max-width: 760px) {
+  .gops i {
+    height: 130px;
+    background-size: 400% 130px;
+    padding: 8px;
+    font-size: 24px;
+    line-height: 18px;
+  }
+}

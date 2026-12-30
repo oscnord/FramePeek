@@ -3,213 +3,352 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>FramePeek — inspect video and audio files on macOS</title>
+    <title>FramePeek</title>
     <meta
       name="description"
-      content="A macOS app that measures what is actually inside a video or audio file: bitrate over time, GOP structure, EBU R128 loudness, A/V drift and HLS ladders. Built on AVFoundation, no FFmpeg."
+      content="See what the encoder actually did. FramePeek is a free, open source Mac app for analyzing video and audio files."
     />
-    <link rel="icon" href="img/icon.png" />
+    <link rel="canonical" href="https://www.oscarnord.com/FramePeek/" />
     <meta property="og:title" content="FramePeek" />
     <meta
       property="og:description"
-      content="Inspect the file, not the label. Bitrate, GOP structure, loudness and HLS ladder QC on macOS."
+      content="See what the encoder actually did. FramePeek is a free, open source Mac app for analyzing video and audio files."
     />
-    <meta property="og:image" content="img/app.png" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://www.oscarnord.com/FramePeek/" />
+    <meta
+      property="og:image"
+      content="https://www.oscarnord.com/FramePeek/img/og.jpg"
+    />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="The name FramePeek in huge letters filled with bright colors"
+    />
     <meta name="twitter:card" content="summary_large_image" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="icon" href="img/icon.png" />
     <link
-      href="https://fonts.googleapis.com/css2?family=Geist:wght@350;500;600&family=Geist+Mono:wght@400&display=swap"
-      rel="stylesheet"
+      rel="preload"
+      href="fonts/anybody.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
     />
-    <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="css/base.css" />
+    <link rel="stylesheet" href="css/hero.css" />
+    <link rel="stylesheet" href="css/posters.css" />
+    <link rel="stylesheet" href="css/ladder.css" />
+    <link rel="stylesheet" href="css/sections.css" />
+    <script src="script.js" defer></script>
   </head>
   <body>
-    <header class="masthead shell">
-      <a class="wordmark" href="./"
-        ><img src="img/icon.png" width="24" height="24" alt="" />FramePeek</a
-      >
+    <header>
       <nav>
-        <a href="#ladder">Streaming</a>
-        <a href="#cli">CLI</a>
-        <a href="https://github.com/oscnord/FramePeek">GitHub</a>
+        <a class="home" href="./"
+          ><svg class="mark" viewBox="0 0 120 70" aria-hidden="true">
+            <ellipse cx="29" cy="35" rx="26" ry="34" />
+            <path d="M68 1c26 0 47 15 47 34S94 69 68 69Z" /></svg
+          >FramePeek</a
+        ><a href="https://github.com/oscnord/FramePeek">GitHub</a
+        ><a href="https://github.com/oscnord/FramePeek/releases">Releases</a>
       </nav>
-    </header>
-
-    <main>
-      <section class="hero shell">
-        <h1>Inspect the file, not the label.</h1>
-        <p class="hero__lede">
-          FramePeek opens a video or audio file and measures what is actually in
-          it. Bitrate over time, GOP structure, EBU R128 loudness, A/V drift and
-          HLS ladders. Built on AVFoundation. No FFmpeg.
-        </p>
-        <div class="hero__actions">
-          <a
-            class="btn btn--primary"
-            href="https://github.com/oscnord/FramePeek/releases/latest"
-            >Download for macOS</a
-          >
-          <a class="btn btn--ghost" href="https://github.com/oscnord/FramePeek"
-            >Source</a
-          >
-          <span class="hero__note">macOS 15.2+ · MIT</span>
-        </div>
-      </section>
-
-      <section class="stage shell">
-        <img
-          src="img/app.png"
-          width="2000"
-          height="1250"
-          alt="FramePeek showing a bitrate-over-time chart, a keyframe thumbnail strip and the GOP structure for Big Buck Bunny, with a metadata inspector on the right."
-        />
-        <dl class="readout">
-          <div><dt>Overall</dt><dd>9 725 kb/s</dd></div>
-          <div><dt>Peak</dt><dd>30 242 kb/s</dd></div>
-          <div><dt>GOPs</dt><dd>597</dd></div>
-          <div><dt>Pattern</dt><dd>Irregular</dd></div>
-        </dl>
-      </section>
-
-      <section class="block shell" id="ladder">
-        <div class="block__head">
-          <p class="eyebrow">Declared vs measured</p>
-          <h2>The manifest is a claim. Check it.</h2>
-          <p>
-            Paste a playlist URL or open a local folder. FramePeek walks every
-            variant, measures the segments and flags the ones whose real peak
-            exceeds the BANDWIDTH they advertise. It also checks segment
-            durations, keyframe alignment across the ladder, and whether CODECS
-            matches what the segments actually contain.
-          </p>
-        </div>
-        <figure>
-          <img
-            src="img/ladder-table.png"
-            width="1800"
-            height="302"
-            alt="Per-variant table for a five-rendition ladder listing resolution, codecs, declared bandwidth, measured bitrate, peak and segment count. Two rows show the peak in red."
-          />
-          <img
-            src="img/ladder-findings.png"
-            width="1800"
-            height="509"
-            alt="Findings list grouped into errors and warnings, including two measured peak segment bitrates that exceed the declared BANDWIDTH and two CODECS strings that do not match the segments."
-          />
-          <figcaption>
-            A public test ladder. Two variants break the RFC 8216 rule that
-            BANDWIDTH is an upper bound; two more declare a CODECS string their
-            segments do not match.
-          </figcaption>
-        </figure>
-      </section>
-
-      <section class="block shell">
-        <div class="block__head">
-          <p class="eyebrow">Loudness</p>
-          <h2>R128 without a render.</h2>
-          <p>
-            Integrated loudness, true peak and loudness range, gated per ITU-R
-            BS.1770-4. The short-term curve is drawn against the -23 LUFS
-            target, so you can see which passage is pulling the number.
-          </p>
-        </div>
-        <figure>
-          <img
-            src="img/loudness.png"
-            width="1600"
-            height="767"
-            alt="Loudness card showing integrated -18.5 LUFS, true peak 0.6 dBTP and range 23.7 LU, above a short-term LUFS curve. A per-track audio waveform sits above it."
-          />
-          <figcaption>
-            Integrated -18.5 LUFS · true peak 0.6 dBTP · range 23.7 LU. Both the
-            integrated value and the true peak are flagged against R128.
-          </figcaption>
-        </figure>
-      </section>
-
-      <section class="block shell">
-        <div class="block__head">
-          <p class="eyebrow">A/V sync</p>
-          <h2>Find the drift before QC does.</h2>
-          <p>
-            Audio and video timestamps compared track by track, with the frame
-            interval distribution underneath. Constant frame rate, variable
-            frame rate and duration mismatches all show up here.
-          </p>
-        </div>
-        <figure>
-          <img
-            src="img/sync.png"
-            width="1600"
-            height="632"
-            alt="Audio/Video sync card reporting an in-sync verdict, 0.0 ms offset, 40.7 ms duration delta, 24.000 FPS constant frame rate and 14 319 frames analysed."
-          />
-          <figcaption>
-            0.0 ms offset across 14 319 frames · 24.000 FPS CFR · 40.7 ms
-            duration delta between the audio and video tracks.
-          </figcaption>
-        </figure>
-      </section>
-
-      <section class="block shell" id="cli">
-        <div class="block__head">
-          <p class="eyebrow">Headless</p>
-          <h2>Same analyses, no window.</h2>
-          <p>
-            <code>framepeek-cli</code> runs every analysis from the shell as
-            JSON, text or CSV, so it drops into a batch job or a CI step. The
-            same tools are exposed over MCP, which lets an agent read a file's
-            real properties instead of guessing at them.
-          </p>
-        </div>
-        <div class="code-stack">
-          <pre><span class="prompt">$</span> framepeek-cli big_buck_bunny_1080p_h264.mov --info --pretty
-
-<b>{
-  "codec" : "H.264",
-  "codecProfile" : "Main@L4.1",
-  "resolution" : "1920x1080",
-  "frameRate" : "24.000 FPS",
-  "chromaSubsampling" : "4:2:0",
-  "colorPrimaries" : "ITU_R_709_2",
-  "overallBitrate" : "9725 kb/s",
-  "durationFormatted" : "9m 56s"
-}</b></pre>
-          <pre><span class="prompt">$</span> <b>framepeek-cli *.mp4 --all --parallel</b>
-<span class="prompt">$</span> <b>framepeek-cli video.mp4 --bitrate --format csv</b>
-<span class="prompt">$</span> <b>framepeek-cli video.mp4 --loudness --pretty</b>
-
-<span class="prompt">#</span> expose the same analyses to an agent
-<span class="prompt">$</span> <b>claude mcp add framepeek -- framepeek-cli mcp</b>
-
-<span class="prompt">#</span> tools: analyze_media, media_summary,
-<span class="prompt">#</span>        inspect_container, inspect_hls_ladder</pre>
-        </div>
-      </section>
-
-      <section class="close shell">
-        <h2>Open a file and look.</h2>
-        <p>
-          Signed and notarised. The CLI ships as a separate tarball on the same
-          release.
-        </p>
-        <a
-          class="btn btn--primary"
-          href="https://github.com/oscnord/FramePeek/releases/latest"
-          >Download for macOS</a
+      <div class="hole">
+        <video
+          poster="img/film.jpg"
+          muted
+          loop
+          playsinline
+          preload="none"
+          aria-hidden="true"
         >
+          <source src="film-small.mp4" media="(max-width: 760px)" />
+          <source src="film.mp4" />
+        </video>
+        <div class="mask">
+          <h1>
+            <span class="hidden">FramePeek</span
+            ><span aria-hidden="true">FRAME</span
+            ><span aria-hidden="true">PEEK</span>
+          </h1>
+          <svg class="eyes" aria-hidden="true" viewBox="0 0 120 70">
+            <ellipse cx="29" cy="35" rx="26" ry="34" />
+            <path d="M68 1c26 0 47 15 47 34S94 69 68 69Z" />
+            <circle cx="31" cy="38" r="11" />
+            <circle cx="84" cy="38" r="11" />
+          </svg>
+        </div>
+      </div>
+      <div class="intro">
+        <p>
+          See what the encoder actually did.
+          <small
+            >Free, open source video and audio analysis for Mac. macOS 15.2 or
+            later.</small
+          >
+        </p>
+        <div class="get">
+          <a
+            class="button on-mac"
+            href="https://github.com/oscnord/FramePeek/releases/latest/download/FramePeek.dmg"
+            >Download</a
+          ><a
+            class="button on-phone"
+            href="mailto:?subject=FramePeek&amp;body=https%3A%2F%2Fwww.oscarnord.com%2FFramePeek%2F"
+            >Email yourself the link</a
+          ><a class="button line" href="https://github.com/oscnord/FramePeek"
+            >Read the code</a
+          >
+        </div>
+      </div>
+    </header>
+    <main>
+      <section class="bitrate">
+        <div class="poster">
+          <img src="img/bitrate.jpg" width="2400" height="1350" alt="" />
+          <h2 class="word" style="--size: 21.9vw; --wdth: 100%">Bitrate</h2>
+        </div>
+        <div class="row">
+          <p>See it by the second, the frame or the GOP.</p>
+          <figure>
+            <!-- Bitrate of each second of film.mp4, as a share of the highest one -->
+            <div class="bars" aria-hidden="true">
+              <i style="--h: 100%; --i: 0"></i><i style="--h: 50.7%; --i: 1"></i
+              ><i style="--h: 52.3%; --i: 2"></i
+              ><i style="--h: 49.3%; --i: 3"></i
+              ><i style="--h: 32.1%; --i: 4"></i
+              ><i style="--h: 46.2%; --i: 5"></i><i style="--h: 45%; --i: 6"></i
+              ><i style="--h: 59.4%; --i: 7"></i
+              ><i style="--h: 40.4%; --i: 8"></i
+              ><i style="--h: 30.5%; --i: 9"></i>
+            </div>
+            <figcaption>
+              The film at the top of this page, second by second.
+            </figcaption>
+          </figure>
+        </div>
+      </section>
+      <section class="gop">
+        <div class="poster">
+          <img
+            src="img/gop.jpg"
+            width="2400"
+            height="1350"
+            alt=""
+            loading="lazy"
+          />
+          <h2 class="word" style="--size: 26.8vw; --wdth: 125%">GOPs</h2>
+        </div>
+        <div class="row">
+          <p>Where every keyframe lands, and which frames are I, P and B.</p>
+          <figure>
+            <div class="gops">
+              <i style="--n: 90; --i: 0">90</i><i style="--n: 75; --i: 1">75</i
+              ><i style="--n: 60; --i: 2">60</i
+              ><i style="--n: 75; --i: 3">75</i>
+            </div>
+            <figcaption>
+              The same film: four GOPs, counted in frames.
+            </figcaption>
+          </figure>
+        </div>
+      </section>
+      <section class="loudness">
+        <div class="poster">
+          <img
+            src="img/loudness.jpg"
+            width="2400"
+            height="1350"
+            alt=""
+            loading="lazy"
+          />
+          <h2 class="word" style="--size: 22.6vw; --wdth: 75%">Loudness</h2>
+        </div>
+        <div class="row solo">
+          <p>
+            EBU R128 loudness and true peak. A spectrogram for every track.
+            Dolby Atmos objects flying around a 3D room.
+          </p>
+        </div>
+      </section>
+      <section class="hls">
+        <div class="poster">
+          <img
+            src="img/hls.jpg"
+            width="2400"
+            height="1350"
+            alt=""
+            loading="lazy"
+          />
+          <h2 class="word" style="--size: 32.6vw; --wdth: 150%">HLS</h2>
+        </div>
+        <div class="row">
+          <p>Paste a playlist URL and catch it fibbing.</p>
+        </div>
+        <div class="wide">
+          <!-- The roles keep this a table for screen readers when phones lay it out as a grid -->
+          <table role="table">
+            <caption class="hidden">
+              Declared and measured bitrate of each variant, in kb/s
+            </caption>
+            <thead role="rowgroup">
+              <tr role="row">
+                <th role="columnheader" scope="col">Variant</th>
+                <th role="columnheader" scope="col">Declared</th>
+                <th role="columnheader" scope="col" class="average">Average</th>
+                <th role="columnheader" scope="col">Peak</th>
+                <td role="cell" class="bar" aria-hidden="true"></td>
+                <th role="columnheader" scope="col">Over</th>
+              </tr>
+            </thead>
+            <tbody role="rowgroup">
+              <tr role="row">
+                <th role="rowheader" scope="row">1080p</th>
+                <td role="cell">6,222</td>
+                <td role="cell" class="average">7,256</td>
+                <td role="cell">10,828</td>
+                <td role="cell" class="bar" aria-hidden="true">
+                  <i style="--over: 74"></i>
+                </td>
+                <td role="cell" class="over">+74%</td>
+              </tr>
+              <tr role="row">
+                <th role="rowheader" scope="row">720p</th>
+                <td role="cell">2,149</td>
+                <td role="cell" class="average">2,466</td>
+                <td role="cell">3,675</td>
+                <td role="cell" class="bar" aria-hidden="true">
+                  <i style="--over: 71"></i>
+                </td>
+                <td role="cell" class="over">+71%</td>
+              </tr>
+              <tr role="row">
+                <th role="rowheader" scope="row">480p</th>
+                <td role="cell">836</td>
+                <td role="cell" class="average">907</td>
+                <td role="cell">1,079</td>
+                <td role="cell" class="bar" aria-hidden="true">
+                  <i style="--over: 29"></i>
+                </td>
+                <td role="cell" class="over">+29%</td>
+              </tr>
+              <tr role="row">
+                <th role="rowheader" scope="row">288p</th>
+                <td role="cell">461</td>
+                <td role="cell" class="average">499</td>
+                <td role="cell">586</td>
+                <td role="cell" class="bar" aria-hidden="true">
+                  <i style="--over: 27"></i>
+                </td>
+                <td role="cell" class="over">+27%</td>
+              </tr>
+              <tr role="row">
+                <th role="rowheader" scope="row">184p</th>
+                <td role="cell">246</td>
+                <td role="cell" class="average">270</td>
+                <td role="cell">333</td>
+                <td role="cell" class="bar" aria-hidden="true">
+                  <i style="--over: 35"></i>
+                </td>
+                <td role="cell" class="over">+35%</td>
+              </tr>
+            </tbody>
+          </table>
+          <p class="note">
+            A
+            <a href="https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8"
+              >public Mux test stream</a
+            >
+            in kb/s, 5 of 64 segments measured. Yellow is how far the peak goes
+            past what’s declared.
+          </p>
+        </div>
+      </section>
+      <section class="color">
+        <div class="poster">
+          <img
+            src="img/color.jpg"
+            width="2400"
+            height="1350"
+            alt=""
+            loading="lazy"
+          />
+          <h2 class="word" style="--size: 22.2vw; --wdth: 125%">Color</h2>
+        </div>
+        <div class="row solo">
+          <p>
+            Waveform, vectorscope and histogram. Brightness and color
+            temperature over time. HDR format and Dolby Vision details.
+          </p>
+        </div>
+      </section>
+      <figure class="app">
+        <picture
+          ><source
+            media="(max-width: 760px)"
+            srcset="img/app-small.webp"
+            width="848"
+            height="1263" />
+          <img
+            src="img/app.webp"
+            width="2880"
+            height="1371"
+            alt="FramePeek with film.mp4 open, showing its picture, resolution, codec, length and bitrate"
+            loading="lazy"
+        /></picture>
+        <figcaption>The same film in FramePeek.</figcaption>
+      </figure>
+      <section class="more">
+        <div>
+          <h2>Also a command line tool</h2>
+          <p>
+            The same numbers as JSON or text. There’s an MCP server for AI
+            agents and a REST API too.
+          </p>
+        </div>
+        <pre><code>$ brew install <span>oscnord/tap/framepeek-cli</span></code><code>$ framepeek-cli film.mp4 <span>--bitrate --gop</span></code></pre>
+        <div>
+          <h2>What it opens</h2>
+          <p>
+            MP4, MOV, CMAF, AVI, MPEG, WAV, M4A, MP3 and other formats macOS can
+            read, plus HLS playlists. Not WebM or MKV.
+          </p>
+        </div>
+        <div>
+          <h2>What else it checks</h2>
+          <p>A/V sync and every box in the container.</p>
+        </div>
+      </section>
+      <section class="open">
+        <h2 class="cut">
+          <span style="--wdth: 146.6%">Open</span>
+          <span style="--wdth: 100%">source</span>
+        </h2>
+        <div class="intro">
+          <p>
+            I make FramePeek on my own. Change it, or
+            <a href="https://github.com/oscnord/FramePeek/issues"
+              >tell me when a number is wrong</a
+            >.
+          </p>
+          <div class="get">
+            <a
+              class="button on-mac"
+              href="https://github.com/oscnord/FramePeek/releases/latest/download/FramePeek.dmg"
+              >Download</a
+            ><a
+              class="button on-phone"
+              href="mailto:?subject=FramePeek&amp;body=https%3A%2F%2Fwww.oscarnord.com%2FFramePeek%2F"
+              >Email yourself the link</a
+            ><a class="button line" href="https://github.com/oscnord/FramePeek"
+              >Read the code</a
+            >
+          </div>
+        </div>
+        <p class="brew">Or with Homebrew:</p>
+        <pre><code>brew install <span>--cask</span> <span>oscnord/tap/framepeek</span></code></pre>
       </section>
     </main>
-
-    <footer class="foot shell">
-      <span>FramePeek · MIT</span>
-      <span
-        ><a href="https://github.com/oscnord/FramePeek">GitHub</a> ·
-        <a href="https://github.com/oscnord/FramePeek/releases">Releases</a> ·
-        <a href="https://github.com/oscnord/FramePeek/issues">Issues</a></span
-      >
-    </footer>
+    <footer><p>MIT license.</p></footer>
   </body>
 </html>
