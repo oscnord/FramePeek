@@ -135,14 +135,12 @@ h1 [aria-hidden]:last-child {
   fill: #000;
   stroke: none;
 }
-@media (hover: hover) {
+@media (hover: hover) and (scripting: enabled) {
+  .hole {
+    cursor: none;
+  }
   .hole:hover .eyes {
     opacity: 1;
-  }
-}
-@media (prefers-reduced-motion: no-preference) {
-  .eyes {
-    transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.3, 1);
   }
 }
 
