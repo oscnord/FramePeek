@@ -2,7 +2,34 @@
 
 [![Release](https://github.com/oscnord/FramePeek/actions/workflows/release.yml/badge.svg)](https://github.com/oscnord/FramePeek/actions/workflows/release.yml)
 
-A macOS application for inspecting video and audio files with metadata analysis, bitrate visualization, GOP structure analysis, color analysis, and keyframe detection.
+**See what is really in a video file.** FramePeek is a free, native Mac app that measures bitrate, GOP structure, loudness and HLS ladders, instead of repeating what the file says about itself.
+
+![FramePeek showing the bitrate over time, GOP structure, color and metadata of a video file](docs/img/app.png)
+
+```bash
+brew install --cask oscnord/tap/framepeek
+```
+
+Or [download the app](https://github.com/oscnord/FramePeek/releases/latest) (macOS 15.2 or later, signed and notarized).
+
+## What you can do with it
+
+- **Find bitrate spikes**: bitrate per second, frame or GOP, with keyframe thumbnails along the same timeline
+- **Check an HLS ladder**: paste a playlist URL and compare the declared `BANDWIDTH` and `CODECS` with what the segments contain
+- **Check loudness**: EBU R128 integrated loudness, true peak and loudness range
+- **Find A/V drift**: audio and video timestamps compared track by track
+- **Look inside the sound**: a spectrogram for every audio track, and Dolby Atmos objects in a 3D room
+- **Automate it**: the same analyses in a [command line tool](#cli-usage), an [MCP server](#mcp-server-ai-agents) for AI agents and a [REST API](#rest-api-1)
+
+For example, every variant of this public HLS test stream has segments above the bandwidth it declares (Mbit/s, 5 of 64 segments sampled per variant):
+
+| Variant | Declared `BANDWIDTH` | Measured average | Measured peak |
+|---|---|---|---|
+| 1920x1080 | 6.22 | 7.26 | 10.83 |
+| 1280x720 | 2.15 | 2.47 | 3.68 |
+| 848x480 | 0.84 | 0.91 | 1.08 |
+| 512x288 | 0.46 | 0.50 | 0.59 |
+| 320x184 | 0.25 | 0.27 | 0.33 |
 
 https://github.com/user-attachments/assets/bbd946b5-e3d0-4659-8169-be47a73d1ab8
 
@@ -52,13 +79,17 @@ https://github.com/user-attachments/assets/bbd946b5-e3d0-4659-8169-be47a73d1ab8
 - **Loudness Range**: EBU Tech 3342 LRA plus momentary/short-term maxima
 - **Short-Term Chart**: 3-second loudness over time with the -23 LUFS target line
 
+### Spectrogram & Dolby Atmos
+- **Spectrogram**: Pitch over time for every audio track, for spotting hum, dropouts and earlier lossy compression
+- **Dolby Atmos Objects**: Object positions over time in a 3D room
+
 ### HLS Ladder Inspection
 - **Manifest Parsing**: RFC 8216 multivariant and media playlists, local folders or remote URLs
 - **Declared vs Measured**: Per-variant peak/average segment bitrate compared against BANDWIDTH and AVERAGE-BANDWIDTH
 - **QC Findings**: Segment duration compliance, cross-variant keyframe alignment, codec verification, ladder shape checks, and DRM detection, grouped by severity
 
 ### Container Inspector
-- **Atom/Box Tree**: Browse MP4/MOV container structure with size breakdowns
+- **Atom/Box Tree**: Browse MP4/MOV/CMAF container structure with size breakdowns
 
 ### Video Player
 - **Built-in Player**: Play videos with AVPlayer integration
@@ -72,7 +103,7 @@ https://github.com/user-attachments/assets/bbd946b5-e3d0-4659-8169-be47a73d1ab8
 
 ### MCP Server
 - **AI agent integration**: `framepeek-cli mcp` runs a Model Context Protocol server on stdio
-- Tools: `analyze_media` (structured results), `media_summary` (cheap metadata call), `inspect_container` (atom tree), `inspect_hls_ladder` (streaming QC findings)
+- Tools: `analyze_media` (structured results), `media_summary` (cheap metadata call), `audio_spectrogram` (picture of a track), `inspect_container` (atom tree), `inspect_hls_ladder` (streaming QC findings)
 
 ### REST API
 - **Embedded HTTP server** for remote analysis
@@ -86,7 +117,17 @@ https://github.com/user-attachments/assets/bbd946b5-e3d0-4659-8169-be47a73d1ab8
 
 ## Installation
 
-### Download (recommended)
+### Homebrew
+
+```bash
+# The app
+brew install --cask oscnord/tap/framepeek
+
+# The command line tool and MCP server
+brew install oscnord/tap/framepeek-cli
+```
+
+### Download
 
 Grab the latest signed `.dmg` from the [Releases page](https://github.com/oscnord/FramePeek/releases/latest), open it, and drag **FramePeek** to `/Applications`. The CLI is published as a separate `framepeek-cli-<version>.tar.gz` on the same release.
 
@@ -113,7 +154,7 @@ Grab the latest signed `.dmg` from the [Releases page](https://github.com/oscnor
 
 1. **File Dialog**: Click the "Open…" button in the toolbar or press `Cmd+O`
 2. **Drag and Drop**: Drag a video or audio file onto the main window
-3. **Supported Formats**: MP4, MOV, AVI, MPEG, and other common media formats supported by AVFoundation
+3. **Supported Formats**: MP4, MOV, CMAF, AVI, MPEG, and other common media formats supported by AVFoundation
 
 ### CLI Usage
 
@@ -158,7 +199,7 @@ Claude Desktop (`claude_desktop_config.json`):
 }
 ```
 
-Agents can then call `media_summary` for a quick look at any local file, `analyze_media` for full structured results (bitrate, GOP, loudness, …), `inspect_container` for the MP4/MOV atom tree, and `inspect_hls_ladder` to QC an HLS ladder by path or URL.
+Agents can then call `media_summary` for a quick look at any local file, `analyze_media` for full structured results (bitrate, GOP, loudness, …), `audio_spectrogram` for a picture of an audio track, `inspect_container` for the MP4/MOV/CMAF atom tree, and `inspect_hls_ladder` to QC an HLS ladder by path or URL.
 
 ### REST API
 
