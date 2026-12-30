@@ -89,6 +89,11 @@ public func formatBitrate(_ bitsPerSecond: Double, decimals: Int = 1) -> String 
         : String(format: "%.0f kb/s", bitsPerSecond / 1000)
 }
 
+/// 2.5 MB, with a decimal point in every region, like all other numbers in the app
+public func formatFileSize(_ bytes: Int64, style: ByteCountFormatStyle.Style = .file) -> String {
+    bytes.formatted(.byteCount(style: style).locale(Locale(identifier: "en_US_POSIX")))
+}
+
 /// Number of the frame shown at `seconds`, counted from zero. The start of a frame can land just
 /// below its whole number, so a twentieth of a frame is added before rounding down.
 public func frameNumber(at seconds: Double, fps: Double) -> Int {

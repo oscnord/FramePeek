@@ -197,11 +197,11 @@ struct RGBHistogramView: View {
     private func formatFrequency(_ value: Double) -> String {
         let pct = value * 100
         if value >= 0.01 {
-            return "\(pct.formatted(.number.precision(.fractionLength(1))))%"
+            return String(format: "%.1f%%", pct)
         } else if value > 0.001 {
-            return "\(pct.formatted(.number.precision(.fractionLength(2))))%"
+            return String(format: "%.2f%%", pct)
         } else if value > 0 {
-            return "\(pct.formatted(.number.precision(.fractionLength(3))))%"
+            return String(format: "%.3f%%", pct)
         } else {
             return "0%"
         }

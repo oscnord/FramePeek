@@ -91,7 +91,7 @@ struct GOPStructureView: View {
                     if let analysis {
                         StatPill(title: String(localized: "GOPs"), value: "\(analysis.stats.gopCount)", widest: "0000")
                         if let avg = analysis.stats.avgDuration {
-                            StatPill(title: String(localized: "Avg"), value: "\(avg.formatted(.number.precision(.fractionLength(2))))s", widest: "00.00s")
+                            StatPill(title: String(localized: "Avg"), value: String(format: "%.2fs", avg), widest: "00.00s")
                         }
                         if let pattern = analysis.stats.pattern {
                             StatPill(title: String(localized: "Pattern"), value: pattern.label, widest: "Irregular")

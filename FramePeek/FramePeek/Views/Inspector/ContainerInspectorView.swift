@@ -46,7 +46,7 @@ struct ContainerInspectorView: View {
 
                 Spacer()
 
-                Text(Int64(result.fileSize).formatted(.byteCount(style: .file)))
+                Text(formatFileSize(Int64(result.fileSize)))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
@@ -155,7 +155,7 @@ private struct AtomRowView: View {
                 Spacer()
 
                 // Size
-                Text(Int64(atom.size).formatted(.byteCount(style: .file)))
+                Text(formatFileSize(Int64(atom.size)))
                     .font(.system(.caption2, design: .monospaced))
                     .foregroundStyle(.tertiary)
             }

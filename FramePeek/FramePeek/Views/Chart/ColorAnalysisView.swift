@@ -252,7 +252,7 @@ struct ColorAnalysisView: View {
                     timeRange: timeRange,
                     valueRange: 0...1,
                     color: .yellow,
-                    label: { $0.formatted(.number.precision(.fractionLength(2))) }
+                    label: { String(format: "%.2f", $0) }
                 )
                 .overlay(alignment: .topTrailing) {
                     if isHDRContent {

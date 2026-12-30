@@ -14,8 +14,8 @@ struct SyncAnalysisView: View {
 
     private func intervalText(_ ms: Double) -> String {
         ms < 1000
-            ? "\(ms.formatted(.number.precision(.fractionLength(1)))) ms"
-            : "\((ms / 1000).formatted(.number.precision(.fractionLength(1)))) s"
+            ? String(format: "%.1f ms", ms)
+            : String(format: "%.1f s", ms / 1000)
     }
 
     private var frameRateInfo: String {
@@ -416,7 +416,7 @@ private struct IntervalChartStyle: ViewModifier {
                     AxisGridLine().foregroundStyle(DesignSystem.Colors.Chart.gridY)
                     AxisValueLabel {
                         if let ms = value.as(Double.self) {
-                            Text("\(ms.formatted(.number.precision(.fractionLength(0...1)))) ms")
+                            Text(verbatim: String(format: "%g ms", (ms * 10).rounded() / 10))
                                 .foregroundStyle(DesignSystem.Colors.Chart.axisLabel)
                         }
                     }

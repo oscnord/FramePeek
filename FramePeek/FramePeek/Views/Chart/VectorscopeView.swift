@@ -188,8 +188,8 @@ private struct VectorscopeHoverOverlay: View {
             .overlay(alignment: .topTrailing) {
                 if let point = hoveredPoint {
                     HStack(spacing: DesignSystem.Spacing.xs) {
-                        Text("U: \(point.u.formatted(.number.precision(.fractionLength(2))))")
-                        Text("V: \(point.v.formatted(.number.precision(.fractionLength(2))))")
+                        Text(verbatim: String(format: "U: %.2f", point.u))
+                        Text(verbatim: String(format: "V: %.2f", point.v))
                     }
                     .font(.caption)
                     .fontWeight(.medium)
