@@ -21,9 +21,15 @@ Or [download the app](https://github.com/oscnord/FramePeek/releases/latest) (mac
 - **Look inside the sound**: a spectrogram for every audio track, and Dolby Atmos objects in a 3D room
 - **Automate it**: the same analyses in a [command line tool](#cli-usage), an [MCP server](#mcp-server-ai-agents) for AI agents and a [REST API](#rest-api-1)
 
-An HLS ladder with two variants that break their own bandwidth limit:
+For example, every variant of this public HLS test stream has segments above the bandwidth it declares (Mbit/s, 5 of 64 segments sampled per variant):
 
-![A list of errors and warnings, including two measured peak bitrates above the declared BANDWIDTH](docs/img/ladder-findings.png)
+| Variant | Declared `BANDWIDTH` | Measured average | Measured peak |
+|---|---|---|---|
+| 1920x1080 | 6.22 | 7.26 | 10.83 |
+| 1280x720 | 2.15 | 2.47 | 3.68 |
+| 848x480 | 0.84 | 0.91 | 1.08 |
+| 512x288 | 0.46 | 0.50 | 0.59 |
+| 320x184 | 0.25 | 0.27 | 0.33 |
 
 https://github.com/user-attachments/assets/bbd946b5-e3d0-4659-8169-be47a73d1ab8
 
