@@ -106,10 +106,7 @@
           <h2 class="word" style="--size: 21.9vw; --wdth: 100%">Bitrate</h2>
         </div>
         <div class="row">
-          <p>
-            Watch the bitrate move by the second, the frame or the GOP, with
-            keyframe thumbnails under it.
-          </p>
+          <p>See it by the second, the frame or the GOP.</p>
           <figure>
             <!-- Bitrate of each second of film.mp4, as a share of the highest one -->
             <div class="bars" aria-hidden="true">
@@ -123,8 +120,7 @@
               ><i style="--h: 30.5%; --i: 9"></i>
             </div>
             <figcaption>
-              The film at the top of this page, second by second. The full-size
-              file averages 2.0 Mb/s and peaks at 3.9 in the first second.
+              The film at the top of this page, second by second.
             </figcaption>
           </figure>
         </div>
@@ -141,19 +137,15 @@
           <h2 class="word" style="--size: 26.8vw; --wdth: 125%">GOPs</h2>
         </div>
         <div class="row">
-          <p>
-            See where every keyframe lands, how long each GOP is, and which
-            frames are I, P and B.
-          </p>
+          <p>Where every keyframe lands, and which frames are I, P and B.</p>
           <figure>
-            <div class="gops" aria-hidden="true">
+            <div class="gops">
               <i style="--n: 90; --i: 0">90</i><i style="--n: 75; --i: 1">75</i
               ><i style="--n: 60; --i: 2">60</i
               ><i style="--n: 75; --i: 3">75</i>
             </div>
             <figcaption>
-              The same film has four shots and four GOPs, 90, 75, 60 and 75
-              frames long.
+              The same film: four GOPs, counted in frames.
             </figcaption>
           </figure>
         </div>
@@ -171,9 +163,8 @@
         </div>
         <div class="row solo">
           <p>
-            EBU R128 loudness, true peak and range, with a short-term curve. A
-            spectrogram for every track and a level for every channel. Dolby
-            Atmos objects flying around a 3D room.
+            EBU R128 loudness and true peak. A spectrogram for every track.
+            Dolby Atmos objects flying around a 3D room.
           </p>
         </div>
       </section>
@@ -189,10 +180,7 @@
           <h2 class="word" style="--size: 32.6vw; --wdth: 150%">HLS</h2>
         </div>
         <div class="row">
-          <p>
-            Paste a playlist URL and catch it fibbing. The 1080p variant of this
-            test stream declares 6,222&nbsp;kb/s, but its segments reach 10,828.
-          </p>
+          <p>Paste a playlist URL and catch it fibbing.</p>
         </div>
         <div class="wide">
           <!-- The roles keep this a table for screen readers when phones lay it out as a grid -->
@@ -267,8 +255,9 @@
             A
             <a href="https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8"
               >public Mux test stream</a
-            >, in kb/s. White is what each variant declares, yellow is how far
-            its peak goes past that. 5 of 64 segments sampled per variant.
+            >
+            in kb/s, 5 of 64 segments measured. Yellow is how far the peak goes
+            past what’s declared.
           </p>
         </div>
       </section>
@@ -285,9 +274,8 @@
         </div>
         <div class="row solo">
           <p>
-            Waveform, vectorscope and histogram for frames sampled across the
-            file. Brightness and color temperature over time. HDR format, with
-            Dolby Vision details.
+            Waveform, vectorscope and histogram. Brightness and color
+            temperature over time. HDR format and Dolby Vision details.
           </p>
         </div>
       </section>
@@ -305,17 +293,14 @@
             alt="FramePeek with film.mp4 open, showing its picture, resolution, codec, length and bitrate"
             loading="lazy"
         /></picture>
-        <figcaption>
-          FramePeek showing the film from the top of this page.
-        </figcaption>
+        <figcaption>The same film in FramePeek.</figcaption>
       </figure>
       <section class="more">
         <div>
           <h2>Also a command line tool</h2>
           <p>
-            <code>framepeek-cli</code> prints the same numbers as JSON or text,
-            and the bitrate as CSV. It is an MCP server for AI agents too, and
-            the app has a REST API.
+            The same numbers as JSON or text. There’s an MCP server for AI
+            agents and a REST API too.
           </p>
         </div>
         <pre><code>$ brew install <span>oscnord/tap/framepeek-cli</span></code><code>$ framepeek-cli film.mp4 <span>--bitrate --gop</span></code></pre>
@@ -328,7 +313,7 @@
         </div>
         <div>
           <h2>What else it checks</h2>
-          <p>A/V sync, and every box in the container with its size.</p>
+          <p>A/V sync and every box in the container.</p>
         </div>
       </section>
       <section class="open">
@@ -338,7 +323,7 @@
         </h2>
         <div class="intro">
           <p>
-            I make FramePeek on my own. Read the code, change it, or
+            I make FramePeek on my own. Change it, or
             <a href="https://github.com/oscnord/FramePeek/issues"
               >tell me when a number is wrong</a
             >.
@@ -357,7 +342,7 @@
             >
           </div>
         </div>
-        <p class="brew">Or install it with Homebrew:</p>
+        <p class="brew">Or with Homebrew:</p>
         <pre><code>brew install <span>--cask</span> <span>oscnord/tap/framepeek</span></code></pre>
       </section>
     </main>
