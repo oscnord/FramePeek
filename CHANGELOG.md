@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.3.1](https://github.com/oscnord/FramePeek/compare/v2.3.0...v2.3.1) (2026-12-30)
+
+
+### Bug Fixes
+
+* let the app install its own updates ([#76](https://github.com/oscnord/FramePeek/issues/76)) ([5e3d4dc](https://github.com/oscnord/FramePeek/commit/5e3d4dc9aa2f5976f2a72a54343b3f82296dc852))
+
 ## [2.3.0](https://github.com/oscnord/FramePeek/compare/v2.2.1...v2.3.0) (2026-12-30)
 
 
