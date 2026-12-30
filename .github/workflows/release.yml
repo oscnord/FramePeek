@@ -184,6 +184,10 @@ jobs:
 
           codesign -dv --verbose=4 "$RUNNER_TEMP/export/FramePeek.app"
 
+          # Without this the app finds updates but can't install them
+          codesign -d --entitlements - --xml "$RUNNER_TEMP/export/FramePeek.app" | grep -F "com.oscarnord.framepeek-spks" >/dev/null \
+            || { echo "::error::The app is missing the Sparkle installer entitlements"; exit 1; }
+
       - name: Build and sign CLI
         run: |
           set -euo pipefail

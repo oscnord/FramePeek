@@ -31,7 +31,7 @@ FramePeek is a macOS SwiftUI application that inspects local media files using A
 
 ### Distribution channels
 
-- **GitHub** (`FramePeek` scheme): Developer ID signed DMG from `release.yml`. Sparkle 2 provides auto-updates; the `SPARKLE_UPDATES` compilation condition gates all updater code, and the appcast is generated per release and attached as a release asset (feed URL: `releases/latest/download/appcast.xml`).
+- **GitHub** (`FramePeek` scheme): Developer ID signed DMG from `release.yml`. Sparkle 2 provides auto-updates; the `SPARKLE_UPDATES` compilation condition gates all updater code, and the appcast is generated per release and attached as a release asset (feed URL: `releases/latest/download/appcast.xml`). It has its own entitlements, `GitHubChannel.entitlements`: the ones in `FramePeek.entitlements` plus the exception Sparkle needs to install updates from the sandbox. Keep the two in step.
 - **App Store / TestFlight** (`FramePeek-AppStore` scheme): identical sources, same bundle ID, but Sparkle is neither linked nor compiled in - always archive TestFlight/App Store builds from this scheme.
 
 ## Project structure (directory level)
