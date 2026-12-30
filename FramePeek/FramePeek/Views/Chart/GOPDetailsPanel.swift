@@ -133,7 +133,7 @@ struct GOPDetailsPanel: View {
 
             // Frame size (if available)
             if let size = frame.size {
-                Text(size.formatted(.byteCount(style: .binary)))
+                Text(formatFileSize(size, style: .binary))
                     .font(.caption2)
                     .foregroundStyle(.tertiary)
                     .monospacedDigit()

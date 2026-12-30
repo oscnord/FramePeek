@@ -25,7 +25,7 @@ struct AnalysisSettingsView: View {
 
             SettingsSection(title: "Color Analysis") {
                 VStack(alignment: .leading, spacing: DesignSystem.Spacing.lg3) {
-                    StepperRow(title: "Sample Interval", value: $colorAnalysisSampleInterval, range: 0.1...10.0, step: 0.1, text: "\(colorAnalysisSampleInterval.formatted(.number.precision(.fractionLength(1)))) s")
+                    StepperRow(title: "Sample Interval", value: $colorAnalysisSampleInterval, range: 0.1...10.0, step: 0.1, text: String(format: "%.1f s", colorAnalysisSampleInterval))
 
                     Divider()
 

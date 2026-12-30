@@ -27,7 +27,7 @@ struct KeyframeThumbnailStrip: View {
                             Text(formatTimeForChart(thumb.time, frameRate: frameRate))
                                 .monospacedDigit()
                             if let gopInterval = gopInterval(for: index) {
-                                Text("GOP: \(gopInterval, specifier: "%.2f")s")
+                                Text(verbatim: String(format: "GOP: %.2fs", gopInterval))
                                     .foregroundStyle(DesignSystem.Colors.Semantic.secondary)
                             }
                         }

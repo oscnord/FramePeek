@@ -109,9 +109,7 @@ public struct FileInfo: Codable, Sendable {
         let fileSize = getFileSizeBytes(for: url) ?? 0
         self.size = fileSize
         
-        let formatter = ByteCountFormatter()
-        formatter.countStyle = .file
-        self.sizeFormatted = formatter.string(fromByteCount: Int64(fileSize))
+        self.sizeFormatted = formatFileSize(Int64(fileSize))
     }
 }
 

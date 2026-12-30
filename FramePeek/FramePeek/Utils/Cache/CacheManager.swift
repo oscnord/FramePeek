@@ -276,6 +276,6 @@ public final class CacheManager {
     // MARK: - Formatted Size
 
     public var formattedCacheSize: String {
-        ByteCountFormatter.string(fromByteCount: currentCacheSize, countStyle: .file)
+        formatFileSize(currentCacheSize)
     }
 }
