@@ -282,8 +282,12 @@ jobs:
               --generate-notes
           fi
 
+          # The website links to releases/latest/download/FramePeek.dmg
+          cp "$RUNNER_TEMP/FramePeek-$VERSION.dmg" "$RUNNER_TEMP/FramePeek.dmg"
+
           gh release upload "$TAG" \
             "$RUNNER_TEMP/FramePeek-$VERSION.dmg" \
+            "$RUNNER_TEMP/FramePeek.dmg" \
             "$RUNNER_TEMP/framepeek-cli-$VERSION.tar.gz" \
             --clobber --repo "${{ github.repository }}"
 
