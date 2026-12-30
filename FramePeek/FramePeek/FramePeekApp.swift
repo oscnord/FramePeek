@@ -23,8 +23,17 @@ struct OpenRecentCommands: Commands {
     }
 }
 
+/// When several files are opened at once, SwiftUI gives the first to the window's `onOpenURL` and the rest to this
+private final class AppDelegate: NSObject, NSApplicationDelegate {
+    func application(_ application: NSApplication, open urls: [URL]) {
+        guard let tabManager = TabManager.active else { return Log.ui.error("No window to open \(urls.count) files in") }
+        urls.forEach(tabManager.openInNewTab)
+    }
+}
+
 @main
 struct FramePeekApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @Environment(\.openWindow) private var openWindow
     @AppStorage("appearanceMode") private var appearanceMode: AppearanceMode = .system
 
